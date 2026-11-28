@@ -305,7 +305,65 @@ button,.tap{-webkit-user-select:none;user-select:none}
 .pk-scan .ask .btns{display:flex;gap:10px}.pk-scan .ask .btns button{flex:1;min-height:56px;border:0;border-radius:12px;font-size:18px;font-weight:800}
 .pk-scan .ask .yes{background:#f3d58b;color:#111}.pk-scan .ask .no{background:#eee;color:#333}
 .pk-scan .pslip{margin-top:8px;padding:10px 14px;border:0;border-radius:10px;background:#111;color:#fff;font-size:16px;font-weight:700}
+/* Box check sheet (28 Nov 2026) */
+.pk-check{position:absolute;inset:0;z-index:5;background:#f7f4ee;color:#1b1b1b;overflow:auto;-webkit-overflow-scrolling:touch;animation:ckIn .22s ease-out}
+@keyframes ckIn{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
+.ck-wrap{max-width:560px;margin:0 auto;padding:max(22px,env(safe-area-inset-top,0px)) 18px max(26px,env(safe-area-inset-bottom,0px))}
+.ck-eye{font-size:11.5px;font-weight:800;letter-spacing:.18em;text-transform:uppercase;color:#8a6a1f}
+.ck-head h3{margin:6px 0 2px;font-size:30px;line-height:1.1;letter-spacing:-.01em}
+.ck-id{color:#6b6459;font-size:14px}
+.ck-done{margin-top:12px;background:#e7f4ea;color:#1f5d33;border-radius:12px;padding:10px 12px;font-size:14.5px;font-weight:600}
+.ck-undo{background:none;border:0;padding:0;color:#1f5d33;font:inherit;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.ck-prog{display:flex;align-items:center;gap:12px;margin:18px 0 6px}
+.ck-bar{flex:1;height:8px;border-radius:99px;background:#e6dfd1;overflow:hidden}.ck-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a24b,#1f7a3a);border-radius:99px;transition:width .25s}
+.ck-count{font-size:13px;font-weight:700;color:#6b6459;white-space:nowrap}
+.ck-hint{margin:4px 0 12px;color:#6b6459;font-size:15px}
+.ck-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ck-row{display:flex;align-items:center;gap:14px;background:#fff;border:1.5px solid #e4dccd;border-radius:16px;padding:14px 14px;min-height:64px;cursor:pointer;transition:border-color .15s,background .15s,transform .08s;-webkit-tap-highlight-color:transparent}
+.ck-row:active{transform:scale(.985)}
+.ck-tick{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid #cfc5b2;display:grid;place-items:center;transition:all .15s}
+.ck-row.on{border-color:#1f7a3a;background:#f1f9f3}.ck-row.on .ck-tick{background:#1f7a3a;border-color:#1f7a3a}
+.ck-row.on .ck-tick::after{content:"";width:8px;height:14px;border:solid #fff;border-width:0 3px 3px 0;transform:translateY(-2px) rotate(45deg)}
+.ck-row.part{border-color:#c9a24b;background:#fffaf0}.ck-row.part .ck-tick{border-color:#c9a24b;background:linear-gradient(90deg,#c9a24b 50%,#fff 50%)}
+.ck-name{flex:1;min-width:0;font-size:17px;font-weight:700;line-height:1.25}
+.ck-q{flex:none;display:flex;align-items:center;gap:6px}
+.ck-q button{width:40px;height:40px;border-radius:50%;border:1.5px solid #d8ccb2;background:#fff;font-size:22px;font-weight:700;line-height:1;color:#1b1b1b}
+.ck-num{min-width:42px;text-align:center;font-size:16px;font-variant-numeric:tabular-nums}.ck-q.one .ck-num{color:#6b6459;font-weight:700}
+.ck-all{display:block;width:100%;margin:12px 0 0;min-height:50px;border-radius:14px;border:1.5px dashed #b88a2e;background:transparent;color:#6d5014;font-size:16px;font-weight:800}
+.ck-later{margin-top:14px;background:#fff4d6;color:#4a3500;border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:1.4}
+.ck-result{margin-top:16px;display:grid;gap:12px}
+.ck-go{min-height:60px;border:0;border-radius:16px;background:#1f7a3a;color:#fff;font-size:19px;font-weight:800;box-shadow:0 8px 20px rgba(31,122,58,.28)}
+.ck-miss{background:#fbeae5;color:#7d2a14;border-radius:16px;padding:14px 16px;font-size:16px;font-weight:600;line-height:1.4}
+.ck-miss-t,.ck-swap-t{font-size:11.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-bottom:4px}
+.ck-swap{background:#fff;border:1.5px solid #cfe6d6;border-radius:18px;padding:14px}
+.ck-swap-t{color:#1f5d33}.ck-swap-s{color:#6b6459;font-size:14px;margin-bottom:6px}
+.ck-sw{display:grid;gap:2px;width:100%;text-align:left;margin-top:8px;padding:14px;border:0;border-radius:14px;background:#1f7a3a;color:#fff}
+.ck-sw-n{font-size:17px;font-weight:800}.ck-sw-d{font-size:13px;opacity:.9}.ck-sw-m{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;opacity:.85}
+.ck-none{color:#6b6459;font-size:14.5px;text-align:center;padding:4px}
+.ck-keep{min-height:54px;border-radius:14px;border:1.5px solid #1b1b1b;background:#fff;color:#1b1b1b;font-size:16px;font-weight:800;padding:10px 14px}
+.ck-all[hidden]{display:none}
+.ck-cancel{display:block;margin:18px auto 0;background:none;border:0;color:#6b6459;font-size:16px;font-weight:700;padding:12px 20px}
 .pk-scan .msg.good{color:#14632d;background:#dff3e4;font-weight:700;font-size:18px}.pk-scan .msg.bad{color:#8f2a12;background:#fbe3dc;font-weight:700;font-size:18px}
+/* Phones (Jonah, 28 Nov 2026: "next vial and all that stuff moves down and blocks the orders when im trying to scroll"):
+   the header scrolls away, and the packing bar is one compact strip pinned to the bottom (thumb reach). */
+@media (max-width:640px){
+header{position:static}
+#now{position:fixed;top:auto!important;bottom:0;left:0;right:0;z-index:30;padding:8px 12px max(8px,env(safe-area-inset-bottom,0px));border-bottom:0;border-top:2px solid var(--gold);box-shadow:0 -6px 18px rgba(0,0,0,.14)}
+#now .in{display:grid;grid-template-columns:1fr auto auto;gap:6px 8px;align-items:center}
+#now .in>div:not(.timer){grid-row:1;grid-column:1/3;min-width:0}
+#now .in>.timer{grid-row:1;grid-column:3;margin:0;font-size:15px;padding:4px 8px;border-width:1px}
+#now .in>.timer small{display:none}
+#now .in>#nowNext{grid-row:2;grid-column:1}
+#now .in>#nowUndo{grid-row:2;grid-column:2}
+#now .in>#nowScan{grid-row:2;grid-column:3}
+#now .what{font-size:17px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now .sub,#now .warnline{font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#now button.key{min-height:50px;padding:8px 12px;font-size:17px;width:100%}
+#now .undo-tap{min-height:50px;padding:8px 12px;font-size:15px}
+body:has(#now:not([hidden])){padding-bottom:150px}
+}
+/* The day pills use class "now" too; keep them in line (they were floating over the packing bar). */
+.days span.now{position:static}
 </style>
 </head>
 <body>
@@ -1474,7 +1532,7 @@ syncNotifyBtn();
 var scanStream=null,scanRaf=0;
 function loadJsQR(){if(window.jsQR)return Promise.resolve();return new Promise(function(ok,no){var sc=document.createElement('script');sc.src='/store-next/vendor/jsqr.js';sc.onload=function(){window.jsQR?ok():no()};sc.onerror=no;document.head.appendChild(sc)})}
 function scanStop(){if(scanRaf)cancelAnimationFrame(scanRaf);scanRaf=0;if(scanStream){scanStream.getTracks().forEach(function(t){t.stop()});scanStream=null}}
-function scanClose(){scanStop();var o=document.querySelector('.pk-scan');if(o)o.remove()}
+function scanClose(){scanStop();scanAsk=null;var o=document.querySelector('.pk-scan');if(o)o.remove()}
 function orderFromScan(text){var t=String(text||'').trim(),m=t.match(/\/unbox\/([A-Za-z0-9._~-]{6,})/);
   if(m){var k=m[1];return all.find(function(o){return o.unbox_key===k})||null}
   var id=t.toUpperCase().match(/\b(GLP|ZDR|PEP)-?([0-9A-F]{10})\b/);if(id){var full=id[1]+'-'+id[2];return all.find(function(o){return o.id===full})||{id:full,missing:true}}
@@ -1498,38 +1556,64 @@ function vialCount(o,skipOut){var m={};(o.items||[]).forEach(function(i){if(skip
 function boxWaits(o){var out=[];((o.hold&&o.hold.lines)||[]).forEach(function(l){var w=waitRows.find(function(x){return x.id===l.waiting_id})||{};out.push({name:String(l.name||w.name||'').split(' · ')[0],q:l.quantity,due:w.expected||'',why:w.reason||''})});
   (o.items||[]).forEach(function(i){if(isOut(i.id))out.push({name:String(i.name||'').split(' · ')[0],q:i.quantity,due:'',why:'marked out of stock'})});return out}
 function dueText(d){if(!d)return '';var t=new Date(d+'T12:00:00');return isNaN(t)?d:t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
-function swapsFor(x){var have=vialCount(x,true),hk=Object.keys(have);if(!hk.length)return [];
+function swapsFor(x,have){have=have||vialCount(x,true);var hk=Object.keys(have).filter(function(k){return have[k]>0});if(!hk.length)return [];var tot=hk.reduce(function(n,k){return n+have[k]},0);
   return orders.filter(function(y){if(y.id===x.id||y.replacement||y.manual||isDone(y)||isBlocked(y)||units(y)<1)return false;if(y.hold&&y.hold.lines&&y.hold.lines.length)return false;if(y.balance_due_cents||y.refund_due_cents)return false;
     var need=vialCount(y,false);return Object.keys(need).every(function(n){return (have[n]||0)>=need[n]})})
-   .map(function(y){var need=vialCount(y,false),used=Object.keys(need).reduce(function(n,k){return n+need[k]},0),tot=hk.reduce(function(n,k){return n+have[k]},0);return {o:y,left:tot-used}})
+   .map(function(y){var need=vialCount(y,false),used=Object.keys(need).reduce(function(n,k){return n+need[k]},0);return {o:y,left:tot-used}})
    .sort(function(a,b){return (a.left-b.left)||((a.o.paid||a.o.created||0)-(b.o.paid||b.o.created||0))}).slice(0,3)}
-function scanAskClose(){scanAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-scan .ask');if(a)a.remove();var b=document.querySelector('.pk-scan .bot');if(b)b.classList.remove('asking')}
+function scanAskClose(){scanAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-check');if(a)a.remove()}
 function markBoxPacked(o){var n=Date.now();saved[o.id]={fp:fp(o),t:allTicks(o),start:n,at:n};save(saved);syncPacked(o,true,null);scanPackN++}
-function scanConfirm(o){var bot=document.querySelector('.pk-scan .bot');if(!bot)return;scanAsk=o.id;bot.classList.add('asking');
-  var first=((o.customer&&o.customer.name)||'').split(' ')[0]||'this order',have=vialCount(o,true),waits=boxWaits(o),outs=blockedItems(o).length>0,sw=waits.length?swapsFor(o):[];
-  var list=Object.keys(have).map(function(n){return '<li><b>'+have[n]+'×</b> '+esc(n)+'</li>'}).join('')||'<li>Nothing — everything in it is still on the way</li>';
-  var html='<div class="ask"><h4>'+esc((o.customer&&o.customer.name)||o.id)+' <small>'+esc(o.id)+'</small></h4><p class="q">Is this what’s in the box?</p><ul>'+list+'</ul>'+
-   (waits.length?'<p class="wait">⏳ Not in this box: '+waits.map(function(w){return esc(w.q+'× '+w.name)+(w.due?' (due '+esc(dueText(w.due))+')':w.why?' ('+esc(w.why)+')':'')}).join(', ')+'</p>':'')+
-   '<div class="btns"><button type="button" class="yes">✓ Yes'+(outs?', keep it for '+esc(first):waits.length?', ship it now':'')+'</button><button type="button" class="no">✗ Not right</button></div>'+
-   (sw.length?'<div class="swap"><b>💡 This box can ship today instead.</b> '+(sw.length===1?'This order needs only what’s in it and isn’t waiting on anything:':'These orders need only what’s in it and aren’t waiting on anything (oldest first):')+
-     sw.map(function(c){var y=c.o,nm=(y.customer&&y.customer.name)||y.id,need=vialCount(y,false);return '<button type="button" class="sw" data-swap="'+esc(y.id)+'">Send it to '+esc(nm)+'<small>'+esc(y.id)+' · '+Object.keys(need).map(function(k){return need[k]+'× '+k}).join(', ')+(c.left?' · '+c.left+' extra stay out':' · exact match')+'</small></button>'}).join('')+'</div>':'')+
-   '</div>';
-  bot.insertAdjacentHTML('afterbegin',html);var ask=bot.querySelector('.ask');
-  ask.querySelector('.yes').addEventListener('click',function(){scanAskClose();
-    if(outs){var n=Date.now(),t={};(o.items||[]).forEach(function(i,idx){if(isOut(i.id))return;for(var u=0;u<packV(o,i).length;u++)t[idx+'-'+u]=true});saved[o.id]={fp:fp(o),t:t,start:n};save(saved);render();
-      scanPackMsg('📦 Saved what’s in '+first+'’s box. It finishes when '+waits.map(function(w){return w.name}).join(', ')+' is in. Scan the next box.','good');return}
-    markBoxPacked(o);scanPackMsg('📦 Marked packed: '+((o.customer&&o.customer.name)||o.id)+' · '+o.id+' ('+scanPackN+' this time). Scan the next box.','good')});
-  ask.querySelector('.no').addEventListener('click',function(){scanAskClose();scanPackMsg('Left as not packed: '+first+'’s box. Open it and fix it, then scan it again.','bad')});
-  ask.querySelectorAll('[data-swap]').forEach(function(b){b.addEventListener('click',function(){var y=orders.find(function(z){return z.id===b.dataset.swap});if(!y)return;var yn=((y.customer&&y.customer.name)||y.id).split(' ')[0];
-    scanAskClose();markBoxPacked(y);if(o.packed||saved[o.id]){delete saved[o.id];save(saved);if(o.packed)syncPacked(o,false)}
-    var lab=hasLabel(o)?' Peel off '+first+'’s label.':'';scanPackMsg('🔁 This box now goes to '+yn+' ('+y.id+').'+lab+' Put in '+yn+'’s packing slip and '+(hasLabel(y)?yn+'’s label':'buy '+yn+'’s label on that order')+'. '+first+'’s order waits for what’s missing.','good');
-    var m=document.querySelector('.pk-scan .msg');if(m){var pb=document.createElement('button');pb.type='button';pb.className='pslip';pb.textContent='🖨️ Print '+yn+'’s slip';pb.addEventListener('click',function(){printSlips([y])});m.appendChild(document.createElement('br'));m.appendChild(pb)}
-    render()})})}
+function unpackBox(o){if(saved[o.id]){delete saved[o.id];save(saved)}if(o.packed)syncPacked(o,false);render()}
+// Ticks for only what was checked (by vial name), so a box can be saved half-done.
+function ticksFor(o,got){var left={},t={};Object.keys(got).forEach(function(k){left[k]=got[k]});(o.items||[]).forEach(function(i,idx){packV(o,i).forEach(function(v,u){if(left[v.name]>0){left[v.name]--;t[idx+'-'+u]=true}})});return t}
+// Scan → check (Jonah, 28 Nov 2026: "it asks me whats in there, but i have to be able to check whats in there so that you know whats
+// missing so then we can see if theres another order that needs to be filled that has the same stuff" · "its gotta be beautiful").
+// Nothing is marked until every item is ticked. Anything left unticked is "missing", and the orders that need only what IS
+// ticked (and aren't waiting on anything) are offered, so the box can go out today.
+function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');if(!ov)return;
+  var want=vialCount(o,true),names=Object.keys(want),got={},waits=boxWaits(o),wasDone=isDone(o),name=(o.customer&&o.customer.name)||o.id,first=name.split(' ')[0];
+  names.forEach(function(n){got[n]=0});
+  var el=document.createElement('div');el.className='pk-check';el.setAttribute('role','dialog');el.setAttribute('aria-label','Check what is in the box');
+  var placed=o.paid||o.created;
+  el.innerHTML='<div class="ck-wrap"><div class="ck-head"><div class="ck-eye">Check this box</div><h3>'+esc(name)+'</h3><div class="ck-id">'+esc(o.id)+(placed?' · ordered '+esc(new Date(placed*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'})):'')+'</div>'+
+   (wasDone?'<div class="ck-done">✓ Already marked packed'+(o.packed&&o.packed.at?' at '+esc(new Date(o.packed.at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):'')+'. Check it again, or <button type="button" class="ck-undo">undo packed</button></div>':'')+
+   '</div><div class="ck-prog"><div class="ck-bar"><i></i></div><span class="ck-count"></span></div>'+
+   '<p class="ck-hint">Tap each thing you can see in the box.</p><ul class="ck-list">'+
+   names.map(function(n){var q=want[n];return '<li class="ck-row" data-n="'+esc(n)+'"><span class="ck-tick" aria-hidden="true"></span><span class="ck-name">'+esc(n)+'</span>'+
+     (q>1?'<span class="ck-q"><button type="button" class="ck-minus" aria-label="One less">−</button><b class="ck-num">0/'+q+'</b><button type="button" class="ck-plus" aria-label="One more">+</button></span>':'<span class="ck-q one"><b class="ck-num">×1</b></span>')+'</li>'}).join('')+
+   '</ul><button type="button" class="ck-all">Everything’s here</button>'+
+   (waits.length?'<div class="ck-later">⏳ <b>Not expected in this box:</b> '+waits.map(function(w){return esc(w.q+'× '+w.name)+(w.due?' · due '+esc(dueText(w.due)):w.why?' · '+esc(w.why):'')}).join(', ')+'</div>':'')+
+   '<div class="ck-result"></div><button type="button" class="ck-cancel">Cancel</button></div>';
+  ov.appendChild(el);
+  var total=names.reduce(function(n,k){return n+want[k]},0);
+  function draw(){var have=0;names.forEach(function(n){have+=got[n];var li=el.querySelector('.ck-row[data-n="'+CSS.escape(n)+'"]');li.classList.toggle('on',got[n]>=want[n]);li.classList.toggle('part',got[n]>0&&got[n]<want[n]);var num=li.querySelector('.ck-num');num.textContent=want[n]>1?got[n]+'/'+want[n]:'×1'});
+    el.querySelector('.ck-bar i').style.width=(total?Math.round(have/total*100):0)+'%';el.querySelector('.ck-count').textContent=have+' of '+total+' checked';
+    el.querySelector('.ck-all').hidden=have>=total;
+    var res=el.querySelector('.ck-result'),miss=names.filter(function(n){return got[n]<want[n]}).map(function(n){return (want[n]-got[n])+'× '+n});
+    if(have>=total){res.innerHTML='<button type="button" class="ck-go">📦 All here — mark packed</button>';res.querySelector('.ck-go').onclick=function(){scanAskClose();markBoxPacked(o);scanPackMsg('📦 Packed: '+name+' · '+o.id+' ('+scanPackN+' this time). Scan the next box.','good')};return}
+    if(!have){res.innerHTML='';return}
+    var sw=swapsFor(o,got);
+    res.innerHTML='<div class="ck-miss"><div class="ck-miss-t">Missing from this box</div><div>'+miss.map(esc).join(' · ')+'</div></div>'+
+     (sw.length?'<div class="ck-swap"><div class="ck-swap-t">💡 This box can ship today instead</div><div class="ck-swap-s">'+(sw.length===1?'This order needs only what’s in it and isn’t waiting on anything.':'These orders need only what’s in it and aren’t waiting on anything. Oldest first.')+'</div>'+
+       sw.map(function(c){var y=c.o,nm=(y.customer&&y.customer.name)||y.id,need=vialCount(y,false);return '<button type="button" class="ck-sw" data-swap="'+esc(y.id)+'"><span class="ck-sw-n">Send it to '+esc(nm)+'</span><span class="ck-sw-d">'+esc(y.id)+' · '+esc(Object.keys(need).map(function(k){return need[k]+'× '+k}).join(', '))+'</span><span class="ck-sw-m">'+(c.left?c.left+' extra stay out':'Exact match')+'</span></button>'}).join('')+'</div>'
+      :'<div class="ck-none">No other open order needs just these items right now.</div>')+
+     '<button type="button" class="ck-keep">Keep it for '+esc(first)+' — finish when the rest is in</button>';
+    res.querySelector('.ck-keep').onclick=function(){scanAskClose();saved[o.id]={fp:fp(o),t:ticksFor(o,got),start:Date.now()};save(saved);if(o.packed)syncPacked(o,false);render();scanPackMsg('Saved '+first+'’s box as not finished. Missing: '+miss.join(', ')+'. Scan the next box.','')};
+    res.querySelectorAll('[data-swap]').forEach(function(b){b.onclick=function(){var y=orders.find(function(z){return z.id===b.dataset.swap});if(!y)return;var yn=((y.customer&&y.customer.name)||y.id).split(' ')[0];
+      scanAskClose();markBoxPacked(y);unpackBox(o);
+      scanPackMsg('🔁 This box now goes to '+yn+' ('+y.id+').'+(hasLabel(o)?' Peel off '+first+'’s label.':'')+' Put in '+yn+'’s packing slip and '+(hasLabel(y)?yn+'’s label':'buy '+yn+'’s label on that order')+'. '+first+'’s order goes back on the list.','good');
+      var m=document.querySelector('.pk-scan .msg');if(m){var pb=document.createElement('button');pb.type='button';pb.className='pslip';pb.textContent='🖨️ Print '+yn+'’s slip';pb.addEventListener('click',function(){printSlips([y])});m.appendChild(document.createElement('br'));m.appendChild(pb)}}})}
+  el.querySelectorAll('.ck-row').forEach(function(li){var n=li.dataset.n;li.addEventListener('click',function(e){if(e.target.closest('.ck-q button'))return;got[n]=got[n]>=want[n]?0:want[n];if(navigator.vibrate)navigator.vibrate(15);draw()});
+    var mi=li.querySelector('.ck-minus'),pl=li.querySelector('.ck-plus');if(mi)mi.onclick=function(){got[n]=Math.max(0,got[n]-1);draw()};if(pl)pl.onclick=function(){got[n]=Math.min(want[n],got[n]+1);draw()}});
+  el.querySelector('.ck-all').onclick=function(){names.forEach(function(n){got[n]=want[n]});draw()};
+  el.querySelector('.ck-cancel').onclick=function(){scanAskClose();scanPackMsg('Nothing changed for '+first+'’s box. Scan the next box.','')};
+  var un=el.querySelector('.ck-undo');if(un)un.onclick=function(){scanAskClose();unpackBox(o);scanPackMsg('↩ '+first+'’s box is back to not packed.','good')};
+  if(!names.length){el.querySelector('.ck-hint').textContent='Everything in this order is still on the way. Nothing should be in the box yet.';el.querySelector('.ck-all').hidden=true}
+  draw()}
 function scanHit(text){var o=orderFromScan(text);if(!o)return false;
   if(scanPackMode){if(scanAsk)return true;var key=o.id,nowMs=Date.now();if(key===scanPackLast&&nowMs-scanPackAt<8000)return true;scanPackLast=key;scanPackAt=nowMs;if(navigator.vibrate)navigator.vibrate(40);
     var who=(o.customer&&o.customer.name)||'';if(o.missing){scanPackMsg('No order '+o.id+' in Packing Check.','bad');return true}
     var live=orders.find(function(x){return x.id===o.id});if(!live){scanPackMsg((who?who+' · ':'')+o.id+' isn’t waiting to be packed'+(o.status==='shipped'?' (UPS already has it)':'')+'. Nothing to mark.','bad');return true}
-    if(isDone(live)){scanPackMsg('✓ Already marked packed: '+(who||live.id)+'. Scan the next box.');return true}
     scanConfirm(live);return true}
   scanClose();if(navigator.vibrate)navigator.vibrate(40);if(o.missing){toast('No order '+o.id+' in Packing Check');return true}jumpTo(o);return true}
 function scanOpen(){scanClose();var ov=document.createElement('div');ov.className='pk-scan';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Scan a packing slip');
