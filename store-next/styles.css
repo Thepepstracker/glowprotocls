@@ -1782,7 +1782,7 @@ h1,h2,h3,.eyebrow{text-wrap:balance}
 .pm-list{display:grid;gap:10px}.pm-row{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
 .pm-row-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.pm-row-top .muted{font-size:13px}
 .pm-tier{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}.pm-hot{background:#fde7c8;color:#8a4b00}.pm-sell{background:#e3f1e4;color:#226236}.pm-slow{background:#fff4d6;color:#7a5a00}.pm-quiet{background:#f4e4e1;color:#8c2f22}.pm-new{background:#eef0f3;color:#4b5563}
-.pm-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:12px 0 6px}.pm-stats div{background:var(--cream);border-radius:10px;padding:8px}.pm-stats b{display:block;font-size:16px}.pm-stats span{font-size:11px;color:var(--muted)}
+.pm-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:12px 0 6px}.pm-stats div{background:var(--cream);border-radius:10px;padding:8px}.pm-stats b{display:block;font-size:16px}.pm-stats span{font-size:11px;color:var(--muted)}
 .pm-top{font-size:13px;margin:6px 0}.pm-row-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
 .pm-app{font-size:13px;color:var(--muted)}.pm-app.on{color:#226236;font-weight:600}
 .pm-row-foot .actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.pm-row-foot a.button.secondary,.pm-invite a.button.secondary{background:#fff;color:#1b1b1b;border:1px solid var(--line);text-decoration:none;font-weight:600}
@@ -1790,5 +1790,5 @@ h1,h2,h3,.eyebrow{text-wrap:balance}
 .pm-invite{margin-top:10px;background:#fbf6ea;border:1px dashed var(--gold);border-radius:12px;padding:12px}.pm-invite input{width:100%;font-size:13px;margin:6px 0}
 .pm-nostore{font-size:13px;color:#7a5a00;background:#fff4d6;border-radius:8px;padding:6px 10px;margin:8px 0 0;display:inline-block}.pm-nostore .linkish{margin:0 0 0 4px;font-size:13px}
 .pm-note{background:var(--cream);border-radius:10px;padding:10px;font-style:italic}
-@media(max-width:640px){.pm-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.pm-stats div:nth-child(n+4){display:none}.pm-card strong{font-size:20px}}
+@media(max-width:640px){.pm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-card strong{font-size:20px}}
 .row>button[data-action="logout"]{white-space:nowrap;flex:none}

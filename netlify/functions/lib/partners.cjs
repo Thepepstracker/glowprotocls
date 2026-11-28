@@ -34,7 +34,7 @@ function buyerOf(o){const c=o.customer;let name='',email=str(o.customer_email,16
  if(c&&typeof c==='object'){name=str(c.name||[c.first_name,c.last_name].filter(Boolean).join(' '),120);email=email||str(c.email,160)}else if(typeof c==='string'){if(c.includes('@'))email=email||str(c,160);else name=str(c,120)}
  const ship=o.shipping_address||o.data&&o.data.shipping_address;if(!name&&ship&&typeof ship==='object')name=str(ship.name||[ship.first_name,ship.last_name].filter(Boolean).join(' '),120);
  return{name,email:email.toLowerCase()}}
-function itemsOf(list){return(Array.isArray(list)?list:[]).slice(0,30).map(l=>({name:str(l&&(l.name||l.title||l.product_name),120)||'Item',qty:Math.max(1,Math.round(Number(l&&l.quantity))||1)}))}
+function itemsOf(list){return(Array.isArray(list)?list:[]).slice(0,30).map(l=>({name:str(l&&(l.name||l.title||l.product_name),120)||'Item',qty:Math.max(1,Math.round(Number(l&&l.quantity))||1)})).filter(i=>!/^Order\b/i.test(i.name)&&i.name!=='Item')} // live GoAffPro has lines named "Order GLP-…" (28 Nov)
 function cleanOrder(o){const b=buyerOf(o);return{id:String(o.id),affiliate_id:String(o.affiliate_id||''),number:str(o.number,60),total:cents(o.total),subtotal:cents(o.subtotal),commission:cents(o.commission),status:str(o.status,20)||'approved',created:toTime(o.created),buyer:b.name,email:b.email,items:itemsOf(o.line_items)}}
 
 let refreshing=null,fetchHook=null,lastChange=0;
@@ -66,10 +66,10 @@ function tierOf(sales30,last,t){if(!last)return{key:'new',label:'Not started yet
 // ---------- Manager side ----------
 async function managerData(s,cache){
  const t=now(),local=(await s.list('affiliates')).filter(a=>(a.brand||'glow')==='glow'&&a.provider!=='native'),byGid=new Map(local.filter(a=>a.goaffpro_id).map(a=>[String(a.goaffpro_id),a]));
- const accts=new Map((await s.list('partner_accounts')).map(a=>[a.id,a]));const byAff=new Map();for(const o of cache.orders||[]){if(!counted(o))continue;const l=byAff.get(o.affiliate_id)||[];l.push(o);byAff.set(o.affiliate_id,l)}
+ const accts=new Map((await s.list('partner_accounts')).map(a=>[a.id,a]));const storeItems=new Map((await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(o=>(o.brand||'glow')==='glow').map(o=>[o.id,(o.items||[]).map(i=>({name:str(i.name,120),qty:i.quantity||1}))]));const byAff=new Map();for(const o of cache.orders||[]){if(!counted(o))continue;const l=byAff.get(o.affiliate_id)||[];l.push(o);byAff.set(o.affiliate_id,l)}
  const month=nyMonth(t),rows=[];
  for(const a of (cache.affiliates||[]).filter(a=>a.status==='approved')){const list=byAff.get(a.id)||[],d30=list.filter(o=>o.created>=t-30*DAY),last=list.reduce((m,o)=>Math.max(m,o.created),0),mon=list.filter(o=>nyMonth(o.created)===month),acct=accts.get(a.id),store=byGid.get(a.id),tr=(cache.traffic||{})[a.id]||{d30:0,d7:0};
-  const products=new Map();for(const o of d30)for(const i of o.items)products.set(i.name,(products.get(i.name)||0)+i.qty);
+  const products=new Map();for(const o of d30)for(const i of (storeItems.get(o.number)||o.items))products.set(i.name,(products.get(i.name)||0)+i.qty);
   rows.push({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,ref_code:a.ref_code,storefront:store?store.slug:'',storefront_active:!!(store&&store.active),joined:a.approved_at||a.created_at,
    sales_30:d30.length,sales_30_cents:d30.reduce((n,o)=>n+o.total,0),commission_30_cents:d30.reduce((n,o)=>n+o.commission,0),sales_month:mon.length,sales_month_cents:mon.reduce((n,o)=>n+o.total,0),sales_all:list.length,sales_all_cents:list.reduce((n,o)=>n+o.total,0),
    last_sale:last,days_quiet:last?Math.floor((t-last)/DAY):null,clicks_30:tr.d30,clicks_7:tr.d7,tier:tierOf(d30.length,last,t),top_products:[...products].sort((x,y)=>y[1]-x[1]).slice(0,3).map(([name,qty])=>({name,qty})),

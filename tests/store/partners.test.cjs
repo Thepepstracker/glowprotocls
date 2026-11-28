@@ -86,3 +86,5 @@ test('after turning off, a new invite needs a fresh password; blocked in GoAffPr
  await assert.rejects(call('/partner/me',null,c),e=>e.status===403&&/paused/.test(e.message));delete GA.affiliates.find(a=>a.id===111).blocked_at;
 });
 test('GoAffPro dates without a time zone are read as UTC',()=>{const o=partners.cleanOrder({id:9,affiliate_id:1,created:'2026-11-28 15:00:54',total:1});assert.equal(o.created,Date.UTC(2026,10,28,15,0,54)/1000)});
+test('product names come from our own order, and GoAffPro "Order GLP-…" lines are not products',async()=>{const o=partners.cleanOrder({id:5,affiliate_id:1,line_items:[{name:'Order GLP-61F9EB00FA',quantity:1},{name:'GHK-Cu 50 mg',quantity:2}]});assert.deepEqual(o.items,[{name:'GHK-Cu 50 mg',qty:2}]);
+ const d=(await call('/admin/partners/refresh',{},owner)).body,t=d.affiliates.find(r=>r.goaffpro_id==='222');assert.deepEqual(t.top_products.map(x=>x.name),['Hidden'],'store item name used')});
