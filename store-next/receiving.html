@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Receiving"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/img/admin-app-180.png">
+<title>Receiving Check · Glow Lab</title>
+<!-- Receiving Check (Jonah, 28 Nov 2026): "something just like the packing.html ... for when we recieve orders so that then
+     mom can basiccaly like click through each individual kit to make sure we have it and then add it to inventory".
+     Mom: "a place ... so that we know what warehouse are coming from along with a date ordered, as well as the order number.
+     And maybe we can put tracking in there".
+     Reads /api/admin/incoming (the supplier orders the scheduled ERP/JKL check saves), lets you tap each kit as you unpack
+     it, then POST /api/admin/inventory/receive with what was actually counted. Taps are kept on this iPad until you finish. -->
+<style>
+:root{--bg:#f7f4ee;--card:#fff;--ink:#1b1b1b;--muted:#6b6459;--line:#e4dccd;--gold:#b88a2e;--ok:#1f7a3a;--okbg:#e7f4ea;--warn:#a23b1d;--warnbg:#fbeae5;--amber:#8a5a00;--amberbg:#fff4d6;--blue:#0b5566;--bluebg:#d6f0f5}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+a{color:inherit}button,input,select,textarea{font:inherit}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px}
+header .row{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:1020px;margin:0 auto}
+h1{font-size:21px;margin:0}header a{color:#fff;font-size:15px;opacity:.85}
+.bar{height:10px;background:#444;border-radius:6px;overflow:hidden;max-width:1020px;margin:10px auto 0}.bar i{display:block;height:100%;background:#5fc27e;width:0;transition:width .2s}
+.hsub{max-width:1020px;margin:6px auto 0;font-size:15px;opacity:.9}
+main{max-width:1020px;margin:0 auto;padding:16px}
+button{cursor:pointer;border-radius:12px;border:1px solid var(--ink);background:#fff;color:var(--ink);padding:12px 16px;min-height:48px;font-weight:600}
+button.primary{background:var(--ink);color:#fff}button.green{background:var(--ok);border-color:var(--ok);color:#fff}button.mini{min-height:40px;padding:7px 12px;font-size:16px}
+button:disabled{opacity:.45;cursor:default}button.link{border:0;background:none;padding:4px 0;min-height:0;text-decoration:underline;color:var(--blue)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
+h2{font-size:19px;margin:22px 0 10px}h2:first-child{margin-top:4px}
+.ship-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.who{font-size:22px;font-weight:800}.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}.facts div{background:var(--bg);border-radius:10px;padding:8px 10px}.facts span{display:block;font-size:13px;color:var(--muted)}.facts b{font-size:17px;overflow-wrap:anywhere}
+.pill{display:inline-block;font-size:14px;font-weight:800;padding:4px 12px;border-radius:20px;white-space:nowrap}.p-here{background:var(--okbg);color:var(--ok)}.p-way{background:var(--bluebg);color:var(--blue)}.p-wait{background:var(--amberbg);color:var(--amber)}.p-done{background:#eee;color:#555}
+.items{color:var(--muted);font-size:16px;margin:0 0 12px}
+.line{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px;margin:0 0 12px}.line.done{border-color:var(--ok);background:#f7fbf8}.line.short{border-color:var(--warn)}
+.line-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.line-name{font-size:21px;font-weight:800}.line-sub{font-size:15px;color:var(--muted)}
+.count{font-size:20px;font-weight:800;white-space:nowrap}.count.ok{color:var(--ok)}.count.low{color:var(--warn)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:10px;margin:12px 0}
+.tile{min-height:74px;border-radius:14px;border:2px dashed #c9bfae;background:#faf8f4;color:var(--muted);font-weight:800;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px;line-height:1.2;touch-action:manipulation}
+.tile b{font-size:24px;color:var(--ink)}.tile.on{border:2px solid var(--ok);background:var(--okbg);color:var(--ok)}.tile.on b{color:var(--ok)}.tile.extra{border-style:solid;border-color:var(--blue);background:var(--bluebg);color:var(--blue)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.warn{background:var(--warnbg);color:#5c1a0b;border-radius:12px;padding:10px 12px;font-size:16px;margin:8px 0 0}.note{background:var(--amberbg);color:#5a3d00;border-radius:12px;padding:10px 12px;font-size:16px;margin:8px 0 0}
+.stepper{display:flex;align-items:center;gap:10px;margin:12px 0}.stepper input{width:110px;text-align:center;font-size:24px;font-weight:800;padding:8px;border:2px solid var(--line);border-radius:12px}.stepper button{min-width:56px;font-size:24px}
+.foot{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.97);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:9}.foot .in{max-width:1020px;margin:0 auto;display:flex;gap:10px;align-items:center;justify-content:space-between}.foot .sum{font-size:16px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:17px}td,th{padding:10px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{font-size:14px;color:var(--muted)}td.n{text-align:right;white-space:nowrap;font-weight:700}tr.bad td{color:var(--warn)}tr.more td{color:var(--blue)}
+textarea,input[type=text],input[type=search]{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:17px}
+label{display:block;font-weight:700;margin:12px 0 6px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:flex-start;justify-content:center;padding:calc(30px + env(safe-area-inset-top,0px)) 12px 12px}.modal .box{background:#fff;border-radius:18px;max-width:560px;width:100%;max-height:85vh;display:flex;flex-direction:column;padding:16px}
+.picklist{overflow:auto;margin-top:10px;flex:1}.picklist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:600}.picklist button small{color:var(--muted);font-weight:400}
+.hist{font-size:16px}.hist summary{cursor:pointer;font-weight:700;padding:6px 0}
+.toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;z-index:50;max-width:92vw;text-align:center;font-weight:700}
+.hide{display:none!important}.muted{color:var(--muted)}.small{font-size:15px}
+</style>
+</head>
+<body>
+<header><div class="row"><h1>📦 Receiving Check</h1><a href="/store-next/packing.html">Packing Check →</a></div><div class="bar"><i id="bar"></i></div><div class="hsub" id="hsub">Deliveries from our suppliers. Tap each kit as you unpack it.</div></header>
+<main id="out"><p class="muted">Loading…</p></main>
+<div class="foot hide" id="foot"><div class="in"><span class="sum" id="fsum"></span><button class="primary" id="fbtn">Review &amp; add to inventory</button></div></div>
+<div id="toast" class="toast hide" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+const KIT=10; // a supplier kit is a box of 10 vials; the incoming list counts single vials
+const $=s=>document.querySelector(s),out=$('#out');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),3200)}
+async function call(path,body){const r=await fetch('/api'+path,{method:body?'POST':'GET',headers:{'X-Store-Request':'1',...(body?{'Content-Type':'application/json'}:{})},credentials:'same-origin',body:body?JSON.stringify(body):undefined});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Object.assign(new Error(d.error||'Something went wrong. Try again.'),{status:r.status});return d}
+const store={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}},del:k=>{try{localStorage.removeItem(k)}catch{}}};
+const md=d=>{if(!d)return '';const t=new Date(d+'T12:00:00Z');return t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'})};
+const when=t=>new Date(t*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
+function trackUrl(carrier,n){if(!n)return '';const c=String(carrier||'').toLowerCase(),t=encodeURIComponent(n);if(c.includes('fedex')||/^\d{12,15}$/.test(n))return 'https://www.fedex.com/fedextrack/?trknbr='+t;if(c.includes('ups')||/^1Z/i.test(n))return 'https://www.ups.com/track?tracknum='+t;if(c.includes('usps')||/^9\d{15,21}$/.test(n))return 'https://tools.usps.com/go/TrackConfirmAction?tLabels='+t;if(c.includes('dhl'))return 'https://www.dhl.com/us-en/home/tracking.html?tracking-id='+t;return ''}
+const STATUS={delivered:['📦 Delivered','p-here'],out_for_delivery:['🚚 Out for delivery','p-here'],shipped:['🚚 On the way','p-way'],processing:['⏳ Being packed','p-wait'],ordered:['🧾 Ordered','p-wait'],received:['✅ Checked in','p-done']};
+const D={inc:null,pools:[],byId:new Map(),hist:[],cur:null,step:'list'};
+
+async function load(){try{const [inc,inv,rec]=await Promise.all([call('/admin/incoming'),call('/admin/inventory'),call('/admin/inventory/received')]);D.inc=inc;D.pools=inv.pools||[];D.byId=new Map(D.pools.map(p=>[p.product_id,p]));D.hist=rec.records||[];
+  const ref=new URLSearchParams(location.search).get('ref');if(ref&&D.step==='list'){const sh=(inc.shipments||[]).find(x=>x.ref===ref&&x.status!=='received');if(sh)return openShip(sh)}render()}
+ catch(e){out.innerHTML=e.status===401||e.status===403?'<div class="card"><b>Sign in first.</b> Open <a href="/store-next/admin" target="_blank" rel="noopener">Management</a>, sign in, then come back and tap <button class="link" onclick="location.reload()">Refresh</button>.</div>':'<div class="card"><b>Could not load.</b> '+esc(e.message)+' <button class="mini" onclick="location.reload()">Try again</button></div>'}}
+const pname=(pid,fallback)=>pid!=null&&D.byId.get(pid)?D.byId.get(pid).name:fallback;
+const kitsText=q=>q%KIT===0?(q/KIT)+' kit'+(q/KIT===1?'':'s'):Math.floor(q/KIT)?Math.floor(q/KIT)+' kits + '+(q%KIT)+' vials':q+' vial'+(q===1?'':'s');
+function supplierOf(sh){return sh.supplier||(D.inc&&D.inc.source&&/erp/i.test(D.inc.source)?'ERP':'')||'Supplier'}
+function shipFacts(sh){const url=trackUrl(sh.carrier,sh.tracking);return `<div class="facts"><div><span>Warehouse</span><b>${esc(supplierOf(sh))}</b></div><div><span>Order number</span><b>${esc(sh.ref||'—')}</b></div><div><span>Ordered</span><b>${esc(md(sh.ordered_on)||'—')}</b></div><div><span>Tracking</span><b>${sh.tracking?(url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc((sh.carrier?sh.carrier+' ':'')+sh.tracking)}</a>`:esc((sh.carrier?sh.carrier+' ':'')+sh.tracking)):'Not shipped yet'}</b></div><div><span>${sh.status==='received'?'Checked in':sh.status==='delivered'?'Delivered':'Arriving'}</span><b>${esc(sh.status==='received'&&sh.received_at?when(sh.received_at):sh.status==='delivered'?(sh.delivered_on?md(sh.delivered_on):'Today'):sh.eta?md(sh.eta):'—')}</b></div></div>`}
+
+// ---------- list ----------
+function render(){D.step='list';$('#foot').classList.add('hide');$('#bar').style.width='0';const all=(D.inc&&D.inc.shipments)||[];
+ const order={delivered:0,out_for_delivery:1,shipped:2,processing:3,ordered:4};const open=all.filter(x=>x.status!=='received').sort((a,b)=>(order[a.status]??9)-(order[b.status]??9)||String(a.eta||'9').localeCompare(String(b.eta||'9')));
+ const here=open.filter(x=>x.status==='delivered'||x.status==='out_for_delivery').length;$('#hsub').textContent=here?here+' deliver'+(here===1?'y is':'ies are')+' here or out for delivery today.':'Deliveries from our suppliers. Tap a box to start checking it in.';
+ const card=sh=>{const [label,cls]=STATUS[sh.status]||[sh.status,'p-wait'],kits=sh.lines.reduce((n,l)=>n+l.qty,0),saved=store.get('rc_'+sh.ref);
+  return `<div class="card"><div class="ship-top"><div class="who">${esc(supplierOf(sh))} · #${esc(sh.ref||'?')}</div><span class="pill ${cls}">${label}</span></div>${shipFacts(sh)}
+  <p class="items">${sh.lines.map(l=>esc(pname(l.product_id,l.name))+' · '+esc(kitsText(l.qty))).join('<br>')}</p>${sh.note?`<p class="small muted">${esc(sh.note)}</p>`:''}
+  <button class="${sh.status==='delivered'||sh.status==='out_for_delivery'?'primary':''}" data-open="${esc(sh.ref)}">${saved?'Keep checking (saved on this iPad)':'Start checking it in'} · ${esc(kitsText(kits))}</button></div>`};
+ out.innerHTML=`${open.length?'<h2>Coming in</h2>'+open.map(card).join(''):'<div class="card">Nothing is on the way right now.</div>'}
+ <div class="card"><b>A box that isn’t on this list?</b><p class="small muted" style="margin:4px 0 10px">Add what came in by hand. Write the warehouse and order number so we can match it later.</p><button data-manual="1">Check in a box by hand</button></div>
+ ${D.inc&&D.inc.checked_at?`<p class="small muted">Supplier orders last checked ${esc(when(D.inc.checked_at))}.</p>`:''}
+ <h2>Checked in (last 60 days)</h2>${D.hist.length?D.hist.map(histRow).join(''):'<p class="muted">Nothing checked in yet.</p>'}`}
+function histRow(r){const sh=((D.inc&&D.inc.shipments)||[]).find(x=>x.ref===r.ref),total=(r.added||[]).reduce((n,a)=>n+a.qty,0),issues=(r.short||[]).length+(r.not_added||[]).length;
+ return `<details class="card hist"><summary>${esc(when(r.at))} · ${esc(r.manual?'Box checked by hand':(sh?supplierOf(sh)+' · ':'')+'#'+(r.supplier_ref||r.ref))} · ${total} vials added${issues?' · <span style="color:var(--warn)">⚠️ '+issues+' to look at</span>':''}${r.checked?'':' · added in one tap'}</summary>
+ <table><tr><th>Item</th><th>Expected</th><th>Counted</th></tr>${(r.lines||[]).map(l=>`<tr class="${l.got<l.expected?'bad':l.got>l.expected?'more':''}"><td>${esc(l.product||l.name)}</td><td class="n">${l.expected}</td><td class="n">${l.got}</td></tr>`).join('')}${(r.extra||[]).map(e=>`<tr class="more"><td>${esc(e.product)} (extra)</td><td class="n">—</td><td class="n">${e.got}</td></tr>`).join('')}</table>
+ ${(r.not_added||[]).length?`<p class="warn">Not added (no matching product): ${esc(r.not_added.join(', '))}</p>`:''}${r.note?`<p class="small">Note: ${esc(r.note)}</p>`:''}<p class="small muted">By ${esc(r.by_name||r.by||'')}</p></details>`}
+
+// ---------- checking one delivery ----------
+function blank(sh){return{ref:sh?sh.ref:'',manual:!sh,lines:sh?sh.lines.map(l=>({mode:l.qty%KIT===0||l.qty>=KIT?'kits':'vials',tiles:Array(Math.ceil(l.qty/KIT)).fill(false),extraKits:0,vials:null,pid:null,done:false})):[],extra:[],note:'',supplier:'',order:''}}
+function openShip(sh){const saved=sh?store.get('rc_'+sh.ref):store.get('rc_manual');D.cur={sh,st:saved&&(!sh||saved.lines.length===sh.lines.length)?saved:blank(sh)};D.step='check';scrollTo(0,0);if(sh)history.replaceState(null,'','?ref='+encodeURIComponent(sh.ref));drawCheck()}
+function save(){const c=D.cur;if(!c)return;store.set(c.sh?'rc_'+c.sh.ref:'rc_manual',c.st)}
+function tileSize(l,i){const n=Math.ceil(l.qty/KIT);return i<n-1||l.qty%KIT===0?KIT:l.qty%KIT} // l = the delivery line; the last kit can be part of a box
+function gotOf(i){const l=D.cur.sh.lines[i],s=D.cur.st.lines[i];if(s.mode==='vials')return Number.isInteger(s.vials)?s.vials:0;return s.tiles.reduce((n,on,j)=>n+(on?tileSize(l,j):0),0)+s.extraKits*KIT}
+function lineDone(i){const s=D.cur.st.lines[i],l=D.cur.sh.lines[i];return s.done||gotOf(i)>=l.qty}
+function drawCheck(){const c=D.cur,sh=c.sh,st=c.st;const lines=sh?sh.lines:[];
+ const totalExp=lines.reduce((n,l)=>n+l.qty,0),totalGot=lines.reduce((n,l,i)=>n+Math.min(gotOf(i),l.qty),0),doneN=lines.filter((l,i)=>lineDone(i)).length;
+ $('#bar').style.width=(sh&&totalExp?Math.round(totalGot/totalExp*100):0)+'%';$('#hsub').textContent=sh?`${supplierOf(sh)} #${sh.ref} · ${doneN} of ${lines.length} items checked`:'Checking in a box by hand';
+ const head=`<button class="mini" id="back">← All deliveries</button>${sh?`<div class="card" style="margin-top:12px"><div class="ship-top"><div class="who">${esc(supplierOf(sh))} · #${esc(sh.ref)}</div><span class="pill ${(STATUS[sh.status]||['','p-wait'])[1]}">${(STATUS[sh.status]||[sh.status])[0]}</span></div>${shipFacts(sh)}<p class="small muted" style="margin:0">Open the box and tap each kit as you take it out. Each square is one kit of ${KIT} vials.</p></div>`:
+  `<div class="card" style="margin-top:12px"><b>Box not on the list</b><label for="msup">Warehouse</label><input type="text" id="msup" placeholder="ERP, JKL…" value="${esc(st.supplier)}"><label for="mord">Order number (if you have it)</label><input type="text" id="mord" value="${esc(st.order)}"></div>`}`;
+ const body=lines.map((l,i)=>{const s=st.lines[i],got=gotOf(i),name=pname(s.pid??l.product_id,l.name),matched=l.product_id!=null||s.pid!=null,done=lineDone(i),short=s.done&&got<l.qty;
+  const tiles=s.mode==='kits'?`<div class="tiles">${s.tiles.map((on,j)=>`<button class="tile ${on?'on':''}" data-tile="${i}:${j}" aria-pressed="${on}"><b>${on?'✓':j+1}</b>${tileSize(l,j)===KIT?'kit':tileSize(l,j)+' vials'}</button>`).join('')}${Array.from({length:s.extraKits},(_,k)=>`<button class="tile extra" data-unextra="${i}"><b>+${k+1}</b>extra kit</button>`).join('')}</div>`
+   :`<div class="stepper"><button data-step="${i}:-1" aria-label="One less">−</button><input inputmode="numeric" pattern="[0-9]*" data-vials="${i}" value="${s.vials??''}" placeholder="0" aria-label="Vials counted"><button data-step="${i}:1" aria-label="One more">+</button><span class="muted">vials</span></div>`;
+  return `<div class="line ${done&&!short?'done':''} ${short?'short':''}" id="line${i}"><div class="line-top"><div><div class="line-name">${esc(name)}</div><div class="line-sub">${name!==l.name?'Supplier calls it “'+esc(l.name)+'” · ':''}Expecting ${esc(kitsText(l.qty))} (${l.qty} vials)</div></div><div class="count ${got>=l.qty?'ok':short?'low':''}">${got} / ${l.qty}</div></div>
+  ${matched?'':`<p class="warn">This item isn’t matched to a store product yet, so it can’t be added to inventory. <button class="mini" data-pick="${i}">Pick the product</button></p>`}
+  ${tiles}<div class="acts">${s.mode==='kits'?`<button class="mini green" data-all="${i}">All ${s.tiles.length} here ✓</button><button class="mini" data-clear="${i}">Clear</button><button class="mini" data-extra="${i}">+ Extra kit</button><button class="mini" data-mode="${i}">Count single vials instead</button>`:`<button class="mini green" data-allv="${i}">All ${l.qty} here ✓</button><button class="mini" data-mode="${i}">Count by kit</button>`}
+  ${got<l.qty&&!s.done?`<button class="mini" data-short="${i}">Some are missing</button>`:''}${s.done&&got<l.qty?`<button class="mini" data-unshort="${i}">Keep counting</button>`:''}</div>
+  ${short?`<p class="warn">${l.qty-got} vial${l.qty-got===1?'':'s'} missing. We’ll only add the ${got} you counted.</p>`:''}${got>l.qty?`<p class="note">${got-l.qty} more than ordered. We’ll add all ${got}.</p>`:''}</div>`}).join('');
+ const extras=`<h2>${sh?'Anything else in the box?':'What came in the box'}</h2>${st.extra.map((e,k)=>`<div class="line done"><div class="line-top"><div><div class="line-name">${esc(pname(e.pid,'?'))}</div><div class="line-sub">${sh?'Not on the order':''}</div></div><button class="mini" data-xdel="${k}">Remove</button></div><div class="stepper"><button data-xstep="${k}:-${KIT}">−${KIT}</button><input inputmode="numeric" pattern="[0-9]*" data-xqty="${k}" value="${e.qty||''}" placeholder="0"><button data-xstep="${k}:${KIT}">+${KIT}</button><span class="muted">vials (${esc(kitsText(e.qty||0))})</span></div></div>`).join('')}<button data-xadd="1">+ Add an item</button>`;
+ out.innerHTML=head+body+extras+`<label for="note">Note (optional)</label><textarea id="note" rows="2" placeholder="Damaged box, wrong item, anything to tell Jonah">${esc(st.note)}</textarea>`;
+ const left=lines.filter((l,i)=>!lineDone(i)).length;$('#foot').classList.remove('hide');$('#fsum').textContent=sh?(left?left+' item'+(left===1?'':'s')+' left to check':'Everything checked ✓'):st.extra.length+' item'+(st.extra.length===1?'':'s');$('#fbtn').disabled=sh?false:!st.extra.some(e=>e.qty>0);bindCheck()}
+function bindCheck(){$('#back').onclick=()=>{save();history.replaceState(null,'',location.pathname);D.cur=null;render()};const n=$('#note');n.oninput=()=>{D.cur.st.note=n.value;save()};
+ const ms=$('#msup'),mo=$('#mord');if(ms)ms.oninput=()=>{D.cur.st.supplier=ms.value;save()};if(mo)mo.oninput=()=>{D.cur.st.order=mo.value;save()}}
+function redraw(i){const y=scrollY;drawCheck();scrollTo(0,y);save();if(i!=null&&lineDone(i)&&D.cur.sh&&!D.cur.st.lines[i].done){const nx=D.cur.sh.lines.findIndex((l,k)=>k>i&&!lineDone(k));if(nx>0){const el=$('#line'+nx);if(el&&el.getBoundingClientRect().top>innerHeight*0.7)el.scrollIntoView({behavior:'smooth',block:'center'})}}}
+
+// ---------- review ----------
+function review(){const c=D.cur,sh=c.sh,st=c.st;const rows=sh?sh.lines.map((l,i)=>({name:pname(st.lines[i].pid??l.product_id,l.name),exp:l.qty,got:gotOf(i),matched:l.product_id!=null||st.lines[i].pid!=null,checked:lineDone(i)})):[];
+ const unchecked=rows.filter(r=>!r.checked&&r.got<r.exp);const ex=st.extra.filter(e=>e.qty>0);const add=rows.filter(r=>r.matched).reduce((n,r)=>n+r.got,0)+ex.reduce((n,e)=>n+e.qty,0);
+ out.innerHTML=`<button class="mini" id="rback">← Back to counting</button><div class="card" style="margin-top:12px"><h2 style="margin-top:0">Ready to add?</h2>${sh?shipFacts(sh):''}
+ ${unchecked.length?`<p class="warn"><b>${unchecked.length} item${unchecked.length===1?' isn’t':'s aren’t'} fully counted:</b> ${unchecked.map(r=>esc(r.name)).join(', ')}. If you add now, we’ll only add what you counted and mark the rest missing.</p>`:''}
+ <table><tr><th>Item</th>${sh?'<th>Ordered</th>':''}<th>Counted</th></tr>${rows.map(r=>`<tr class="${r.got<r.exp?'bad':r.got>r.exp?'more':''}"><td>${esc(r.name)}${r.matched?'':' <small>(not matched, won’t be added)</small>'}</td><td class="n">${r.exp}</td><td class="n">${r.got}${r.got<r.exp?' (−'+(r.exp-r.got)+')':r.got>r.exp?' (+'+(r.got-r.exp)+')':''}</td></tr>`).join('')}${ex.map(e=>`<tr class="more"><td>${esc(pname(e.pid,'?'))}${sh?' (extra)':''}</td>${sh?'<td class="n">—</td>':''}<td class="n">${e.qty}</td></tr>`).join('')}</table>
+ ${st.note?`<p class="small">Note: ${esc(st.note)}</p>`:''}<button class="green" style="width:100%;margin-top:14px" id="go">Add ${add} vial${add===1?'':'s'} to inventory</button><p class="small muted">This adds to the store counts once. It can’t be added twice.</p></div>`;
+ $('#foot').classList.add('hide');scrollTo(0,0);$('#rback').onclick=()=>drawCheck();$('#go').onclick=()=>submit($('#go'))}
+async function submit(btn){const c=D.cur,sh=c.sh,st=c.st;btn.disabled=true;btn.textContent='Adding…';
+ const extra=st.extra.filter(e=>e.qty>0).map(e=>({product_id:e.pid,qty:e.qty})),note=[!sh&&(st.supplier||st.order)?((st.supplier||'')+(st.order?' #'+st.order:'')).trim()+':':'',st.note].filter(Boolean).join(' ');
+ try{const r=await call('/admin/inventory/receive',sh?{ref:sh.ref,counted:sh.lines.map((l,i)=>({line:i,got:gotOf(i),...(l.product_id==null&&st.lines[i].pid!=null?{product_id:st.lines[i].pid}:{})})),extra,note}:{manual:true,extra,note});
+  store.del(sh?'rc_'+sh.ref:'rc_manual');history.replaceState(null,'',location.pathname);D.cur=null;D.step='done';
+  out.innerHTML=`<div class="card"><h2 style="margin-top:0">✅ Added to inventory</h2><table>${r.added.map(a=>`<tr><td>${esc(a.name)}</td><td class="n">+${a.qty}</td></tr>`).join('')}</table>
+  ${r.short.length?`<p class="warn"><b>Missing from the box:</b> ${r.short.map(x=>esc(x.name)+' ('+x.missing+')').join(', ')}. Let Jonah know so he can ask the warehouse.</p>`:''}${r.not_added.length?`<p class="warn"><b>Not added (no store product):</b> ${esc(r.not_added.join(', '))}</p>`:''}
+  <button class="primary" style="margin-top:12px" id="again">Back to deliveries</button></div>`;$('#again').onclick=()=>{out.innerHTML='<p class="muted">Loading…</p>';load()};toast('Added to inventory ✓')}
+ catch(e){btn.disabled=false;btn.textContent='Try again';toast(e.message)}}
+
+// ---------- product picker ----------
+function pick(onPick){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="box"><div style="display:flex;gap:8px;align-items:center"><input type="search" placeholder="Type a product name" id="pq" autocomplete="off"><button class="mini" id="pclose">Close</button></div><div class="picklist" id="pl"></div></div>`;document.body.appendChild(m);
+ const draw=()=>{const q=$('#pq').value.trim().toLowerCase(),words=q.split(/\s+/).filter(Boolean);const list=D.pools.filter(p=>words.every(w=>p.name.toLowerCase().includes(w))).slice(0,60);$('#pl').innerHTML=list.map(p=>`<button data-pid="${p.product_id}">${esc(p.name)} <small>· ${p.store} in the store</small></button>`).join('')||'<p class="muted">No product with that name.</p>'};
+ draw();$('#pq').oninput=draw;setTimeout(()=>$('#pq').focus(),50);$('#pclose').onclick=()=>m.remove();m.onclick=e=>{if(e.target===m)m.remove();const b=e.target.closest('[data-pid]');if(b){m.remove();onPick(Number(b.dataset.pid))}}}
+
+// ---------- taps ----------
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+ if(d.open!==undefined){const sh=D.inc.shipments.find(x=>x.ref===d.open);if(sh)openShip(sh);return}
+ if(d.manual){openShip(null);return}
+ if(!D.cur)return;const st=D.cur.st;
+ if(d.tile){const [i,j]=d.tile.split(':').map(Number);st.lines[i].tiles[j]=!st.lines[i].tiles[j];if(navigator.vibrate)navigator.vibrate(15);return redraw(i)}
+ if(d.all!==undefined){const i=+d.all;st.lines[i].tiles.fill(true);return redraw(i)}
+ if(d.allv!==undefined){const i=+d.allv;st.lines[i].vials=D.cur.sh.lines[i].qty;return redraw(i)}
+ if(d.clear!==undefined){const i=+d.clear;st.lines[i].tiles.fill(false);st.lines[i].extraKits=0;st.lines[i].done=false;return redraw(i)}
+ if(d.extra!==undefined){const i=+d.extra;st.lines[i].extraKits++;return redraw(i)}
+ if(d.unextra!==undefined){const i=+d.unextra;st.lines[i].extraKits=Math.max(0,st.lines[i].extraKits-1);return redraw(i)}
+ if(d.mode!==undefined){const i=+d.mode,s=st.lines[i],was=gotOf(i);if(s.mode==='kits'){s.mode='vials';s.vials=was}else{s.mode='kits';s.tiles.fill(false);s.extraKits=0;s.vials=null}return redraw(i)}
+ if(d.step){const [i,k]=d.step.split(':').map(Number),s=st.lines[i];s.vials=Math.max(0,(s.vials||0)+k);return redraw(i)}
+ if(d.short!==undefined){const i=+d.short,l=D.cur.sh.lines[i],got=gotOf(i);if(!confirm('Mark '+(l.qty-got)+' vial'+(l.qty-got===1?'':'s')+' of '+pname(l.product_id,l.name)+' as missing?'))return;st.lines[i].done=true;return redraw(i)}
+ if(d.unshort!==undefined){st.lines[+d.unshort].done=false;return redraw()}
+ if(d.pick!==undefined){const i=+d.pick;return pick(pid=>{st.lines[i].pid=pid;redraw(i)})}
+ if(d.xadd){return pick(pid=>{const e=st.extra.find(x=>x.pid===pid);if(e)e.qty+=KIT;else st.extra.push({pid,qty:KIT});redraw()})}
+ if(d.xdel!==undefined){st.extra.splice(+d.xdel,1);return redraw()}
+ if(d.xstep){const [k,v]=d.xstep.split(':').map(Number);st.extra[k].qty=Math.max(0,(st.extra[k].qty||0)+v);return redraw()}});
+document.addEventListener('input',e=>{if(!D.cur)return;const t=e.target;if(t.dataset.vials!==undefined){const i=+t.dataset.vials,v=parseInt(t.value,10);D.cur.st.lines[i].vials=Number.isInteger(v)&&v>=0?v:null;save()}
+ if(t.dataset.xqty!==undefined){const k=+t.dataset.xqty,v=parseInt(t.value,10);D.cur.st.extra[k].qty=Number.isInteger(v)&&v>=0?v:0;save()}});
+document.addEventListener('change',e=>{if(D.cur&&(e.target.dataset.vials!==undefined||e.target.dataset.xqty!==undefined))redraw()});
+$('#fbtn').onclick=()=>{if(D.cur)review()};
+load();
+</script>
+</body>
+</html>

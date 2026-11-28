@@ -6,7 +6,7 @@
 // delivery lands, what is waiting on a later delivery, and what is not on order at all.
 //
 //   GET  /admin/incoming  → the last saved list
-//   POST /admin/incoming  {source, checked_at, shipments:[{ref, status, eta, carrier, tracking, note,
+//   POST /admin/incoming  {source, checked_at, shipments:[{ref, supplier (ERP / JKL — which warehouse), ordered_on, status, eta, carrier, tracking, note,
 //                          lines:[{name, qty, product_id?}]}]}  → replaces it (staff or owner)
 // qty is in single vials (a box of 10 = 10). product_id is the store product the line was matched to; a line the task
 // could not match is kept with product_id null and shown as "not matched" so nothing is silently dropped.
@@ -22,7 +22,7 @@ function clean(b,products,now){
   const lines=(Array.isArray(x.lines)?x.lines:[]).slice(0,150).map((l,j)=>{const qty=Math.round(Number(l&&l.qty));if(!Number.isFinite(qty)||qty<1||qty>100000)fail('Shipment '+(i+1)+' line '+(j+1)+': qty must be a whole number of vials.');
    const pid=l.product_id==null||l.product_id===''?null:Number(l.product_id);return{name:str(l.name,120)||'Unnamed item',qty,product_id:pid!=null&&ids.has(pid)?pid:null}});
   if(!lines.length)fail('Shipment '+(i+1)+' has no items.');
-  return{ref:str(x.ref,60),status,eta:day(x.eta),carrier:str(x.carrier,30),tracking:str(x.tracking,60),note:str(x.note,200),ordered_on:day(x.ordered_on),lines}});
+  return{ref:str(x.ref,60),supplier:str(x.supplier,40),status,eta:day(x.eta),carrier:str(x.carrier,30),tracking:str(x.tracking,60),note:str(x.note,200),ordered_on:day(x.ordered_on),delivered_on:day(x.delivered_on),lines}});
  return{source:str(b.source,80)||'Supplier ERP',checked_at:Number.isFinite(Number(b.checked_at))?Math.floor(Number(b.checked_at)):now,saved_at:now,shipments}}
 async function route(s,path,body,method,actor,now=Math.floor(Date.now()/1000)){
  if(path!=='/admin/incoming')return null;

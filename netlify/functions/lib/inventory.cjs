@@ -10,7 +10,8 @@
 //   GET  /admin/inventory              → pools: name, store count, waiting in boxes, should be on the shelf
 //   GET  /admin/inventory/log          → the last 30 days of moves (newest first, at most 1,500)
 //   POST /admin/inventory/count        {counts:[{product_id, shelf}], note}
-//   POST /admin/inventory/receive      {ref}  (an incoming shipment; its matched lines are added to stock)
+//   POST /admin/inventory/receive      {ref} or {ref, counted, extra, note} or {manual, extra, note}  (see Receiving Check below)
+//   GET  /admin/inventory/received     → deliveries checked in over the last 60 days
 const {AsyncLocalStorage}=require('node:async_hooks');
 const ctx=new AsyncLocalStorage();
 const fail=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
@@ -56,11 +57,31 @@ async function route(s,path,body,method,actor,setStock){
   for(const {p,shelf,x} of plan){const stock=shelf-(x?x.waiting:0);const fresh=await s.get('products',p.id);
    await ctx.run({...current(),reason:'Shelf count',note,actor},()=>setStock(s,fresh,stock));done.push({name:x?x.name:p.name,shelf,waiting:x?x.waiting:0,before:x?x.store:p.stock,after:stock})}
   return{ok:true,changed:done.filter(d=>d.before!==d.after).length,counted:done}}
- if(path==='/admin/inventory/receive'&&method==='POST'){const ref=String(body.ref||'').trim().slice(0,60);if(!ref)fail('Which delivery?');const inc=await s.get('integrations','incoming');const sh=inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!sh)fail('That delivery is not in the incoming list. Refresh.',404);
+ // Receiving Check (Jonah, 28 Nov 2026: "for when we recieve orders so that then mom can basiccaly like click through each
+ // individual kit to make sure we have it and then add it to inventory"). The page sends what was actually counted:
+ //   {ref, counted:[{line, got, product_id?}], extra:[{product_id, qty}], note}   counted = one entry per list line, in vials
+ //   {manual:true, extra:[...], note}                                              a box that is not on the incoming list
+ // Without `counted` (Packing Check's one-tap button) everything on the list is added, as before.
+ if(path==='/admin/inventory/received'&&method==='GET'){const done=(await s.get('integrations','incoming_received'))||{refs:{}},cut=now()-60*86400;return{records:Object.entries(done.refs).map(([ref,r])=>({ref,...r})).filter(r=>(r.at||0)>=cut).sort((a,b)=>b.at-a.at)}}
+ if(path==='/admin/inventory/receive'&&method==='POST'){const manual=body.manual===true,checked=Array.isArray(body.counted);let ref=manual?'box-'+now()+'-'+Math.random().toString(36).slice(2,6):String(body.ref||'').trim().slice(0,60);if(!ref)fail('Which delivery?');
+  const inc=await s.get('integrations','incoming'),sh=manual?null:inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!manual&&!sh)fail('That delivery is not in the incoming list. Refresh.',404);
   const done=(await s.get('integrations','incoming_received'))||{refs:{}};if(done.refs[ref])fail('This delivery was already added to stock on '+new Date(done.refs[ref].at*1000).toLocaleDateString('en-US',{timeZone:'America/New_York'})+'.',409);
-  const lines=sh.lines.filter(l=>l.product_id!=null);if(!lines.length)fail('None of the items in this delivery are matched to a product.');const added=[];
-  for(const l of lines){const p=await s.get('products',l.product_id);if(!p)continue;await ctx.run({...current(),reason:'Delivery received',ref,actor},()=>setStock(s,p,(Number(p.stock)||0)+l.qty));added.push({name:p.name,qty:l.qty})}
-  done.refs[ref]={at:now(),by:actor,lines:added};await s.put('integrations','incoming_received',done);sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc);
-  return{ok:true,added,unmatched:sh.lines.filter(l=>l.product_id==null).map(l=>l.name+' ×'+l.qty)}}
+  const byId=new Map((await s.list('products')).map(p=>[p.id,p])),note=String(body.note||'').replace(/\s+/g,' ').trim().slice(0,300),staff=actor&&actor!=='owner'?await s.get('staff',actor):null,by_name=staff&&staff.name||'Owner';
+  const plan=[],lines=[],extra=[],not_added=[];
+  if(checked){if(body.counted.length!==sh.lines.length)fail('Count every item on the list (use 0 if it did not come).');const seen=new Set();
+   for(const c of body.counted){const i=Number(c&&c.line);if(!Number.isInteger(i)||i<0||i>=sh.lines.length||seen.has(i))fail('The list changed while you were counting. Refresh and count again.',409);seen.add(i);
+    const got=Number(c.got);if(!Number.isInteger(got)||got<0||got>100000)fail('Counts must be whole numbers, 0 or more.');const l=sh.lines[i];let pid=l.product_id;
+    if(pid==null&&c.product_id!=null&&c.product_id!==''){pid=Number(c.product_id);if(!byId.has(pid))fail('Pick '+l.name+' from the product list again.')}
+    lines.push({name:l.name,product_id:pid,product:pid!=null&&byId.get(pid)?byId.get(pid).name:'',expected:l.qty,got});if(got>0){if(pid==null)not_added.push(l.name+' ×'+got);else plan.push({pid,qty:got})}}}
+  else if(!manual){for(const l of sh.lines){lines.push({name:l.name,product_id:l.product_id,product:l.product_id!=null&&byId.get(l.product_id)?byId.get(l.product_id).name:'',expected:l.qty,got:l.qty});if(l.product_id!=null)plan.push({pid:l.product_id,qty:l.qty})}
+   if(!plan.length)fail('None of the items in this delivery are matched to a product.')}
+  const ex=Array.isArray(body.extra)?body.extra:[];if(ex.length>40)fail('Too many extra items.');
+  for(const e of ex){const pid=Number(e&&e.product_id),qty=Number(e&&e.qty);if(!byId.has(pid))fail('Pick the extra item from the product list.');if(!Number.isInteger(qty)||qty<1||qty>100000)fail('Extra items need a count of 1 or more.');extra.push({product_id:pid,product:byId.get(pid).name,got:qty});plan.push({pid,qty})}
+  if(manual&&!plan.length)fail('Add at least one item that came in the box.');
+  const added=[];for(const x of plan){const p=await s.get('products',x.pid);if(!p)continue;await ctx.run({...current(),reason:'Delivery received',ref,actor,note},()=>setStock(s,p,(Number(p.stock)||0)+x.qty));added.push({name:p.name,qty:x.qty})}
+  const short=lines.filter(l=>l.got<l.expected).map(l=>({name:l.product||l.name,missing:l.expected-l.got})),over=lines.filter(l=>l.got>l.expected).map(l=>({name:l.product||l.name,extra:l.got-l.expected}));
+  done.refs[ref]={at:now(),by:actor,by_name,checked:checked||manual,manual,supplier_ref:sh?sh.ref:'',lines,extra,not_added,short,over,note,added};await s.put('integrations','incoming_received',done);
+  if(sh){sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc)}
+  return{ok:true,ref,added,short,over,not_added,unmatched:sh&&!checked?sh.lines.filter(l=>l.product_id==null).map(l=>l.name+' ×'+l.qty):[]}}
  return null}
 module.exports={run,current,logMove,route,overview,waiting,reasonOf};

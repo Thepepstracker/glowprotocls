@@ -29,3 +29,21 @@ test('the log names the request that moved stock',()=>{assert.equal(inv.reasonOf
 test('wired in: every setStock logs, routes exist, Packing Check has the tab',()=>{const core=fs.readFileSync(__dirname+'/../../netlify/functions/lib/store-core.cjs','utf8'),pk=fs.readFileSync(__dirname+'/../../store-next/packing.html','utf8');
  assert.match(core,/async function setStock\(s,p,stock\)\{int\(stock\);\{const before=Number\(p\.stock\)\|\|0;if\(before!==stock\)await inventory\.logMove/);assert.match(core,/path\.startsWith\('\/admin\/inventory'\)/);assert.match(core,/inventory\.run\(\{path:args/);
  assert.match(pk,/data-view="count"/);assert.match(pk,/\/api\/admin\/inventory\/count/);assert.match(pk,/data-receive/)});
+// Receiving Check (28 Nov 2026): add what was actually counted, kit by kit.
+test('Receiving Check adds only what was counted, records short and extra, maps an unmatched line, and keeps warehouse, order date and tracking',async()=>{const s=memory({products,orders});
+ await inc.route(s,'/admin/incoming',{source:'ERP',shipments:[{ref:'SO-10',supplier:'JKL',ordered_on:'2026-11-20',carrier:'FedEx',tracking:'385168553346',status:'delivered',lines:[{name:'GHK-CU 50mg',qty:30,product_id:1},{name:'Klow 80',qty:10},{name:'?',qty:10}]}]},'POST','owner');
+ const sh=(await s.get('integrations','incoming')).shipments[0];assert.deepEqual([sh.supplier,sh.ordered_on,sh.carrier,sh.tracking],['JKL','2026-11-20','FedEx','385168553346']);
+ await assert.rejects(inv.route(s,'/admin/inventory/receive',{ref:'SO-10',counted:[{line:0,got:20}]},'POST','owner',setStock),/every item/);
+ await assert.rejects(inv.route(s,'/admin/inventory/receive',{ref:'SO-10',counted:[{line:0,got:20},{line:0,got:1},{line:2,got:0}]},'POST','owner',setStock),/changed/);
+ const r=await inv.run({path:'/admin/inventory/receive'},()=>inv.route(s,'/admin/inventory/receive',{ref:'SO-10',counted:[{line:0,got:20},{line:1,got:12,product_id:3},{line:2,got:10}],extra:[{product_id:1,qty:5}],note:'one kit crushed'},'POST','owner',setStock));
+ assert.equal((await s.get('products',1)).stock,6+20+5);assert.equal((await s.get('products',3)).stock,-2+12);assert.deepEqual(r.short,[{name:'GHK-Cu · 50 mg',missing:10}]);assert.deepEqual(r.over,[{name:'KLOW · 80 mg',extra:2}]);assert.deepEqual(r.not_added,['? ×10']);
+ const rec=(await inv.route(s,'/admin/inventory/received',{},'GET','owner')).records;assert.equal(rec.length,1);assert.equal(rec[0].note,'one kit crushed');assert.equal(rec[0].by_name,'Owner');assert.equal(rec[0].lines[1].product,'KLOW · 80 mg');
+ assert.equal((await s.get('integrations','incoming')).shipments[0].status,'received');await assert.rejects(inv.route(s,'/admin/inventory/receive',{ref:'SO-10',counted:[]},'POST','owner',setStock),/already added/);
+ const log=(await inv.route(s,'/admin/inventory/log',{},'GET','owner')).log;assert.ok(log.every(x=>x.reason==='Delivery received'&&x.note==='one kit crushed'));
+});
+test('a box that is not on the list can be checked in by hand',async()=>{const s=memory({products,orders});
+ await assert.rejects(inv.route(s,'/admin/inventory/receive',{manual:true,extra:[]},'POST','owner',setStock),/at least one/);await assert.rejects(inv.route(s,'/admin/inventory/receive',{manual:true,extra:[{product_id:99,qty:5}]},'POST','owner',setStock),/product list/);
+ const r=await inv.route(s,'/admin/inventory/receive',{manual:true,extra:[{product_id:3,qty:10}],note:'JKL #555:'},'POST','owner',setStock);assert.match(r.ref,/^box-/);assert.equal((await s.get('products',3)).stock,8);
+});
+test('Receiving Check page and Packing Check link',()=>{const pg=fs.readFileSync(__dirname+'/../../store-next/receiving.html','utf8'),pk=fs.readFileSync(__dirname+'/../../store-next/packing.html','utf8');
+ assert.match(pg,/\/admin\/inventory\/receive/);assert.match(pg,/counted:/);assert.match(pg,/Warehouse/);assert.match(pg,/Order number/);assert.match(pg,/Tracking/);assert.match(pk,/receiving\.html\?ref=/)});

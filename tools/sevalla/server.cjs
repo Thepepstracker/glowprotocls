@@ -87,7 +87,7 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
    if(z?.redirect)return send(301,'',undefined,{Location:z.redirect});
    if(z?.file){const data=await fs.readFile(path.join(ROOT,z.file));const type=TYPES[path.extname(z.file)];return send(200,type.startsWith('text/html')?(z.file==='store-next/zader.html'?zaderApp(data.toString()):data.toString()):data,type)}
   }
-  const redirects={'/index.html':'/store-next/','/checkout.html':'/store-next/','/checkout':'/store-next/','/cart':'/store-next/','/shop':'/store-next/','/my-account':'/store-next/account','/account':'/store-next/account'};
+  const redirects={'/index.html':'/store-next/','/checkout.html':'/store-next/','/checkout':'/store-next/','/cart':'/store-next/','/shop':'/store-next/','/my-account':'/store-next/account','/account':'/store-next/account','/partners':'/store-next/partners.html','/store-next/partners':'/store-next/partners.html'}; // Glow Partners app (28 Nov 2026)
   if(redirects[url.pathname])return send(302,'',undefined,{Location:redirects[url.pathname]});
   let decoded;try{decoded=decodeURIComponent(url.pathname)}catch{return send(400,'Invalid path')}
   if(decoded==='/store-next/app.webmanifest')return send(200,storeManifest(url.searchParams.get('s')),'application/manifest+json',{'Cache-Control':'no-cache'});

@@ -4,9 +4,10 @@ const key=()=>process.env.GOAFFPRO_ACCESS_TOKEN?.trim()||'';
 const fingerprint=()=>crypto.createHash('sha256').update(key()).digest('hex');
 function status(record){return{configured:!!key(),verified:!!key()&&record?.fingerprint===fingerprint(),checked_at:record?.fingerprint===fingerprint()?record.checked_at:null,order_reporting:true,reporting_read_verified:!!key()&&record?.fingerprint===fingerprint()&&!!record.reporting_checked_at}}
 const fail=(message,status)=>{throw Object.assign(new Error(message),{status})};
-async function request(path,body){
+// method: PATCH for affiliate status (Glow Partners, 28 Nov 2026). Default stays GET without a body, POST with one.
+async function request(path,body,method){
  if(!key())throw Object.assign(new Error('GoAffPro access token is not configured.'),{status:503,kind:'authorization'});
- let response;try{response=await fetch('https://api.goaffpro.com/v1'+path,{method:body?'POST':'GET',headers:{'x-goaffpro-access-token':key(),Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(6000),redirect:'error'})}catch{throw Object.assign(new Error('GoAffPro could not be reached. Check the reporting status before trying again.'),{status:502,kind:'connection'})}
+ let response;try{response=await fetch('https://api.goaffpro.com/v1'+path,{method:method||(body?'POST':'GET'),headers:{'x-goaffpro-access-token':key(),Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(6000),redirect:'error'})}catch{throw Object.assign(new Error('GoAffPro could not be reached. Check the reporting status before trying again.'),{status:502,kind:'connection'})}
  if([401,403].includes(response.status))throw Object.assign(new Error('GoAffPro rejected this request. The key needs sales.read, sales.write, affiliate.profile.read and affiliate.email.read.'),{status:502,kind:'authorization'});
  if(!response.ok)throw Object.assign(new Error('GoAffPro returned an error. Check the reporting status.'),{status:502,kind:'response'});
  let data;try{data=await response.json()}catch{throw Object.assign(new Error('GoAffPro returned an unreadable response.'),{status:502,kind:'response'})}

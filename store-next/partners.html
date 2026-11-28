@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Glow Partners"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#faf7f2">
+<link rel="manifest" href="/store-next/partners.webmanifest"><link rel="apple-touch-icon" href="/img/store-app-192.png">
+<title>Glow Partners · Glow Lab</title>
+<!-- Glow Partners (Jonah, 28 Nov 2026): each affiliate's own app. Their sales, the people they've helped (name, email and
+     what they bought), their codes and shop link, milestones, notes from the team and a "did you know". Signs in with a
+     password, then Face ID / Touch ID (passkeys). Talks only to /api/partner/*; it has no way to reach management. -->
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#231f1a;--muted:#736b5f;--line:#ece4d4;--gold:#c9a24b;--gold-d:#8a6a22;--cream:#f5efe3;--ok:#22663a;--okbg:#e4f2e7;--amber:#7a5800;--amberbg:#fff3d2;--red:#93321f;--redbg:#f8e6e2;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;padding-bottom:calc(84px + var(--safe-b))}
+a{color:var(--gold-d)}button,input,textarea{font:inherit}
+button{cursor:pointer;border-radius:14px;border:1px solid var(--ink);background:var(--ink);color:#fff;padding:13px 18px;min-height:48px;font-weight:600}
+button.ghost{background:#fff;color:var(--ink);border-color:var(--line)}button.link{background:none;border:0;color:var(--gold-d);padding:6px 0;min-height:0;font-weight:600;text-decoration:underline}
+button:disabled{opacity:.5}
+input{width:100%;padding:14px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:17px}
+label{display:block;font-weight:600;margin:14px 0 6px}
+.wrap{max-width:640px;margin:0 auto;padding:16px 16px 8px}
+.top{padding:calc(14px + env(safe-area-inset-top,0px)) 16px 4px;max-width:640px;margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+.logo{font-family:"Cormorant Garamond",Georgia,serif;font-size:24px;letter-spacing:.12em}.logo b{color:var(--gold);font-weight:600}
+.hello{font-family:"Cormorant Garamond",Georgia,serif;font-size:32px;line-height:1.15;margin:6px 0 2px}
+.sub{color:var(--muted);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:0 0 14px;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+.card h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px;font-weight:700}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big div{background:var(--cream);border-radius:16px;padding:14px}.big span{display:block;font-size:13px;color:var(--muted)}.big strong{display:block;font-size:26px;line-height:1.2}.big small{font-size:13px;color:var(--muted)}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.row3 div{text-align:center;padding:10px 4px;border-radius:14px;border:1px solid var(--line)}.row3 b{display:block;font-size:18px}.row3 span{font-size:12px;color:var(--muted)}
+.banner{border-radius:20px;padding:16px;margin:0 0 14px;background:linear-gradient(135deg,#f6e7c4,#fbf3df);border:1px solid #ecd9a8}.banner strong{display:block;font-size:19px}
+.bar{height:12px;border-radius:8px;background:var(--cream);overflow:hidden;margin:10px 0 6px}.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--gold),#e3c77f);border-radius:8px}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.badge{font-size:13px;padding:6px 10px;border-radius:999px;background:var(--cream);color:var(--muted)}.badge.got{background:#fbf0d6;color:var(--gold-d);font-weight:700}
+.fact{background:#1f1b16;color:#f6efe2;border:0}.fact h2{color:#d9bf7d}.fact p{font-size:19px;line-height:1.45;margin:0 0 8px}.fact small{color:#bfb39c}
+.msg{border-left:4px solid var(--gold);padding:2px 0 2px 12px;margin:10px 0}.msg strong{display:block}.msg p{margin:4px 0;white-space:pre-wrap}.msg small{color:var(--muted)}
+.person{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.person:first-of-type{border-top:0}.person small{display:block;color:var(--muted)}
+.sale{border-top:1px solid var(--line);padding:12px 0}.sale:first-child{border-top:0}.sale-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.sale-top>div,.person>div{min-width:0}.sale a,.person small,.sale .items{overflow-wrap:anywhere}.person>span{white-space:nowrap}.sale-top strong{font-size:17px}.sale .items{color:var(--muted);font-size:15px;margin:2px 0}.sale .meta{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
+.pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}.p-counted{background:var(--okbg);color:var(--ok)}.p-adding{background:var(--amberbg);color:var(--amber)}.p-unpaid{background:#eef0f4;color:#4b5563}.p-not_counted{background:var(--redbg);color:var(--red)}
+.month{font-weight:700;margin:16px 0 4px;display:flex;justify-content:space-between}.month span{color:var(--muted);font-weight:500;font-size:15px}
+.copyrow{display:flex;gap:8px;align-items:center;background:var(--cream);border-radius:14px;padding:10px 12px;margin:8px 0}.copyrow code{flex:1;font-family:inherit;font-size:16px;overflow-wrap:anywhere;font-weight:600}.copyrow button{min-height:40px;padding:8px 14px}
+.qr{display:flex;justify-content:center;padding:12px;background:#fff;border-radius:16px;border:1px solid var(--line)}.qr svg{width:200px;height:200px}
+.tips li{margin:0 0 10px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 4px calc(6px + var(--safe-b));z-index:20}
+nav.tabs button{background:none;border:0;color:var(--muted);font-size:13px;font-weight:600;padding:6px 2px;min-height:56px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px}
+nav.tabs button svg{width:24px;height:24px}nav.tabs button[aria-current="page"]{color:var(--ink)}nav.tabs button[aria-current="page"] svg{stroke:var(--gold-d)}
+.center{text-align:center}.muted{color:var(--muted)}.err{color:var(--red);font-weight:600;min-height:1.4em;margin:8px 0 0}
+.auth{max-width:440px;margin:0 auto;padding:calc(36px + env(safe-area-inset-top,0px)) 20px 40px}.auth .logo{text-align:center;font-size:30px;margin-bottom:6px}.auth .hello{text-align:center}
+.face{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;margin:18px 0 6px;background:#fff;color:var(--ink);border:2px solid var(--ink)}
+.or{display:flex;align-items:center;gap:10px;color:var(--muted);margin:16px 0 0;font-size:14px}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
+.toast{position:fixed;left:50%;bottom:calc(96px + var(--safe-b));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;z-index:50;max-width:90vw;text-align:center;font-weight:600}
+.search{margin:4px 0 6px}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}.confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 2.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(540deg);opacity:.9}}
+@media (prefers-reduced-motion:reduce){.confetti{display:none}}
+.abtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:14px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:600;text-decoration:none;white-space:nowrap}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<div id="app"><div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div><p class="center muted">Loading…</p></div></div>
+<div id="toast" class="toast hide" role="status" aria-live="polite"></div>
+<script src="/store-next/vendor/qrcode-generator.js" defer></script>
+<script>
+'use strict';
+// ---------- helpers ----------
+const $=s=>document.querySelector(s),app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=c=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format((c||0)/100);
+const day=t=>new Date(t*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'America/New_York'});
+const monthName=t=>new Date(t*1000).toLocaleDateString('en-US',{month:'long',year:'numeric',timeZone:'America/New_York'});
+const first=n=>String(n||'').trim().split(/\s+/)[0]||'';
+async function call(path,body){const r=await fetch('/api'+path,{method:body?'POST':'GET',headers:{'X-Store-Request':'1',...(body?{'Content-Type':'application/json'}:{})},credentials:'same-origin',body:body?JSON.stringify(body):undefined});let d={};try{d=await r.json()}catch{}if(!r.ok)throw Object.assign(new Error(d.error||'Something went wrong. Please try again.'),{status:r.status});return d}
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.remove('hide');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.add('hide'),2600)}
+async function copy(text,what){try{await navigator.clipboard.writeText(text);toast((what||'Copied')+' ✓')}catch{toast('Press and hold to copy')}}
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+const b64e=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const b64d=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';return Uint8Array.from(atob(s),c=>c.charCodeAt(0))};
+const UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),MAC=/Macintosh/.test(UA)&&!IOS,ANDROID=/Android/.test(UA);
+const FACE=IOS?'Face ID':MAC?'Touch ID':ANDROID?'your fingerprint':'your device lock';
+async function canFace(){try{return !!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch{return false}}
+const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>'};
+const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
+
+// ---------- "Did you know?" (checked 28 Nov 2026 against the source named on each line) ----------
+const FACTS=[
+ ['GHK, the copper peptide behind many skin serums, was first isolated from human plasma by Dr. Loren Pickart in 1973.','Wikipedia: Copper peptide GHK-Cu; Pickart & Margolina, Int J Mol Sci (PMC4508379)'],
+ ['GHK is a tripeptide: a chain of just three amino acids, glycine, histidine and lysine.','Pickart & Margolina (PMC4508379)'],
+ ['GHK is found naturally in human plasma, saliva and urine.','Wikipedia: Copper peptide GHK-Cu; PMC4508379'],
+ ['The body’s own GHK level falls with age: about 200 ng/mL in plasma at age 20, and about 80 ng/mL by age 60.','Wikipedia: Copper peptide GHK-Cu; PMC4508379'],
+ ['GHK has a strong attraction to copper, which is why you see it paired as “GHK-Cu”.','Wikipedia: Copper peptide GHK-Cu'],
+ ['A peptide is a short chain of amino acids linked together by peptide bonds.','Wikipedia: Peptide'],
+ ['Chains of fewer than 20 amino acids are called oligopeptides. A tripeptide like GHK has only three.','Wikipedia: Peptide'],
+ ['Once a chain grows past about 50 amino acids, it is usually called a protein instead of a peptide.','Wikipedia: Peptide'],
+ ['Your skin is your body’s largest organ, about 16% of your body mass.','Wikipedia: Human skin'],
+ ['An average adult’s skin covers about 1.5 to 2 square meters.','Wikipedia: Human skin'],
+ ['Young skin renews its outer layer faster. That turnover slows down as we get older.','Wikipedia: Human skin']];
+const TIPS=['Show how you use it, not just what it is. A 10-second clip of your routine says more than a product photo.','Put your shop link where your people already are: your bio, your stories, your group chats.','A quick thank-you after someone orders goes a long way. Tap “Say thank you” on any sale.','Add your code to your bio so nobody has to ask for it.','Check in a few weeks after someone orders. It shows you care about how they’re doing, not just the sale.','Share your own honest experience. People trust a real story.'];
+const todayIdx=n=>{const d=new Date(),k=d.getFullYear()*372+d.getMonth()*31+d.getDate();return k%n};
+
+// ---------- state ----------
+const S={d:null,tab:store.get('gp_tab')||'home',q:'',face:false};
+
+// ---------- sign in / set up ----------
+function authShell(inner){app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div>${inner}</div>`}
+async function showLogin(msg){const face=await canFace(),known=store.get('gp_face')==='1';
+ authShell(`<p class="hello">Welcome back</p><p class="center muted">Your sales, your people and your shop link, all in one place.</p>
+ ${face?`<button class="face" id="faceIn">Sign in with ${FACE}</button>${known?'':`<p class="center muted" style="font-size:14px;margin:0">Works after you turn it on in the app.</p>`}<div class="or">or use your password</div>`:''}
+ <form id="login"><label for="em">Email</label><input id="em" name="email" type="email" autocomplete="username" required value="${esc(store.get('gp_email')||'')}"><label for="pw">Password</label><input id="pw" name="password" type="password" autocomplete="current-password" required minlength="10"><p class="err" role="alert">${esc(msg||'')}</p><button style="width:100%">Sign in</button></form>
+ <p class="center"><button class="link" id="forgot">Forgot your password?</button></p>`);
+ $('#login').onsubmit=async e=>{e.preventDefault();const f=e.target,b=f.querySelector('button');b.disabled=true;f.querySelector('.err').textContent='';try{await call('/partner/login',{email:f.email.value,password:f.password.value});store.set('gp_email',f.email.value.trim());await start()}catch(x){f.querySelector('.err').textContent=x.message;b.disabled=false}};
+ $('#forgot').onclick=async()=>{const email=$('#em').value.trim();if(!email){$('#em').focus();$('#login .err').textContent='Type your email first, then tap “Forgot your password?”.';return}try{const r=await call('/partner/reset',{email});$('#login .err').textContent='';toast('Check your email');authShell(`<p class="hello">Check your email</p><p class="center">${esc(r.message)}</p><p class="center"><button class="ghost" id="back">Back to sign in</button></p>`);$('#back').onclick=()=>showLogin()}catch(x){$('#login .err').textContent=x.message}};
+ const fb=$('#faceIn');if(fb)fb.onclick=()=>faceSignIn(fb)}
+async function faceSignIn(btn){btn.disabled=true;try{const o=await call('/partner/passkey/login-start',{});const a=await navigator.credentials.get({publicKey:{challenge:b64d(o.challenge),rpId:o.rp_id,userVerification:'required',timeout:60000}});
+  await call('/partner/passkey/login',{challenge_id:o.challenge_id,id:a.id,client_data:b64e(a.response.clientDataJSON),auth_data:b64e(a.response.authenticatorData),signature:b64e(a.response.signature)});store.set('gp_face','1');await start()}
+ catch(x){btn.disabled=false;const m=x&&x.name==='NotAllowedError'?FACE+' was canceled. Try again, or use your password.':x.message||'That did not work. Use your password.';const e=$('#login .err');if(e)e.textContent=m}}
+async function showSetup(setup){let who;try{who=await call('/partner/setup/check',{setup})}catch(x){authShell(`<p class="hello">This link has expired</p><p class="center">${esc(x.message)}</p><p class="center"><button class="ghost" id="toLogin">Go to sign in</button></p>`);$('#toLogin').onclick=()=>{history.replaceState(null,'',location.pathname);showLogin()};return}
+ authShell(`<p class="hello">${who.reset?'Choose a new password':'Welcome, '+esc(who.first_name||who.name)}</p><p class="center muted">${who.reset?'For '+esc(who.email):'This is your own Glow Partners app. Choose a password to finish setting it up.'}</p>
+ <form id="setup"><input type="email" autocomplete="username" value="${esc(who.email)}" hidden><label for="p1">Choose a password</label><input id="p1" type="password" autocomplete="new-password" minlength="10" required><p class="muted" style="font-size:14px;margin:6px 0 0">At least 10 characters. A short sentence is easy to remember.</p><label for="p2">Type it again</label><input id="p2" type="password" autocomplete="new-password" minlength="10" required><p class="err" role="alert"></p><button style="width:100%">${who.reset?'Save my new password':'Finish setting up'}</button></form>`);
+ $('#setup').onsubmit=async e=>{e.preventDefault();const err=$('#setup .err'),b=$('#setup button');if($('#p1').value!==$('#p2').value){err.textContent='The two passwords don’t match.';return}b.disabled=true;
+  try{await call('/partner/setup',{setup,password:$('#p1').value});store.set('gp_email',who.email);history.replaceState(null,'',location.pathname);S.justSetUp=true;await start()}catch(x){err.textContent=x.message;b.disabled=false}}}
+async function turnOnFace(btn){if(btn)btn.disabled=true;try{const o=await call('/partner/passkey/start',{});
+  const c=await navigator.credentials.create({publicKey:{challenge:b64d(o.challenge),rp:{id:o.rp_id,name:o.rp_name},user:{id:b64d(o.user.id),name:o.user.name,displayName:o.user.display},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',residentKey:'required',requireResidentKey:true,userVerification:'required'},attestation:'none',timeout:60000,excludeCredentials:(o.exclude||[]).map(id=>({type:'public-key',id:b64d(id)}))}});
+  const r=c.response;if(typeof r.getPublicKey!=='function'||!r.getPublicKey())throw new Error('This phone needs an update before '+FACE+' sign-in works. You can keep using your password.');
+  const label=IOS?(/iPad/.test(UA)||navigator.maxTouchPoints>1&&/Macintosh/.test(UA)?'iPad':'iPhone'):MAC?'Mac':ANDROID?'Android phone':'This device';
+  const done=await call('/partner/passkey/finish',{id:c.id,client_data:b64e(r.clientDataJSON),auth_data:b64e(r.getAuthenticatorData()),public_key:b64e(r.getPublicKey()),alg:r.getPublicKeyAlgorithm(),label});S.d.passkeys=done.passkeys;store.set('gp_face','1');toast(FACE+' is on ✓');render()}
+ catch(x){if(btn)btn.disabled=false;toast(x&&x.name==='NotAllowedError'?FACE+' was canceled.':x&&x.name==='InvalidStateError'?FACE+' is already on for this device.':x.message||'That did not work.')}}
+
+// ---------- the app ----------
+async function start(){try{S.d=await call('/partner/me')}catch(x){if(x.status===401)return showLogin();app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div><p class="center">${esc(x.message)}</p><p class="center"><button id="retry">Try again</button></p></div>`;$('#retry').onclick=start;return}
+ S.face=await canFace();render();if(S.d.new_sales>0)celebrate()}
+function greet(){const h=Number(new Date().toLocaleString('en-US',{hour:'numeric',hour12:false,timeZone:'America/New_York'}));return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
+const STATE={counted:['Counted','p-counted'],adding:['Being added','p-adding'],unpaid:['Waiting for payment','p-unpaid'],not_counted:['Not counted','p-not_counted']};
+const itemsText=items=>(items||[]).map(i=>esc(i.name)+(i.qty>1?' × '+i.qty:'')).join(', ');
+function thankYou(s,checkin){const me=first(S.d.me.first_name||S.d.me.name),them=first(s.buyer)||'there',what=(s.items||[]).map(i=>i.name).slice(0,2).join(' and ')||'your order';
+ const body=checkin?`Hi ${them},\n\nJust checking in! How are you liking your ${what}? If you have any questions, I'm always happy to help.\n\n${me}`:`Hi ${them},\n\nThank you so much for your order! I hope you love your ${what}. If you have any questions at all, I'm here.\n\n${me}`;
+ return 'mailto:'+encodeURIComponent(s.email)+'?subject='+encodeURIComponent(checkin?'Checking in':'Thank you!')+'&body='+encodeURIComponent(body)}
+const MILES=[[1,'First sale'],[5,'5 sales'],[10,'10 sales'],[25,'25 sales'],[50,'50 sales'],[100,'100 sales'],[250,'250 sales'],[500,'500 sales']];
+const MONEY_MILES=[[50000,'$500 sold'],[100000,'$1K sold'],[250000,'$2.5K sold'],[500000,'$5K sold'],[1000000,'$10K sold'],[2500000,'$25K sold']];
+function milestones(m){const n=m.all_sales,c=m.all_cents,next=MILES.find(([k])=>k>n),nextM=MONEY_MILES.find(([k])=>k>c);
+ const got=[...MILES.filter(([k])=>k<=n),...MONEY_MILES.filter(([k])=>k<=c)].map(x=>x[1]),todo=[next&&next[1],nextM&&nextM[1]].filter(Boolean);
+ const prev=next?(MILES[MILES.indexOf(next)-1]||[0])[0]:0,pct=next?Math.round((n-prev)/(next[0]-prev)*100):100;
+ return `<div class="card"><h2>Your milestones</h2>${next?`<p style="margin:0"><strong>${next[0]-n} more sale${next[0]-n===1?'':'s'} to “${esc(next[1])}”</strong></p><div class="bar"><i style="width:${Math.max(4,pct)}%"></i></div><p class="muted" style="margin:0;font-size:14px">${n} sale${n===1?'':'s'} so far · ${m.people} ${m.people===1?'person':'people'} found their glow through you</p>`:`<p><strong>You’ve passed every milestone we have. Incredible.</strong></p>`}
+ <div class="badges">${got.map(g=>`<span class="badge got">★ ${esc(g)}</span>`).join('')}${todo.map(g=>`<span class="badge">${esc(g)}</span>`).join('')}</div></div>`}
+function homeTab(){const d=S.d,m=d.money,me=d.me,fact=FACTS[todayIdx(FACTS.length)],tip=TIPS[todayIdx(TIPS.length)];
+ const special=me.birthday_today?`<div class="banner"><strong>Happy birthday, ${esc(first(me.first_name))}!</strong>Everyone at Glow Lab hopes your day is as bright as you are.</div>`:me.anniversary?`<div class="banner"><strong>${me.anniversary} year${me.anniversary>1?'s':''} with Glow Lab today</strong>Thank you for being part of this from the start.</div>`:'';
+ const fresh=d.new_sales>0?`<div class="banner"><strong>${d.new_sales} new sale${d.new_sales>1?'s':''} since you last checked!</strong>Someone found their glow because of you. <button class="link" data-go="sales">See who</button></div>`:'';
+ const vs=m.last_month_sales?(m.month_sales>=m.last_month_sales?`You’ve already matched last month (${m.last_month_sales}). Keep going!`:`${m.last_month_sales-m.month_sales} more to match last month’s ${m.last_month_sales}.`):'';
+ const welcome=S.justSetUp?`<div class="banner"><strong>You’re all set up!</strong>This is your space. Everything here is about you and the people you’ve helped.</div>`:'';
+ const faceCard=S.face&&!(d.passkeys||[]).length&&store.get('gp_face_skip')!=='1'?`<div class="card"><h2>Sign in faster</h2><p style="margin:0 0 10px">Turn on ${FACE} and you won’t need your password next time.</p><button id="faceOn">Turn on ${FACE}</button> <button class="link" id="faceSkip">Not now</button></div>`:'';
+ const msg=d.messages[0];
+ return `${welcome}${special}${fresh}<p class="hello">${greet()}, ${esc(first(me.first_name||me.name))}</p><p class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'America/New_York'})}</p>
+ ${d.errors&&d.errors.sync?`<p class="muted" style="font-size:14px">${esc(d.errors.sync)}</p>`:''}
+ <div class="card"><h2>${new Date().toLocaleDateString('en-US',{month:'long',timeZone:'America/New_York'})} so far</h2><div class="big"><div><span>Sales</span><strong>${m.month_sales}</strong><small>${money(m.month_cents)} sold</small></div><div><span>You earned</span><strong>${money(m.month_commission)}</strong><small>this month</small></div></div>${vs?`<p class="muted" style="margin:10px 0 0;font-size:15px">${esc(vs)}</p>`:''}
+ <div class="row3"><div><b>${money(m.waiting)}</b><span>waiting to be paid</span></div><div><b>${money(m.paid)}</b><span>paid to you</span></div><div><b>${money(m.earned)}</b><span>earned all time</span></div></div></div>
+ ${faceCard}${milestones(m)}
+ ${msg?`<div class="card"><h2>From the Glow Lab team</h2>${d.messages.slice(0,S.allMsgs?20:2).map(x=>`<div class="msg"><strong>${esc(x.title)}</strong><p>${esc(x.body)}</p><small>${esc(day(x.created))}</small></div>`).join('')}${d.messages.length>2&&!S.allMsgs?`<button class="link" id="allMsgs">See all ${d.messages.length} notes</button>`:''}</div>`:''}
+ ${d.checkins.length?`<div class="card"><h2>Say hi</h2><p class="muted" style="margin:0 0 6px;font-size:15px">It’s been a few weeks for these lovely people.</p>${d.checkins.map(c=>`<div class="person"><div><strong>${esc(c.name||c.email)}</strong><small>${itemsText(c.items)} · ${c.days} days ago</small></div>${c.email?`<a class="abtn" href="${esc(thankYou({buyer:c.name,email:c.email,items:c.items},true))}">Check in</a>`:''}</div>`).join('')}</div>`:''}
+ <div class="card fact"><h2>Did you know?</h2><p>${esc(fact[0])}</p><small>Source: ${esc(fact[1])}</small></div>
+ <div class="card"><h2>Today’s tip</h2><p style="margin:0">${esc(tip)}</p></div>
+ <p class="center muted" style="font-size:13px">Updated ${d.updated?esc(new Date(d.updated*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):'just now'} · <button class="link" id="reload" style="font-size:13px">Refresh</button></p>`}
+function salesTab(){const d=S.d,q=S.q.trim().toLowerCase(),list=d.sales.filter(s=>!q||[s.buyer,s.email,s.number,...(s.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(q));let out='',cur='';
+ for(const s of list){const mn=monthName(s.date);if(mn!==cur){cur=mn;const ms=list.filter(x=>monthName(x.date)===mn&&(x.state==='counted'||x.state==='adding'));out+=`<div class="month">${esc(mn)}<span>${ms.length} sale${ms.length===1?'':'s'} · ${money(ms.reduce((n,x)=>n+x.commission,0))} earned</span></div>`}
+  const [label,cls]=STATE[s.state]||STATE.counted;
+  out+=`<div class="sale"><div class="sale-top"><div><strong>${esc(s.buyer||'A customer')}</strong>${s.email?`<div><a href="mailto:${esc(s.email)}" style="font-size:15px">${esc(s.email)}</a></div>`:''}</div><span class="pill ${cls}">${label}</span></div>
+  <p class="items">${itemsText(s.items)||'—'}</p><div class="meta"><span>${esc(day(s.date))} · ${money(s.total)} · <strong>${s.state==='adding'?'about ':''}${money(s.commission)}</strong> for you</span>${s.email&&s.state!=='not_counted'?`<a href="${esc(thankYou(s,false))}">Say thank you</a>`:''}</div>
+  ${s.state==='unpaid'?'<p class="muted" style="font-size:14px;margin:4px 0 0">They haven’t paid yet. A friendly reminder can help.</p>':''}</div>`}
+ const top=d.top_products.length?`<div class="card"><h2>What your people love</h2>${d.top_products.map((p,i)=>`<div class="person"><div><strong>${i+1}. ${esc(p.name)}</strong></div><span class="muted">${p.qty} sold</span></div>`).join('')}</div>`:'';
+ return `<p class="hello">Your sales</p><p class="sub">${d.money.all_sales} sale${d.money.all_sales===1?'':'s'} · ${d.money.people} ${d.money.people===1?'person':'people'} helped</p>${top}
+ <div class="card"><input class="search" type="search" placeholder="Search a name, email or product" value="${esc(S.q)}" id="q">${out||'<p class="muted">No sales yet. Your first one is coming. Share your link from the Share tab.</p>'}
+ <p class="muted" style="font-size:13px;margin-top:14px"><b>Counted</b>: in your earnings. <b>Being added</b>: paid, and on its way into your earnings. <b>Waiting for payment</b>: ordered, not paid yet. <b>Not counted</b>: canceled or refunded.</p></div>`}
+function shareTab(){const me=S.d.me;const url=me.storefront_url;let qr='';try{if(url&&window.qrcode){const q=qrcode(0,'M');q.addData(url);q.make();qr=q.createSvgTag({cellSize:4,margin:2,scalable:true})}}catch{}
+ return `<p class="hello">Share</p><p class="sub">Everything you need to send people your way.</p>
+ ${url?`<div class="card"><h2>Your shop link</h2><div class="copyrow"><code>${esc(url.replace(/^https?:\/\//,''))}</code><button data-copy="${esc(url)}" data-what="Link copied">Copy</button></div>${navigator.share?`<button style="width:100%;margin-top:6px" id="shareBtn">Share my link</button>`:''}${qr?`<p class="muted" style="font-size:14px;margin:12px 0 6px">Let someone scan this with their phone camera:</p><div class="qr">${qr}</div>`:''}</div>`:`<div class="card"><h2>Your shop link</h2><p>Your shop link isn’t set up yet. Ask your Glow Lab affiliate manager and it will show up here.</p></div>`}
+ <div class="card"><h2>Your codes</h2>${me.codes.length?me.codes.map(c=>`<div class="copyrow"><code>${esc(c.code)}</code><span class="muted" style="font-size:14px">${esc(c.off)}</span><button data-copy="${esc(c.code)}" data-what="Code copied">Copy</button></div>`).join(''):'<p class="muted">No codes yet.</p>'}<p class="muted" style="font-size:14px;margin:8px 0 0">You earn ${esc(String(me.commission_rate))}% commission on eligible sales from your link and these codes.</p></div>
+ <div class="card"><h2>Sharing tips</h2><ul class="tips">${TIPS.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}
+function meTab(){const d=S.d,me=d.me,keys=d.passkeys||[],standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+ return `<p class="hello">${esc(me.name)}</p><p class="sub">${esc(me.email)}${me.joined?' · with Glow Lab since '+esc(new Date(me.joined*1000).toLocaleDateString('en-US',{month:'long',year:'numeric'})):''}</p>
+ <div class="card"><h2>${FACE}</h2>${keys.length?keys.map(k=>`<div class="person"><div><strong>${esc(k.label)}</strong><small>Turned on ${esc(day(k.created))}${k.used?' · last used '+esc(day(k.used)):''}</small></div><button class="ghost" data-unkey="${esc(k.id)}">Turn off</button></div>`).join(''):`<p style="margin:0 0 10px">${S.face?'Sign in with one look or one touch instead of your password.':'This device can’t use '+FACE+' sign-in. Your password still works.'}</p>`}${S.face?`<button ${keys.length?'class="ghost"':''} id="faceOn" style="margin-top:8px">${keys.length?'Add this device':'Turn on '+FACE}</button>`:''}</div>
+ ${standalone?'':`<div class="card"><h2>Put it on your home screen</h2>${IOS?'<p style="margin:0">In Safari, tap the <b>Share</b> button (the square with the arrow), then <b>Add to Home Screen</b>. It opens like an app.</p>':'<p style="margin:0">Open your browser menu and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>'}</div>`}
+ <div class="card"><h2>Need anything?</h2><p style="margin:0">Your Glow Lab affiliate manager is here for you. Questions about your codes, your link or a sale, just reach out.</p></div>
+ <button class="ghost" style="width:100%" id="out">Sign out</button><p class="center muted" style="font-size:13px;margin-top:14px">Numbers come from GoAffPro${d.updated?' · updated '+esc(new Date(d.updated*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):''}</p>`}
+function render(){const tabs=[['home','Home'],['sales','Sales'],['share','Share'],['me','Me']];if(!tabs.some(t=>t[0]===S.tab))S.tab='home';
+ const body=S.tab==='sales'?salesTab():S.tab==='share'?shareTab():S.tab==='me'?meTab():homeTab();
+ app.innerHTML=`<div class="top"><div class="logo">GLOW <b>PARTNERS</b></div></div><main class="wrap">${body}</main><nav class="tabs">${tabs.map(([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${svg(k)}${l}</button>`).join('')}</nav>`;
+ const q=$('#q');if(q)q.oninput=()=>{S.q=q.value;const pos=q.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)};
+ const fo=$('#faceOn');if(fo)fo.onclick=()=>turnOnFace(fo);const fs=$('#faceSkip');if(fs)fs.onclick=()=>{store.set('gp_face_skip','1');render()};
+ const sb=$('#shareBtn');if(sb)sb.onclick=()=>navigator.share({title:'Glow Lab',text:'Here’s my Glow Lab shop:',url:S.d.me.storefront_url}).catch(()=>{});
+ const am=$('#allMsgs');if(am)am.onclick=()=>{S.allMsgs=true;render()};const rl=$('#reload');if(rl)rl.onclick=async()=>{rl.disabled=true;rl.textContent='Refreshing…';await start()};
+ const out=$('#out');if(out)out.onclick=async()=>{await call('/partner/logout',{}).catch(()=>{});S.d=null;showLogin()}}
+document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab],[data-go]');if(t&&S.d){S.tab=t.dataset.tab||t.dataset.go;store.set('gp_tab',S.tab);render();scrollTo(0,0);return}
+ const c=e.target.closest('[data-copy]');if(c)return copy(c.dataset.copy,c.dataset.what);
+ const u=e.target.closest('[data-unkey]');if(u){if(!confirm('Turn off '+FACE+' for this device? You can turn it back on any time.'))return;try{const r=await call('/partner/passkey/remove',{id:u.dataset.unkey});S.d.passkeys=r.passkeys;if(!r.passkeys.length)store.set('gp_face','0');render()}catch(x){toast(x.message)}}});
+function celebrate(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const box=document.createElement('div');box.className='confetti';const colors=['#c9a24b','#e7cf8f','#f3b7a6','#9cc9a8','#231f1a'];
+ for(let i=0;i<60;i++){const p=document.createElement('i');p.style.left=Math.random()*100+'%';p.style.background=colors[i%colors.length];p.style.animationDelay=Math.random()*0.8+'s';p.style.transform='rotate('+Math.random()*180+'deg)';box.appendChild(p)}document.body.appendChild(box);setTimeout(()=>box.remove(),3800)}
+// ---------- go ----------
+addEventListener('hashchange',()=>{if(/^#setup=/.test(location.hash))location.reload()}); // a setup link tapped while the app is open
+(function(){const m=location.hash.match(/^#setup=(\d{1,20}\.[A-Za-z0-9_-]{32})$/);if(m)return showSetup(m[1]);start()})();
+</script>
+</body>
+</html>

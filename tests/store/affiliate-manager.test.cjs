@@ -11,7 +11,7 @@ test('restricted invitation describes the actual role and admin payload contains
 });
 test('all management routes fail closed outside the allowlist, including early handlers and unknown future routes',async()=>{
  const source=fs.readFileSync(path.join(__dirname,'../../netlify/functions/lib/store-core.cjs'),'utf8');const routes=new Set([...source.matchAll(/['"](\/admin\/[^'"\s]+)['"]/g)].map(m=>m[1]));for(const p of ['/admin/receipt/FIXTURE','/admin/future-financial-report'])routes.add(p);
- const allowed=new Set(['/admin/login','/admin/data','/admin/logout','/admin/affiliate','/admin/affiliate/status','/admin/affiliate/photo-link']);for(const p of routes){if(allowed.has(p))continue;for(const body of [undefined,{}])await assert.rejects(call(p,body,manager),e=>e.status===403,p)}
+ const allowed=new Set(['/admin/login','/admin/data','/admin/logout','/admin/affiliate','/admin/affiliate/status','/admin/affiliate/photo-link',...require('../../netlify/functions/lib/partners.cjs').MANAGER_ROUTES.map(r=>r.split(' ')[1])]);for(const p of routes){if(allowed.has(p))continue;for(const body of [undefined,{}])await assert.rejects(call(p,body,manager),e=>e.status===403,p)}
  for(const p of ['/orders','/quote'])await assert.rejects(call(p,{order_for_customer:true},manager),e=>e.status===403);
  await assert.rejects(call('/admin/data',null,manager,{host:'zaderhealth.com'}),e=>e.status===403);
  await assert.rejects(call('/admin/data',null),e=>e.status===401);
