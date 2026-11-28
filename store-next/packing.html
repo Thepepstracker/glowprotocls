@@ -571,7 +571,8 @@ function referLine(o){if(!o.referred_by)return '';var r=o.referrer||{},who=(r.na
   return '<div class="referline warn">🤝 Friend of <b>'+esc(who)+'</b> · ⚠️ 200 points not added yet <button class="mini" data-refer="'+esc(o.id)+'">Check &amp; add points</button>'+(o._refWhy?'<div class="refer-why">Not added: '+esc(o._refWhy)+'</div>':'')+'</div>'}
 function carrierName(o){var sh=o.shipment||{};return sh.carrier_name||(sh.carrier==='usps'?'USPS':/^usps/i.test(sh.service||'')?'USPS':'UPS')}
 function custSees(o){var d=o.delivery||{},t=o.track||{},sh=o.status==='shipped',pk=!!o.packed,cn=carrierName(o);if(d.state==='delivered'||t.state==='delivered')return 'Delivered';if(d.state==='out_for_delivery')return 'Out for delivery today';if(d.first_scan_at||d.state==='in_transit'||t.first_scan_at||t.state==='in_transit')return cn+' has the package';if(sh&&pk)return 'Packed and labeled · waiting for '+cn+' pickup';if(sh)return 'Label created · not packed yet';if(pk)return 'Packed and ready to ship';return 'Paid · in queue'}
-function needsPacking(o){if(o.is_test===true)return false;if(o.status==='paid')return true;var sh=o.shipment||{},dl=o.delivery||{},t=o.track||{};if(t.first_scan_at||t.state==='in_transit'||t.state==='delivered')return false;if(carrierName(o)==='USPS'&&o.packed&&(o.packed.at||0)<nowS()-2*86400)return false;return o.status==='shipped'&&hasLabel(o)&&!dl.first_scan_at&&!dl.delivered&&(sh.label_created_at||0)>nowS()-7*86400}
+function needsPacking(o){if(o.is_test===true)return false;if(o.status==='paid')return true;var sh=o.shipment||{},dl=o.delivery||{},t=o.track||{};if(t.first_scan_at||t.state==='in_transit'||t.state==='delivered')return false;if(carrierName(o)==='USPS'&&o.packed&&(o.packed.at||0)<nowS()-2*86400)return false;if(o.status==='shipped'&&hasLabel(o)&&!o.packed&&!dl.first_scan_at&&!dl.delivered&&((o.hold&&o.hold.released)||[]).some(function(l){return l.how==='with_box'&&(l.released_at||0)>nowS()-3*86400}))return true; // a box that waited on a delivery (e.g. Glow Fuel, 28 Nov 2026) comes back to the list when it arrives, even with an older label
+  return o.status==='shipped'&&hasLabel(o)&&!dl.first_scan_at&&!dl.delivered&&(sh.label_created_at||0)>nowS()-7*86400}
 function replacementCards(list){var out=[],cut=nowS()-4*86400;list.forEach(function(o){(o.replacements||[]).forEach(function(r){if((r.created||0)<cut)return;
   out.push({id:o.id+'-R'+r.n,brand:o.brand,customer:o.customer,paid:r.created,created:r.created,revision:0,replacement:r.note||'Replacement',
     items:(r.items&&r.items.length)?r.items:[{id:'note',name:r.note||'Replacement items',quantity:1}],shipment:{label_url:r.label_url,service:r.service,label_created_at:r.created},tracking:r.tracking})})});return out}
@@ -1286,6 +1287,7 @@ var priceStops={}; // order id → {text} after the $15 price check stopped a bu
 function buyLabel(id,b,override){var o=orders.find(function(x){return x.id===id});if(!o)return;var sel=document.querySelector('select[data-svc="'+id+'"]'),svc=override&&priceStops[id]&&priceStops[id].svc?priceStops[id].svc:(sel?sel.value:defaultService(o));
   var name=(BUY_SERVICES.find(function(x){return x[0]===svc})||[svc,svc])[1],blk=blockedItems(o),c=o.customer||{};
   if(override){var ps=priceStops[id];if(!confirm('ADMIN OVERRIDE\n\n'+(ps?ps.text:'This label is over the $15.99 price check.')+'\n\nBuy the '+name+' label for '+(c.name||id)+' anyway?'))return}
+  else if(goCantIds[id]&&!confirm('⛔ '+(c.name||id)+'’s box can’t go out today ('+goCantIds[id]+').\n\nA label bought now may go to waste. Buy one anyway?'))return;
   else if(!confirm('Buy a '+name+' label for '+(c.name||id)+' ('+[c.city,c.state].filter(Boolean).join(', ')+')?'+(blk.length?'\n\n⚠️ Still waiting on: '+blk.map(function(i){return i.name}).join(', '):'')+'\n\nThe label and packing slip print right after.'))return;
   b.disabled=true;b.textContent='Buying…';var t0=Date.now(),early=sendSlipWait(id,name);
   fetch('/api'+(o.shippo_needs_review||o.shippo_status==='needs_review'?'/admin/shippo/retry':'/admin/shippo/buy'),{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify(override?{id:id,servicelevel:svc,override:true}:{id:id,servicelevel:svc})})
@@ -1321,13 +1323,14 @@ function buyAllNeeds(o){
   if(heldAll(o))return 'Everything in it is on hold';
   if(o.hold&&o.hold.lines&&o.hold.lines.length)return 'Part of it is on hold';
   var blk=blockedItems(o);if(blk.length)return 'Waiting on '+blk.map(function(i){return i.name}).join(', ');
+  if(goCantIds[o.id])return 'Can’t go out today ('+goCantIds[o.id]+'): no label until it can';
   var p=baPrice(o);if(p&&p.cents>BA_CAP&&!BA_NEXT[p.svc])return dollars(p.cents)+' '+(p.svc?svcName(p.svc):'')+' — $16 or more and nothing cheaper to try';
   return '';
 }
 // Try again (Jonah, 24 Nov 2026: "for ones that weren't bought in the last batch, a button to click to buy all"):
 // an order Shippo refused (billing issue, no rate, a hiccup) can go round again. Not ones on hold, waiting on stock,
 // owing money, or stopped by the $16 price rule: those still need a person.
-function baRetryable(o,why){if(o.balance_due_cents>0||o.refund_due_cents>0||o.shipstation_needs_review||heldAll(o)||(o.hold&&o.hold.lines&&o.hold.lines.length)||blockedItems(o).length||priceStops[o.id])return false;
+function baRetryable(o,why){if(o.balance_due_cents>0||o.refund_due_cents>0||o.shipstation_needs_review||heldAll(o)||(o.hold&&o.hold.lines&&o.hold.lines.length)||blockedItems(o).length||priceStops[o.id]||goCantIds[o.id])return false;
   if(/\$16 or more/.test(why||''))return false;
   return !!(o.shippo_needs_review||o.shippo_status==='needs_review'||/not bought/i.test(why||''))}
 function buyAllLists(){var ready=[],needs=[],retry=[],failed=buyAllLast?buyAllLast.failed:[];
@@ -1340,7 +1343,7 @@ function buyAllLists(){var ready=[],needs=[],retry=[],failed=buyAllLast?buyAllLa
 // listed so the shirt can be mailed on its own.
 // Added 27 Nov 2026 (Jonah: "add the first 15 orders to get t shirts last night"): the Thanksgiving night live,
 // Thu 26 Nov 8:00 PM – Fri 27 Nov 3:00 AM Eastern, the same hours as the Monday evening live.
-var SHIRT={gift:'FREE SHIRT',per:15,lives:[{name:'Monday midnight live',from:Date.UTC(2026,10,23,5)/1000,to:Date.UTC(2026,10,23,11)/1000},{name:'Monday evening live',from:Date.UTC(2026,10,24,1)/1000,to:Date.UTC(2026,10,24,8)/1000},{name:'Thursday night live',from:Date.UTC(2026,10,27,1)/1000,to:Date.UTC(2026,10,27,8)/1000}]};
+var SHIRT={gift:'FREE SHIRT',per:15,lives:[{name:'Monday midnight live',from:Date.UTC(2026,10,23,5)/1000,to:Date.UTC(2026,10,23,11)/1000},{name:'Monday evening live',from:Date.UTC(2026,10,24,1)/1000,to:Date.UTC(2026,10,24,8)/1000},{name:'Thursday night live',from:Date.UTC(2026,10,27,1)/1000,to:Date.UTC(2026,10,27,8)/1000},{name:'Friday night live',from:Date.UTC(2026,10,28,2)/1000,to:Date.UTC(2026,10,28,5,31)/1000}]}; // Friday: Live log 9:00 PM – 12:31 AM ET (28 Nov)
 var shirtMap={},shirtList=[];
 function buildShirts(){shirtMap={};shirtList=[];var who=function(o){var c=o.customer||{};return String(c.email||c.name||o.id).toLowerCase().trim()};
   SHIRT.lives.forEach(function(L){var seen={},n=0;
@@ -1600,6 +1603,9 @@ function goBoard(){var list=orders.filter(function(o){return !o.replacement&&!o.
   var left={};if(goShelf)Object.keys(goShelf).forEach(function(k){left[k]=Math.max(0,goShelf[k])});var ready=[],can=[],cant=[];
   list.forEach(function(o){var w=boxWaits(o);if(isDone(o)){ready.push({o:o,waits:w});return}
     if(heldAll(o)){cant.push({o:o,waits:w,why:'Everything in it is still on the way'});return}
+    // Anything in the box still on the Waiting-on list keeps the whole box from going out today (Jonah, 28 Nov 2026: the mini
+    // sets wait for Monday's labels, "so that should reduce what can go out"). It takes no shelf stock meanwhile.
+    if(o.hold&&o.hold.lines&&o.hold.lines.length){cant.push({o:o,waits:w,why:'Waiting on '+w.filter(function(x){return x.why!=='marked out of stock'}).map(function(x){return x.q+'× '+x.name+(x.due?' (due '+dueText(x.due)+')':'')}).join(', ')+', so the box waits'});return}
     var need=boxNeeds(o),ks=Object.keys(need),short=[];if(isBlocked(o))short=blockedItems(o).map(function(i){return String(i.name||'').split(' · ')[0]+' (marked out)'});
     if(goShelf)ks.forEach(function(k){if((left[k]||0)<need[k])short.push((pools[k]&&pools[k].name||k)+' — need '+need[k]+', shelf has '+(left[k]||0))});
     var b=boxCheckOk(o);if(!short.length){ks.forEach(function(k){left[k]=(left[k]||0)-need[k]});can.push({o:o,waits:w,b:b,need:need});return}
@@ -1609,7 +1615,10 @@ function goCount(){if(!goShelf)return null;var g=goBoard();return {ready:g.ready
 // "This needs to go out first" (Jonah, 28 Nov 2026): the 5 boxes that can go out (everything is on the shelf) and have
 // waited longest since payment, numbered #1–#5. Highlighted on the card in To check (sorted to the top) and on Go / no-go.
 var goFirstIds={},GO_FIRST_N=5;
-function computeGoFirst(){goFirstIds={};if(!goShelf)return;var pick=goBoard().can.slice(0,GO_FIRST_N);
+// Boxes that can't go out today (short on the shelf, or something in them is on the waiting list): no label is bought for
+// them (Jonah, 28 Nov 2026: "we could be wasting money making labels we dont need to make").
+var goCantIds={};
+function computeGoFirst(){goFirstIds={};goCantIds={};if(!goShelf)return;var g=goBoard();g.cant.forEach(function(x){goCantIds[x.o.id]=x.why||((x.short||[]).length?'short on the shelf: '+x.short.slice(0,2).join(' · '):'')||'missing items'});var pick=g.can.slice(0,GO_FIRST_N);
   pick.forEach(function(x,i){goFirstIds[x.o.id]={rank:i+1,days:Math.floor((nowS()-(x.o.paid||x.o.created||nowS()))/86400)}})}
 function goFirstTag(o){var f=goFirstIds[o.id];return f?'<span class="tag gofirst" title="Everything is on the shelf and this customer has waited the longest">🔥 #'+f.rank+' GO OUT FIRST'+(f.days>=1?' · '+f.days+' day'+(f.days===1?'':'s')+' waiting':'')+'</span>':''}
 function goBar(){var el=document.getElementById('goBar');if(!el)return;var c=goCount();if(!c||view==='go'){el.innerHTML='';return}
@@ -1622,7 +1631,7 @@ function goCard(x,kind){var o=x.o,nm=(o.customer&&o.customer.name)||o.id,b=x.b||
     if(b&&Object.keys(b.missing||{}).length)lines.push('<span class="go-no">Missing from the box:</span> '+esc(Object.keys(b.missing).map(function(k){return b.missing[k]+'× '+k}).join(', ')));
     if(x.short&&x.short.length)lines.push('<span class="go-no">Short on the shelf:</span> '+esc(x.short.join(' · ')));
     if(b){var have={};Object.keys(b.have||{}).forEach(function(k){have[k]=b.have[k]});var sw=swapsFor(o,have);if(sw.length)lines.push('<span class="go-swap">💡 What’s in this box could go to '+esc(sw.map(function(c){return ((c.o.customer&&c.o.customer.name)||c.o.id).split(' ')[0]}).join(', '))+' today — scan it to swap</span>')}}
-  if(x.waits&&x.waits.length)lines.push('⏳ Ships later: '+esc(x.waits.map(function(w){return w.q+'× '+w.name+(w.due?' (due '+dueText(w.due)+')':'')}).join(', ')));
+  if(x.waits&&x.waits.length&&!(x.why&&/^Waiting on/.test(x.why)))lines.push('⏳ Ships later: '+esc(x.waits.map(function(w){return w.q+'× '+w.name+(w.due?' (due '+dueText(w.due)+')':'')}).join(', ')));
   var age=o.paid?ago(o.paid):'';
   var gfs=kind==='can'&&goFirstIds[o.id];return '<div class="go-card '+kind+(gfs?' first':'')+'">'+(gfs?'<div class="go-first">🔥 #'+goFirstIds[o.id].rank+' Go out first'+(goFirstIds[o.id].days>=1?' · waiting '+goFirstIds[o.id].days+' day'+(goFirstIds[o.id].days===1?'':'s'):'')+'</div>':'')+'<div class="go-top"><b>'+esc(nm)+'</b><a href="#" data-bafind="'+esc(o.id)+'" class="go-id">'+esc(o.id)+'</a></div><div class="go-meta">'+(age?'Paid '+esc(age)+' ago':'')+(b?' · box checked '+esc(when(b.at))+(b.by?' by '+esc(b.by):''):'')+'</div>'+lines.map(function(l){return '<div class="go-line">'+l+'</div>'}).join('')+'</div>'}
 var goF='all',goItem='',goQ='';

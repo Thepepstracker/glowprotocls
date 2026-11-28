@@ -1811,3 +1811,17 @@ h1,h2,h3,.eyebrow{text-wrap:balance}
 .mgmt pre{white-space:pre-wrap;overflow-wrap:anywhere}
 }
 @media(max-width:640px){.detail-top>a{display:inline-flex;align-items:center;min-height:44px}}
+
+/* Management Glow ⇄ Zader switch (28 Nov 2026) */
+.mgmt .brand-switch{display:inline-flex;gap:4px;margin:10px 0 2px;padding:4px;border-radius:999px;background:#f1ece1;border:1px solid var(--hair)}
+.mgmt .brand-switch button{border:0;background:transparent;color:#5c564c;border-radius:999px;min-height:36px;padding:6px 14px;font-size:14px;font-weight:700;margin:0}
+.mgmt .brand-switch button.on{background:#1b1b1b;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18)}
+.mgmt .brand-switch button[data-brand-go="zader"].on{background:#031628;color:#03b9d5}
+.mgmt .brand-switch.busy{opacity:.6;pointer-events:none}
+body.adm-zader .mgmt .mg-top{border-bottom-color:#03b9d5}
+body.adm-zader .mgmt .eyebrow{color:#03b9d5}
+
+/* Sell when out (28 Nov 2026): items not on the shelf can still be ordered */
+.stock.later,.pp-stock.later{color:#8a5a00;font-weight:700}
+.ships-later{color:#8a5a00;font-size:13px;font-weight:700;margin:4px 0}
+small.ships-later{font-size:12px}
