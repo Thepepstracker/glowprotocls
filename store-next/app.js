@@ -2043,3 +2043,10 @@ document.addEventListener('click',async e=>{const tab=e.target.closest('[data-pm
 document.addEventListener('input',e=>{const s=e.target.closest('[data-pm-search]');if(!s)return;pmState.q=s.value;const list=document.querySelector('.pm-list');if(!list)return;const keep=s.selectionStart;pmRender();const n=document.querySelector('[data-pm-search]');if(n){n.focus();n.setSelectionRange(keep,keep)}});
 document.addEventListener('submit',async e=>{if(e.target.id!=='pm-message')return;e.preventDefault();const f=e.target,err=f.querySelector('.error');err.textContent='';f.querySelector('button').disabled=true;
  try{await api('/admin/partners/message',{title:f.elements.title.value,body:f.elements.body.value});pmState.data=await api('/admin/partners');pmRender();toast('Posted to every affiliate app.')}catch(x){err.textContent=x.message;f.querySelector('button').disabled=false}});
+
+// Phones: every admin table becomes stacked cards, so nothing scrolls sideways (28 Nov 2026).
+// Each cell gets its column name as data-label; CSS (max-width:640px) shows it beside the value.
+(function(){const root=document.querySelector('#app');if(!root)return;let queued=false;
+ const label=()=>{queued=false;for(const t of root.querySelectorAll('.mgmt table')){const th=[...t.querySelectorAll(':scope>thead th')].map(x=>x.textContent.trim());if(!th.length)continue;t.classList.add('rt');
+  for(const tr of t.querySelectorAll(':scope>tbody>tr')){let col=0;for(const td of tr.children){if(td.tagName==='TD'&&!td.hasAttribute('data-label')&&td.colSpan===1&&th[col])td.setAttribute('data-label',th[col]);col+=td.colSpan||1}}}};
+ new MutationObserver(()=>{if(!queued){queued=true;requestAnimationFrame(label)}}).observe(root,{childList:true,subtree:true});label()})();

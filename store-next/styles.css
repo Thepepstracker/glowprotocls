@@ -1792,3 +1792,22 @@ h1,h2,h3,.eyebrow{text-wrap:balance}
 .pm-note{background:var(--cream);border-radius:10px;padding:10px;font-style:italic}
 @media(max-width:640px){.pm-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-card strong{font-size:20px}}
 .row>button[data-action="logout"]{white-space:nowrap;flex:none}
+/* Phones: admin tables as stacked cards (labels come from app.js data-label). 28 Nov 2026 */
+@media(max-width:640px){
+.mgmt .tablewrap{overflow:visible}
+.mgmt table.rt{min-width:0;width:100%}
+.mgmt table.rt thead{display:none}
+.mgmt table.rt,.mgmt table.rt tbody,.mgmt table.rt tr,.mgmt table.rt td{display:block;width:100%}
+.mgmt table.rt tr{border:1px solid var(--hair);border-radius:14px;padding:4px 14px;margin:0 0 12px;background:#fff}
+.mgmt table.rt td{position:relative;padding:9px 0 9px 38%;border-bottom:1px solid var(--hair);min-height:38px;overflow-wrap:anywhere;font-size:14px}
+.mgmt table.rt td:last-child{border-bottom:0}
+.mgmt table.rt td:not([data-label]){padding-left:0}
+.mgmt table.rt td:empty{display:none}
+.mgmt table.rt td[data-label]::before{content:attr(data-label);position:absolute;left:0;top:10px;width:34%;color:var(--champagne-deep);font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;line-height:1.3;overflow-wrap:anywhere}
+.mgmt table.rt tbody tr:hover td{background:none}
+.mgmt table.rt td button,.mgmt table.rt td .button{min-height:40px;margin:2px 4px 2px 0}
+.mgmt code{overflow-wrap:anywhere;word-break:break-word;white-space:normal}
+.mgmt .linkish,.mgmt a.button{min-height:40px;display:inline-flex;align-items:center}
+.mgmt pre{white-space:pre-wrap;overflow-wrap:anywhere}
+}
+@media(max-width:640px){.detail-top>a{display:inline-flex;align-items:center;min-height:44px}}

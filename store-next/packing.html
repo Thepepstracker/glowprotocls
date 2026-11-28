@@ -277,7 +277,7 @@ main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 button,.tap,a.button,.chips button,.tabs button{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button,.tap{-webkit-user-select:none;user-select:none}
 .now{top:calc(58px + env(safe-area-inset-top,0px))}
-#backApp{color:#f3d58b;text-decoration:none;margin-right:10px;font-weight:600}#backApp[hidden]{display:none}
+#backApp{color:#f3d58b;text-decoration:none;margin-right:10px;font-weight:600;display:inline-flex;align-items:center;min-height:44px;padding:0 6px}#backApp[hidden]{display:none}
 .wake{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 12px;font-size:14px}.wake[hidden]{display:none}
 .now button.key{cursor:pointer;color:var(--ink)}.now .k-tap,.now .undo-tap{display:none}
 .now .undo-tap{font-weight:700;font-size:16px;border:2px solid var(--ink);border-radius:10px;background:#fff;padding:10px 16px}
@@ -293,7 +293,19 @@ button,.tap{-webkit-user-select:none;user-select:none}
 }
 /* iPad landscape: use the extra width. */
 @media (pointer:coarse) and (min-width:1100px){main,header .row,.now .in{max-width:1180px}}
-.pk-scan .pkmode{display:flex;gap:10px;align-items:flex-start;background:#fff4d6;color:#4a3500;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:16px;text-align:left}.pk-scan .pkmode input{width:26px;height:26px;flex:none;margin-top:1px}.pk-scan .msg.good{color:#14632d;background:#dff3e4;font-weight:700;font-size:18px}.pk-scan .msg.bad{color:#8f2a12;background:#fbe3dc;font-weight:700;font-size:18px}
+.pk-scan .pkmode{display:flex;gap:10px;align-items:flex-start;background:#fff4d6;color:#4a3500;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:16px;text-align:left}.pk-scan .pkmode input{width:26px;height:26px;flex:none;margin-top:1px}.pk-scan .bot.asking{top:auto;max-height:88vh;overflow:auto;background:rgba(0,0,0,.9)}
+.pk-scan .ask{background:#fff;color:#1b1b1b;border-radius:16px;padding:16px;margin:0 0 12px;text-align:left}
+.pk-scan .ask h4{margin:0 0 2px;font-size:20px}.pk-scan .ask h4 small{font-weight:400;color:#6b6457;font-size:13px;margin-left:6px}
+.pk-scan .ask .q{margin:6px 0;font-size:16px;font-weight:700;opacity:1}
+.pk-scan .ask ul{margin:0 0 10px;padding-left:20px;font-size:18px;line-height:1.45}
+.pk-scan .ask .wait{background:#fff4d6;color:#4a3500;border-radius:10px;padding:8px 10px;font-size:15px;opacity:1}
+.pk-scan .ask .swap{background:#e9f5ec;border-radius:12px;padding:10px;margin:0 0 10px;font-size:15px}
+.pk-scan .ask .sw{display:block;width:100%;margin-top:8px;padding:12px;border:0;border-radius:10px;background:#14632d;color:#fff;font-size:17px;font-weight:800;text-align:left}
+.pk-scan .ask .sw small{display:block;font-weight:400;font-size:13px;opacity:.9;margin-top:2px}
+.pk-scan .ask .btns{display:flex;gap:10px}.pk-scan .ask .btns button{flex:1;min-height:56px;border:0;border-radius:12px;font-size:18px;font-weight:800}
+.pk-scan .ask .yes{background:#f3d58b;color:#111}.pk-scan .ask .no{background:#eee;color:#333}
+.pk-scan .pslip{margin-top:8px;padding:10px 14px;border:0;border-radius:10px;background:#111;color:#fff;font-size:16px;font-weight:700}
+.pk-scan .msg.good{color:#14632d;background:#dff3e4;font-weight:700;font-size:18px}.pk-scan .msg.bad{color:#8f2a12;background:#fbe3dc;font-weight:700;font-size:18px}
 </style>
 </head>
 <body>
@@ -1145,7 +1157,7 @@ function fetchOrders(quiet){
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
     if(!hadData){orders.forEach(function(o){seen[o.id]=1});lsSet(SEEN,seen)}
-    lastLoad=Date.now();buildPools();buildShirts();snProducts();render();checkScans();fetchIncoming();
+    lastLoad=Date.now();buildPools();buildShirts();snProducts();render();checkScans();fetchIncoming();fetchWaiting();
     fetchPrintLog().then(function(){render();detectNew();autoPrintNew()});
     var loadedIds=orders.map(function(o){return o.id});setTimeout(function(){loadedIds.forEach(function(id){seen[id]=1});var s2={};orders.forEach(function(o){if(seen[o.id])s2[o.id]=1});seen=s2;lsSet(SEEN,seen)},60000);
   }).catch(function(e){if(e!==0&&!quiet)out.innerHTML='<div class="msg">Could not load orders. Check your connection and tap Refresh orders.</div>'});
@@ -1476,18 +1488,54 @@ function jumpTo(o){var inList=orders.some(function(x){return x.id===o.id});var s
 // order. With the switch on, each scan marks that box packed (all vials) and the camera stays open for the next box.
 var scanPackMode=false,scanPackLast='',scanPackAt=0,scanPackN=0;
 function scanPackMsg(t,cls){var m=document.querySelector('.pk-scan .msg');if(m){m.textContent=t;m.className='msg'+(cls?' '+cls:'')}}
+// Scan → confirm (Jonah, 28 Nov 2026: "scan and you ask whats in there and i confirm"). Each packed-box scan shows what
+// should be inside; nothing is marked until he taps Yes. If the box is waiting on something (Waiting on, or marked out of
+// stock), it looks for another open order that needs only what IS in this box and isn't waiting on anything, so the box
+// can ship today instead ("if its waiting on somthing ... it knows another order that could go out tht has the same stuff").
+var scanAsk=null,waitRows=[];
+function fetchWaiting(){return fetch('/api/admin/waiting',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){waitRows=((d&&d.rows)||[]).filter(function(w){return w.status==='waiting'})},function(){})}
+function vialCount(o,skipOut){var m={};(o.items||[]).forEach(function(i){if(skipOut&&isOut(i.id))return;packV(o,i).forEach(function(v){m[v.name]=(m[v.name]||0)+1})});return m}
+function boxWaits(o){var out=[];((o.hold&&o.hold.lines)||[]).forEach(function(l){var w=waitRows.find(function(x){return x.id===l.waiting_id})||{};out.push({name:String(l.name||w.name||'').split(' · ')[0],q:l.quantity,due:w.expected||'',why:w.reason||''})});
+  (o.items||[]).forEach(function(i){if(isOut(i.id))out.push({name:String(i.name||'').split(' · ')[0],q:i.quantity,due:'',why:'marked out of stock'})});return out}
+function dueText(d){if(!d)return '';var t=new Date(d+'T12:00:00');return isNaN(t)?d:t.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}
+function swapsFor(x){var have=vialCount(x,true),hk=Object.keys(have);if(!hk.length)return [];
+  return orders.filter(function(y){if(y.id===x.id||y.replacement||y.manual||isDone(y)||isBlocked(y)||units(y)<1)return false;if(y.hold&&y.hold.lines&&y.hold.lines.length)return false;if(y.balance_due_cents||y.refund_due_cents)return false;
+    var need=vialCount(y,false);return Object.keys(need).every(function(n){return (have[n]||0)>=need[n]})})
+   .map(function(y){var need=vialCount(y,false),used=Object.keys(need).reduce(function(n,k){return n+need[k]},0),tot=hk.reduce(function(n,k){return n+have[k]},0);return {o:y,left:tot-used}})
+   .sort(function(a,b){return (a.left-b.left)||((a.o.paid||a.o.created||0)-(b.o.paid||b.o.created||0))}).slice(0,3)}
+function scanAskClose(){scanAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-scan .ask');if(a)a.remove();var b=document.querySelector('.pk-scan .bot');if(b)b.classList.remove('asking')}
+function markBoxPacked(o){var n=Date.now();saved[o.id]={fp:fp(o),t:allTicks(o),start:n,at:n};save(saved);syncPacked(o,true,null);scanPackN++}
+function scanConfirm(o){var bot=document.querySelector('.pk-scan .bot');if(!bot)return;scanAsk=o.id;bot.classList.add('asking');
+  var first=((o.customer&&o.customer.name)||'').split(' ')[0]||'this order',have=vialCount(o,true),waits=boxWaits(o),outs=blockedItems(o).length>0,sw=waits.length?swapsFor(o):[];
+  var list=Object.keys(have).map(function(n){return '<li><b>'+have[n]+'×</b> '+esc(n)+'</li>'}).join('')||'<li>Nothing — everything in it is still on the way</li>';
+  var html='<div class="ask"><h4>'+esc((o.customer&&o.customer.name)||o.id)+' <small>'+esc(o.id)+'</small></h4><p class="q">Is this what’s in the box?</p><ul>'+list+'</ul>'+
+   (waits.length?'<p class="wait">⏳ Not in this box: '+waits.map(function(w){return esc(w.q+'× '+w.name)+(w.due?' (due '+esc(dueText(w.due))+')':w.why?' ('+esc(w.why)+')':'')}).join(', ')+'</p>':'')+
+   '<div class="btns"><button type="button" class="yes">✓ Yes'+(outs?', keep it for '+esc(first):waits.length?', ship it now':'')+'</button><button type="button" class="no">✗ Not right</button></div>'+
+   (sw.length?'<div class="swap"><b>💡 This box can ship today instead.</b> '+(sw.length===1?'This order needs only what’s in it and isn’t waiting on anything:':'These orders need only what’s in it and aren’t waiting on anything (oldest first):')+
+     sw.map(function(c){var y=c.o,nm=(y.customer&&y.customer.name)||y.id,need=vialCount(y,false);return '<button type="button" class="sw" data-swap="'+esc(y.id)+'">Send it to '+esc(nm)+'<small>'+esc(y.id)+' · '+Object.keys(need).map(function(k){return need[k]+'× '+k}).join(', ')+(c.left?' · '+c.left+' extra stay out':' · exact match')+'</small></button>'}).join('')+'</div>':'')+
+   '</div>';
+  bot.insertAdjacentHTML('afterbegin',html);var ask=bot.querySelector('.ask');
+  ask.querySelector('.yes').addEventListener('click',function(){scanAskClose();
+    if(outs){var n=Date.now(),t={};(o.items||[]).forEach(function(i,idx){if(isOut(i.id))return;for(var u=0;u<packV(o,i).length;u++)t[idx+'-'+u]=true});saved[o.id]={fp:fp(o),t:t,start:n};save(saved);render();
+      scanPackMsg('📦 Saved what’s in '+first+'’s box. It finishes when '+waits.map(function(w){return w.name}).join(', ')+' is in. Scan the next box.','good');return}
+    markBoxPacked(o);scanPackMsg('📦 Marked packed: '+((o.customer&&o.customer.name)||o.id)+' · '+o.id+' ('+scanPackN+' this time). Scan the next box.','good')});
+  ask.querySelector('.no').addEventListener('click',function(){scanAskClose();scanPackMsg('Left as not packed: '+first+'’s box. Open it and fix it, then scan it again.','bad')});
+  ask.querySelectorAll('[data-swap]').forEach(function(b){b.addEventListener('click',function(){var y=orders.find(function(z){return z.id===b.dataset.swap});if(!y)return;var yn=((y.customer&&y.customer.name)||y.id).split(' ')[0];
+    scanAskClose();markBoxPacked(y);if(o.packed||saved[o.id]){delete saved[o.id];save(saved);if(o.packed)syncPacked(o,false)}
+    var lab=hasLabel(o)?' Peel off '+first+'’s label.':'';scanPackMsg('🔁 This box now goes to '+yn+' ('+y.id+').'+lab+' Put in '+yn+'’s packing slip and '+(hasLabel(y)?yn+'’s label':'buy '+yn+'’s label on that order')+'. '+first+'’s order waits for what’s missing.','good');
+    var m=document.querySelector('.pk-scan .msg');if(m){var pb=document.createElement('button');pb.type='button';pb.className='pslip';pb.textContent='🖨️ Print '+yn+'’s slip';pb.addEventListener('click',function(){printSlips([y])});m.appendChild(document.createElement('br'));m.appendChild(pb)}
+    render()})})}
 function scanHit(text){var o=orderFromScan(text);if(!o)return false;
-  if(scanPackMode){var key=o.id,nowMs=Date.now();if(key===scanPackLast&&nowMs-scanPackAt<4000)return true;scanPackLast=key;scanPackAt=nowMs;if(navigator.vibrate)navigator.vibrate(40);
+  if(scanPackMode){if(scanAsk)return true;var key=o.id,nowMs=Date.now();if(key===scanPackLast&&nowMs-scanPackAt<8000)return true;scanPackLast=key;scanPackAt=nowMs;if(navigator.vibrate)navigator.vibrate(40);
     var who=(o.customer&&o.customer.name)||'';if(o.missing){scanPackMsg('No order '+o.id+' in Packing Check.','bad');return true}
     var live=orders.find(function(x){return x.id===o.id});if(!live){scanPackMsg((who?who+' · ':'')+o.id+' isn’t waiting to be packed'+(o.status==='shipped'?' (UPS already has it)':'')+'. Nothing to mark.','bad');return true}
     if(isDone(live)){scanPackMsg('✓ Already marked packed: '+(who||live.id)+'. Scan the next box.');return true}
-    var s={fp:fp(live),t:allTicks(live),start:nowMs,at:nowMs};saved[live.id]=s;save(saved);syncPacked(live,true,null);scanPackN++;
-    scanPackMsg('📦 Marked packed: '+(who||live.id)+' · '+live.id+' ('+scanPackN+' this time). Scan the next box.','good');return true}
+    scanConfirm(live);return true}
   scanClose();if(navigator.vibrate)navigator.vibrate(40);if(o.missing){toast('No order '+o.id+' in Packing Check');return true}jumpTo(o);return true}
 function scanOpen(){scanClose();var ov=document.createElement('div');ov.className='pk-scan';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Scan a packing slip');
-  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>Scan a packing slip</h3><label class="pkmode"><input type="checkbox" id="scanPackMode"'+(scanPackMode?' checked':'')+'> <b>These boxes are already packed</b> — mark each one packed as I scan it</label><p class="msg">'+(scanPackMode?'Scan each packed box. The camera stays open.':'Point the camera at the QR code on the slip.')+'</p><form><input name="o" maxlength="20" autocomplete="off" placeholder="Or type the order number"><button type="submit">Find</button></form></div>';
+  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>Scan a packing slip</h3><label class="pkmode"><input type="checkbox" id="scanPackMode"'+(scanPackMode?' checked':'')+'> <b>These boxes are already packed</b> — show me what’s in each one, I confirm, it’s marked packed</label><p class="msg">'+(scanPackMode?'Scan a packed box. You’ll see what should be in it — tap Yes to mark it packed.':'Point the camera at the QR code on the slip.')+'</p><form><input name="o" maxlength="20" autocomplete="off" placeholder="Or type the order number"><button type="submit">Find</button></form></div>';
   document.body.appendChild(ov);var msg=function(t){var m=ov.querySelector('.msg');if(m)m.textContent=t};
-  ov.querySelector('#scanPackMode').addEventListener('change',function(e){scanPackMode=e.target.checked;scanPackN=0;scanPackLast='';msg(scanPackMode?'Scan each packed box. The camera stays open.':'Point the camera at the QR code on the slip.')});
+  ov.querySelector('#scanPackMode').addEventListener('change',function(e){scanPackMode=e.target.checked;scanPackN=0;scanPackLast='';msg(scanPackMode?'Scan a packed box. You’ll see what should be in it — tap Yes to mark it packed.':'Point the camera at the QR code on the slip.')});
   ov.querySelector('.x').addEventListener('click',scanClose);
   ov.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var v=e.target.elements.o.value;if(!scanHit(v))msg('No waiting order matches that. Check the number on the slip.')});
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){msg('This device can’t open the camera here. Type the order number below.');return}
@@ -1501,6 +1549,7 @@ function scanOpen(){scanClose();var ov=document.createElement('div');ov.classNam
         else{var w=video.videoWidth,h=video.videoHeight,k=Math.min(1,720/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);cx.drawImage(video,0,0,cv.width,cv.height);var r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});done(r&&r.data)}};
       scanRaf=requestAnimationFrame(tick)},function(){msg('The scanner didn’t load. Check the Wi-Fi, or type the order number below.')})
   },function(e){msg(e&&e.name==='NotAllowedError'?'The camera is blocked. On the iPad: Settings → Safari → Camera → Allow, then try again. Or type the order number below.':'Couldn’t open the camera. Type the order number below.')})}
+if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname))window.__pk=function(){return{orders:orders,isDone:isDone,packV:packV,isBlocked:isBlocked,fetchOrders:fetchOrders}};// local test hook only
 document.getElementById('scanSlip').addEventListener('click',scanOpen);document.getElementById('nowScan').addEventListener('click',scanOpen);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.querySelector('.pk-scan'))scanClose()});
 // iPad: tap targets for the keyboard-only actions, screen stays on while boxes are waiting, ‹ App when opened from the app.
