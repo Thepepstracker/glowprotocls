@@ -305,6 +305,18 @@ button,.tap{-webkit-user-select:none;user-select:none}
 .pk-scan .ask .btns{display:flex;gap:10px}.pk-scan .ask .btns button{flex:1;min-height:56px;border:0;border-radius:12px;font-size:18px;font-weight:800}
 .pk-scan .ask .yes{background:#f3d58b;color:#111}.pk-scan .ask .no{background:#eee;color:#333}
 .pk-scan .pslip{margin-top:8px;padding:10px 14px;border:0;border-radius:10px;background:#111;color:#fff;font-size:16px;font-weight:700}
+.inc{background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:0;margin:8px 0;overflow:hidden}
+.inc>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:9px 12px;font-weight:800;font-size:15px}
+.inc>summary::-webkit-details-marker{display:none}.inc>summary::after{content:"›";margin-left:auto;font-size:20px;color:var(--muted);transition:transform .15s}.inc[open]>summary::after{transform:rotate(90deg)}
+.inc-pill{font-size:13px;font-weight:800;border-radius:99px;padding:3px 9px}.inc-pill.ok{background:#e7f4ea;color:#1f5d33}.inc-pill.day{background:#d6f0f5;color:#0b5566}.inc-pill.wait{background:#fff4d6;color:#8a5a00}.inc-pill.no{background:#fbeae5;color:#7d2a14}
+.inc-sec{padding:4px 12px 8px;border-top:1px solid var(--line)}.inc-sec h4{margin:8px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.inc-row{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:14.5px}.inc-row:last-child{border-bottom:0}
+.inc-row b{color:var(--warn);font-size:14px;text-align:right}.inc-row small{grid-column:1/-1;color:var(--muted);font-size:12.5px}
+.inc-ship{border-bottom:1px dashed var(--line);font-size:14px}.inc .inc-ship summary{font-weight:600;color:var(--ink)}.inc-ship:last-child{border-bottom:0}.inc-ship summary{cursor:pointer;padding:6px 0}
+.inc-today{background:#d6f0f5;color:#0b5566;border-radius:99px;padding:1px 8px;font-size:12.5px;font-weight:800}
+.inc-in{display:inline-block;margin-left:6px;padding:3px 10px;border:1px solid var(--ink);border-radius:8px;font-size:13px;text-decoration:none;background:#fff;color:var(--ink);font-weight:700}
+.inc-items{font-size:13.5px;color:#3d3a35;padding:0 0 8px;line-height:1.5}
+.inc .red{color:var(--warn)}.inc p.small{padding:0 12px 10px;margin:0}
 /* Go / no-go board (28 Nov 2026) */
 .go-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;margin:0 0 12px;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;text-align:left;font:inherit}
 .go-pill{font-weight:800;font-size:14px;padding:5px 10px;border-radius:99px}.go-pill.ok{background:#e7f4ea;color:#1f5d33}.go-pill.can{background:#eef7e6;color:#2f6b12}.go-pill.no{background:#fbeae5;color:#7d2a14}
@@ -588,7 +600,7 @@ function buildPools(){
 }
 function restockRows(){return Object.keys(pools).map(function(k){return pools[k]}).filter(function(x){return x.active&&(x.sold>0||x.need>0||outMarks[x.key])}).sort(function(a,b){var r={out:0,now:1,next:2,ok:3,idle:4};return (r[a.status]-r[b.status])||(a.daysLeft-b.daysLeft)})}
 function stockNote(i){var x=poolInfo(i.id);if(!x)return'';if(outMarks[x.key])return '<small class="red">⛔ Marked out of stock on this device — check with Jonah before packing</small>';
-  if(x.stock<0)return '<small class="red">⚠ Store count is '+x.stock+' — oversold, check the shelf</small>';
+  if(x.stock<0)return '<small class="red">⚠ Shelf is '+(-x.stock)+' short for all open boxes</small>';
   if(x.status==='now'||x.status==='out')return '<small class="amber">Running low: '+x.stock+' left in the store count</small>';return''}
 // ---- views ------------------------------------------------------------------
 function matches(o){if(!query)return true;var q=query.toLowerCase(),c=o.customer||{};return [o.id,c.name,c.city,c.state,o.tracking].concat((o.items||[]).map(function(i){return i.name})).some(function(v){return String(v||'').toLowerCase().indexOf(q)>=0})}
@@ -636,7 +648,8 @@ function alerts(){
   Object.keys(outMarks).forEach(function(k){var x=pools[k];if(!x)return;var n=orders.filter(function(o){return !isDone(o)&&(o.items||[]).some(function(i){return poolOf(i.id)===k})});
     a.push('<div class="alert red"><span class="ic">⛔</span><div><b>'+esc(x.name)+' is out.</b> '+n.length+' waiting order'+(n.length===1?'':'s')+' need'+(n.length===1?'s':'')+' it — they are moved to the bottom so they do not hold up the run.</div><div class="act"><button class="mini" data-unout="'+esc(k)+'">It\'s back</button></div></div>')});
   var over=Object.keys(pools).map(function(k){return pools[k]}).filter(function(x){return x.need>0&&x.stock<0&&!outMarks[x.key]});
-  over.forEach(function(x){a.push('<div class="alert red"><span class="ic">⚠️</span><div><b>'+esc(x.name)+': store count is '+x.stock+'.</b> Waiting orders need '+x.need+'. Count the shelf — if you are out, mark it so those orders wait.</div><div class="act"><button class="mini" data-out="'+esc(x.key)+'">Mark out of stock</button></div></div>')});
+  // One short line instead of a red box per item (Jonah, 28 Nov 2026: "make it more simple and not as big").
+  if(over.length){over.sort(function(x,y){return x.stock-y.stock});a.push('<div class="alert red"><span class="ic">⚠️</span><div><b>'+over.length+' item'+(over.length===1?'':'s')+' short on the shelf:</b> '+over.slice(0,4).map(function(x){return esc(x.name)+' ('+(-x.stock)+')'}).join(' · ')+(over.length>4?' and '+(over.length-4)+' more':'')+'</div><div class="act"><button class="mini" data-view-go="1">See boxes</button></div></div>')}
   var low=restockRows().filter(function(x){return (x.status==='now'||x.status==='out')&&!outMarks[x.key]&&x.stock>=0});
   if(low.length)a.push('<div class="alert amber"><span class="ic">📦</span><div><b>Order today:</b> '+low.slice(0,6).map(function(x){return esc(x.name)+' ('+x.stock+' left'+(x.rate>0?', ~'+Math.max(0,Math.floor(x.daysLeft))+' days':'')+')'}).join(' · ')+(low.length>6?' and '+(low.length-6)+' more':'')+'</div><div class="act"><button class="mini" data-view="restock">See restock</button></div></div>');
   var late=orders.filter(function(o){return isLate(o)&&!isSkipped(o)});
@@ -657,7 +670,7 @@ function markTarget(list){
   now.hidden=false;if(!targetSince[x.o.id])targetSince[x.o.id]=(saved[x.o.id]&&saved[x.o.id].start)||Date.now();timerOrder=x.o.id;tickTimer();
   var v=x.v;document.getElementById('nowWhat').textContent=v.name;
   document.getElementById('nowSub').textContent=(v.kind==='bundle'?'Vial '+(v.pos+1)+' of '+v.of+' in '+x.item.name+(v.sets>1?' (set '+(v.set+1)+' of '+v.sets+')':''):v.kind==='kit'?'Vial '+(v.pos+1)+' of '+v.of+' in the kit'+(v.sets>1?' (kit '+(v.set+1)+' of '+v.sets+')':''):'Vial '+(x.unit+1)+' of '+x.n)+' · '+x.o.id+' · '+((x.o.customer&&x.o.customer.name)||'')+(hasLabel(x.o)?' · label ready (L)':'');
-  var pi=poolInfo(x.item.id);document.getElementById('nowWarn').textContent=pi&&pi.stock<0?'Store count for this is '+pi.stock+' — check the shelf':'';
+  var pi=poolInfo(x.item.id);document.getElementById('nowWarn').textContent=pi&&pi.stock<0?'Shelf is '+(-pi.stock)+' short for all open boxes':'';
 }
 function currentOrder(){var x=target(visibleList());return x?x.o:null}
 function tickTarget(){var x=target(visibleList());if(!x)return;setTick(x.o,x.k,true);history.push({id:x.o.id,k:x.k});if(isDone(x.o)){justDone[x.o.id]=1;if(query===x.o.id){query='';var sb=document.getElementById('search');if(sb)sb.value=''}celebrate(x.o)}buildPools();render()}
@@ -1066,7 +1079,7 @@ function pickList(){
   var tu=rows.reduce(function(n,r){return n+r.qty},0);
   return '<div class="tools noprint"><span class="small" style="flex:1">Everything to pull for the <b>'+src.length+'</b> orders not checked yet — <b>'+tu+'</b> items. Store count is what the store thinks is left <i>after</i> these orders.</span><button class="mini" id="printPick">🖨️ Print pick list</button></div>'
    +'<table><thead><tr><th>Product</th><th class="n">Pull</th><th class="n hide-sm">Orders</th><th class="n">Store count</th><th class="noprint"></th></tr></thead><tbody>'+rows.map(function(r){var p=r.pool,cls=p&&outMarks[p.key]?'out':p&&p.stock<0?'red':p&&(p.status==='now')?'amber':'';
-    return '<tr class="'+cls+'"><td>'+esc(r.name)+(p&&p.stock<0?' <span class="st red">OVERSOLD</span>':p&&outMarks[p.key]?' <span class="st red">OUT</span>':p&&p.status==='now'?' <span class="st amber">LOW</span>':'')+'</td><td class="n big">'+r.qty+'</td><td class="n hide-sm">'+r.orders+'</td><td class="n">'+(p?p.stock:'—')+'</td><td class="noprint">'+(p?(outMarks[p.key]?'<button class="mini" data-unout="'+esc(p.key)+'">Back in</button>':'<button class="mini" data-out="'+esc(p.key)+'">Out</button>'):'')+'</td></tr>'}).join('')+'</tbody></table>';
+    return '<tr class="'+cls+'"><td>'+esc(r.name)+(p&&p.stock<0?' <span class="st red">SHORT '+(-p.stock)+'</span>':p&&outMarks[p.key]?' <span class="st red">OUT</span>':p&&p.status==='now'?' <span class="st amber">LOW</span>':'')+'</td><td class="n big">'+r.qty+'</td><td class="n hide-sm">'+r.orders+'</td><td class="n">'+(p?p.stock:'—')+'</td><td class="noprint">'+(p?(outMarks[p.key]?'<button class="mini" data-unout="'+esc(p.key)+'">Back in</button>':'<button class="mini" data-out="'+esc(p.key)+'">Out</button>'):'')+'</td></tr>'}).join('')+'</tbody></table>';
 }
 function restock(){
   var rows=restockRows(),need=rows.filter(function(x){return x.status==='out'||x.status==='now'});
@@ -1374,10 +1387,10 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 var incoming=null,planMap={},planSum=null;
 function fetchIncoming(){return fetch('/api/admin/incoming',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){incoming=d;buildPlan();render()}).catch(function(){})}
 function incToday(x){var t=etDay(nowS());return x.status==='out_for_delivery'||x.status==='delivered'||(x.status==='shipped'&&x.eta&&x.eta<=t)}
-function buildPlan(){planMap={};planSum={now:0,today:0,later:0,missing:0,short:{}};
+function buildPlan(){planMap={};planSum={now:0,today:0,later:0,missing:0,short:{},onOrder:{}};
   var shelf={},today={},later={},ships=(incoming&&incoming.shipments)||[];
   Object.keys(pools).forEach(function(k){shelf[k]=Math.max(0,(pools[k].stock||0)+(pools[k].need||0))});
-  ships.forEach(function(x){if(x.status==='received')return;x.lines.forEach(function(l){if(l.product_id==null)return;var k=poolOf(l.product_id);if(!k)return;var p=byId[l.product_id],u=Math.max(1,Number(p&&p.units)||1),q=l.qty;
+  ships.forEach(function(x){if(x.status==='received')return;x.lines.forEach(function(l){if(l.product_id==null)return;var k=poolOf(l.product_id);if(!k)return;var q=l.qty;planSum.onOrder[k]=(planSum.onOrder[k]||0)+q;
     if(incToday(x))today[k]=(today[k]||0)+q;else (later[k]=later[k]||[]).push({q:q,eta:x.eta||''})})});
   Object.keys(later).forEach(function(k){later[k].sort(function(a,b){return (a.eta||'9999').localeCompare(b.eta||'9999')})});
   var rank={now:0,today:1,later:2,missing:3};
@@ -1392,16 +1405,21 @@ function md2(d){return d?new Date(d+'T12:00:00Z').toLocaleDateString('en-US',{mo
 function planTag(o){var x=planMap[o.id];if(!x||x.st==='now')return '';
   if(x.st==='today')return '<span class="tag pl-today" title="Not enough on the shelf yet; today’s delivery covers it">🚚 PACK WHEN TODAY’S DELIVERY LANDS</span>';
   if(x.st==='later')return '<span class="tag pl-later" title="Covered by a delivery that is on order">⏳ WAITING'+(x.eta?' · ETA '+esc(md2(x.eta).toUpperCase()):'')+'</span>';
-  return '<span class="tag pl-miss" title="Not enough on the shelf and not on any order: '+esc(x.miss.join(', '))+'">❌ NOT ON ORDER: '+esc(x.miss.slice(0,2).join(', '))+'</span>'}
+  return '<span class="tag pl-miss" title="Not enough on the shelf, even counting what is on order: '+esc(x.miss.join(', '))+'">❌ SHORT: '+esc(x.miss.slice(0,2).join(', '))+'</span>'}
+// Coming in, kept small (Jonah, 28 Nov 2026: "make it more simple and not as big"; "can you confirm the not on order things,
+// i think some of them are wrong"). "Short" now means: not enough on the shelf even after every delivery on order, and each
+// line says how many are on order, so a partly ordered item never reads as "not on order".
 function incomingBox(){var el=document.getElementById('incoming');if(!el)return;if((view!=='todo'&&view!=='all')||!planSum){el.innerHTML='';return}
-  var ships=(incoming&&incoming.shipments)||[],tday=ships.filter(function(x){return x.status!=='received'&&incToday(x)}),lat=ships.filter(function(x){return x.status!=='received'&&!incToday(x)});
-  var line=function(x){return '<li><b>'+x.lines.map(function(l){return esc((l.product_id!=null&&byId[l.product_id]?byId[l.product_id].name:l.name)+' ×'+l.qty)+(l.product_id==null?' <em class="red">(not matched to a product)</em>':'')}).join(', ')+'</b> <span class="small">'+esc([x.status.replace(/_/g,' '),x.carrier,x.eta?'ETA '+md2(x.eta):'',x.ref?'#'+x.ref:''].filter(Boolean).join(' · '))+'</span>'+(x.ref&&(x.status==='delivered'||x.status==='out_for_delivery'||incToday(x))?' <a class="mini" style="display:inline-block;padding:5px 10px;border:1px solid var(--ink);border-radius:8px;font-size:14px;text-decoration:none;background:#fff" href="/store-next/receiving.html?ref='+encodeURIComponent(x.ref)+'">📦 Check it in</a>':'')+'</li>'};
-  var short=Object.keys(planSum.short).map(function(k){return esc(pools[k].name)+' (need '+planSum.short[k]+')'});
-  var checked=incoming&&incoming.checked_at?'Checked '+new Date(incoming.checked_at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})+' · '+esc(incoming.source||'supplier'):'Supplier not checked yet';
-  el.innerHTML='<details class="inc"'+(tday.length||short.length?' open':'')+'><summary>🚚 Coming in &amp; pack plan · ✅ '+planSum.now+' can pack now'+(planSum.today?' · 🚚 '+planSum.today+' when today’s delivery lands':'')+(planSum.later?' · ⏳ '+planSum.later+' waiting':'')+(planSum.missing?' · ❌ '+planSum.missing+' not on order':'')+'</summary>'
-   +'<p class="small">'+checked+(incoming&&incoming.checked_at&&nowS()-incoming.checked_at>3*3600?' · <b class="red">over 3 hours old</b>':'')+'</p>'
-   +'<div class="inc-cols"><div><h4>Arriving today</h4>'+(tday.length?'<ul>'+tday.map(line).join('')+'</ul>':'<p class="small">Nothing due today.</p>')+'</div><div><h4>On order</h4>'+(lat.length?'<ul>'+lat.map(line).join('')+'</ul>':'<p class="small">Nothing else on order.</p>')+'</div></div>'
-   +(short.length?'<p class="inc-miss">❌ <b>Not enough and not on order:</b> '+short.join(', ')+'</p>':'')+'</details>'}
+  var ships=((incoming&&incoming.shipments)||[]).filter(function(x){return x.status!=='received'}),tday=ships.filter(incToday);
+  var short=Object.keys(planSum.short).map(function(k){return {k:k,n:planSum.short[k],o:planSum.onOrder[k]||0,name:pools[k].name}}).sort(function(a,b){return b.n-a.n});
+  var old=incoming&&incoming.checked_at&&nowS()-incoming.checked_at>3*3600;
+  var ship=function(x){var n=x.lines.reduce(function(m,l){return m+l.qty},0),un=x.lines.filter(function(l){return l.product_id==null}).length,here=x.status==='delivered'||x.status==='out_for_delivery'||incToday(x);
+    return '<details class="inc-ship"><summary><b>'+esc(x.supplier||'Supplier')+'</b> '+(here?'<span class="inc-today">'+(x.status==='delivered'?'Delivered':'Today')+'</span>':esc(x.status==='processing'?'Being packed':x.eta?'ETA '+md2(x.eta):'On the way'))+' · '+n+' vials'+(un?' · <span class="red">'+un+' not matched</span>':'')+(here&&x.ref?' <a class="inc-in" href="/store-next/receiving.html?ref='+encodeURIComponent(x.ref)+'">Check it in</a>':'')+'</summary>'+
+      '<div class="inc-items">'+x.lines.map(function(l){return esc((l.product_id!=null&&byId[l.product_id]?byId[l.product_id].name:l.name)+' ×'+l.qty)+(l.product_id==null?' <em class="red">(not matched)</em>':'')}).join(' · ')+(x.ref?'<div class="small">#'+esc(x.ref)+(x.carrier?' · '+esc(x.carrier):'')+'</div>':'')+'</div></details>'};
+  el.innerHTML='<details class="inc"><summary><span>🚚 Coming in</span><span class="inc-pill ok">✅ '+planSum.now+' ready</span>'+(planSum.today?'<span class="inc-pill day">🚚 '+planSum.today+' today</span>':'')+(planSum.later?'<span class="inc-pill wait">⏳ '+planSum.later+' waiting</span>':'')+(planSum.missing?'<span class="inc-pill no">❌ '+planSum.missing+' short</span>':'')+(tday.length?'<span class="inc-pill day">📦 '+tday.length+' arriving</span>':'')+'</summary>'+
+   (short.length?'<div class="inc-sec"><h4>Short, even with what’s on order</h4>'+short.map(function(x){return '<div class="inc-row"><span>'+esc(x.name)+'</span><b>need '+x.n+' more</b><small>'+(x.o?x.o+' on order':'none on order')+'</small></div>'}).join('')+'</div>':'')+
+   '<div class="inc-sec"><h4>Deliveries ('+ships.length+')</h4>'+(ships.length?ships.map(ship).join(''):'<p class="small">Nothing on order.</p>')+'</div>'+
+   '<p class="small">'+(incoming&&incoming.checked_at?'Supplier checked '+new Date(incoming.checked_at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'Supplier not checked yet')+(old?' · <b class="red">over 3 hours old</b>':'')+'</p></details>'}
 function shirtTag(o){var x=shirtMap[o.id];return x?'<span class="tag shirt" title="First '+SHIRT.per+' paid orders from the '+esc(x.live)+' get a free shirt">👕 FREE SHIRT</span>':''}
 function shirtLine(o){var x=shirtMap[o.id];return x?'<div class="shirtline">👕 Put a free shirt in this box · '+esc(x.live)+' #'+x.rank+' of '+SHIRT.per+'</div>':''}
 function shirtBox(){var el=document.getElementById('shirts');if(!el)return;if((view!=='todo'&&view!=='all')||!shirtList.length){el.innerHTML='';return}
