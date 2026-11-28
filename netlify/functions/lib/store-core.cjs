@@ -51,7 +51,7 @@ function checkoutCustomer(input){const body={customer:input},customer={};for(con
    if(!/^\d{5}(-\d{4})?$/.test(customer.zip))fail('Enter a five-digit ZIP code, optionally followed by four digits.');{const own=require('./own-contact.cjs').match(customer);if(own)fail(require('./own-contact.cjs').message(own))}
  return customer;
 }
-async function setStock(s,p,stock){int(stock);{const before=Number(p.stock)||0;if(before!==stock)await inventory.logMove(s,p,before,stock)}const members=p.stock_pool?(await s.list('products')).filter(x=>x.stock_pool===p.stock_pool&&x.id!==p.id):[];for(const x of [...members,p]){x.stock=stock;await s.put('products',x.id,x)}}
+async function setStock(s,p,stock,{allowShort=false}={}){if(allowShort){if(!Number.isSafeInteger(stock)||stock<-100000||stock>10000000)fail('Enter a valid whole number.')}else int(stock);{const before=Number(p.stock)||0;if(before!==stock)await inventory.logMove(s,p,before,stock)}const members=p.stock_pool?(await s.list('products')).filter(x=>x.stock_pool===p.stock_pool&&x.id!==p.id):[];for(const x of [...members,p]){x.stock=stock;await s.put('products',x.id,x)}}
 // A line takes stock from its draws: a bundle draws from the products inside it, anything else from itself (units per item).
 async function moveStock(s,line,sign){for(const d of lineDraws(line)){const p=await s.get('products',d.id);if(!p)fail('A product on this order is missing. Review inventory first.',409);await setStock(s,p,p.stock+sign*line.quantity*d.qty)}}
 async function bundleStock(get,p){if(!isBundle(p))return p;let n=Infinity;for(const c of p.components){const x=await get(c.id);n=Math.min(n,x?Math.floor(Math.max(0,x.stock||0)/c.qty):0)}return{...p,stock:n===Infinity?0:n}}
@@ -294,9 +294,18 @@ async function handleInner({path,method='GET',headers={},body={}}){
   const ok=await accounts.referralPaid(s,o);if(ok){await s.put('orders',id,o);await audit(s,'referral_bonus',id)}return ok?{ok:true,awarded:o.referral_bonus_awarded}:{ok:false,reason:'This friend\u2019s referral points were already given on another order'}});return{status:200,headers:{},body:r}}
  if(path==='/admin/order/packed'&&method==='POST'){const r=await transaction(async s=>{const sid=await session(s,h);const id=text(body.id||'',50);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);if(!['paid','shipped'].includes(o.status))fail('Only paid or shipped orders can be packed.',409);
   if(body.packed===true){const rec=await s.get('sessions',sid);const st=rec?.staff_id?await s.get('staff',rec.staff_id):null;const who=String(st?.name||st?.email||'Owner').trim().split(/[\s@]+/)[0].slice(0,30);const secs=Number(body.seconds);
-   o.packed={at:clock(),by:who,fp:String(body.fp||'').slice(0,2000),seconds:Number.isFinite(secs)&&secs>0&&secs<36000?Math.round(secs):null};await audit(s,'packed',id)}
+   o.packed={at:clock(),by:who,fp:String(body.fp||'').slice(0,2000),seconds:Number.isFinite(secs)&&secs>0&&secs<36000?Math.round(secs):null};await audit(s,'packed',id);delete o.box_check}
   else{delete o.packed;await audit(s,'unpacked',id)}
   await s.put('orders',id,o);return{ok:true,packed:o.packed||null}});return{status:200,headers:{},body:r}}
+ // Box check (Jonah, 28 Nov 2026: "i have to be able to check whats in there so that you know whats missing" · "now we know what can
+ // go out and what cant go out"). Packing Check saves what is really in a scanned box: names for people, product units (have_ids)
+ // for the stock count, so the vials already sitting in a box are not counted again as "still on the shelf". Packing clears it.
+ if(path==='/admin/order/box-check'&&method==='POST'){const r=await transaction(async s=>{const sid=await session(s,h);const id=text(body.id||'',50);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);if(!['paid','shipped'].includes(o.status))fail('Only paid or shipped orders can be checked.',409);
+  if(body.clear===true){delete o.box_check;await audit(s,'box_check_cleared',id)}
+  else{const tidy=(m,isId)=>{const out={};let n=0;for(const [k,v] of Object.entries(m&&typeof m==='object'&&!Array.isArray(m)?m:{})){if(++n>80)break;const q=Number(v);if(!Number.isInteger(q)||q<1||q>10000)continue;const key=isId?String(Number(k)):String(k).replace(/[\u0000-\u001f\u007f]+/g,' ').trim().slice(0,120);if(isId&&!(Number(key)>0))continue;if(key)out[key]=q}return out};
+   const rec=await s.get('sessions',sid),st=rec?.staff_id?await s.get('staff',rec.staff_id):null,who=String(st?.name||st?.email||'Owner').trim().split(/[\s@]+/)[0].slice(0,30);
+   o.box_check={at:clock(),by:who,fp:String(body.fp||'').slice(0,2000),have:tidy(body.have),missing:tidy(body.missing),have_ids:tidy(body.have_ids,true)};await audit(s,'box_checked',id)}
+  await s.put('orders',id,o);return{ok:true,box_check:o.box_check||null}});return{status:200,headers:{},body:r}}
  // Extra label on a real order: void (refund) the unused Shippo label and keep the order. It goes back to "paid" with no label;
  // its old Shippo id stays on it so automatic buying never gets it a new label. Never emails the customer.
  if(path==='/admin/shippo/void-label'&&method==='POST'){const id=text(body.id||'',50);

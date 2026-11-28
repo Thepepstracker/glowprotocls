@@ -38,7 +38,10 @@ function waiting(orders,manuals,t=now()){const need=new Map(),add=(id,q)=>need.s
  const open=['order_received','awaiting_payment','payment_submitted','paid'];
  for(const o of orders){if(o.is_test!==false)continue;let take=open.includes(o.status);
   if(o.status==='shipped'){const sh=o.shipment||{},d=o.delivery||{},tr=o.track||{};take=!(o.packed&&o.packed.at)&&(sh.label_created_at||0)>t-7*86400&&!d.first_scan_at&&!tr.first_scan_at&&!d.delivered&&tr.state!=='delivered'&&tr.state!=='in_transit'}
-  if(!take)continue;for(const l of o.items||[])for(const d of lineDraws(l))add(d.id,(l.quantity||0)*(d.qty||1))}
+  if(!take)continue;const mine=new Map();for(const l of o.items||[])for(const d of lineDraws(l))mine.set(d.id,(mine.get(d.id)||0)+(l.quantity||0)*(d.qty||1));
+  // A checked box already holds some vials (Packing Check box check): those are off the shelf, so only the rest is still waiting.
+  const bc=o.box_check,fpNow=(o.items||[]).map(i=>i.id+':'+i.quantity).join(',');if(bc&&bc.have_ids&&String(bc.fp||'').split('|')[0]===fpNow)for(const [id,q] of Object.entries(bc.have_ids)){const k=Number(id);if(mine.has(k))mine.set(k,Math.max(0,mine.get(k)-(Number(q)||0)))}
+  for(const [id,q] of mine)add(id,q)}
  for(const m of manuals||[]){if(m.status!=='open'||!m.stock_taken||(m.packed&&m.packed.at)||m.label_created_at&&m.label_created_at<t-7*86400)continue;for(const l of m.items||[])for(const d of lineDraws(l))add(d.id,(l.quantity||0)*(d.qty||1))}
  return need}
 async function overview(s){const [products,orders,manuals]=await Promise.all([s.list('products'),s.listLite?s.listLite('orders'):s.list('orders'),s.list('manual_shipments')]);
@@ -54,9 +57,10 @@ async function route(s,path,body,method,actor,setStock){
   const plan=[];for(const c of counts){const p=byId.get(Number(c.product_id));if(!p)fail('A product was not found. Refresh and try again.');const shelf=Number(c.shelf);if(!Number.isInteger(shelf)||shelf<0||shelf>100000)fail('Counts must be whole numbers, 0 or more ('+p.name+').');
    const k=poolKey(p);if(seen.has(k))fail(p.name+' is listed twice (same shelf pile).');seen.add(k);plan.push({p,shelf,x:byPool.get(k)})}
   // everything is checked first, so a bad line never leaves half the counts saved
-  for(const {p,shelf,x} of plan){const stock=shelf-(x?x.waiting:0);const fresh=await s.get('products',p.id);
-   await ctx.run({...current(),reason:'Shelf count',note,actor},()=>setStock(s,fresh,stock));done.push({name:x?x.name:p.name,shelf,waiting:x?x.waiting:0,before:x?x.store:p.stock,after:stock})}
-  return{ok:true,changed:done.filter(d=>d.before!==d.after).length,counted:done}}
+  for(const {p,shelf,x} of plan){const owed=x?x.waiting:0,stock=shelf-owed;const fresh=await s.get('products',p.id);
+   await ctx.run({...current(),reason:'Shelf count',note,actor},()=>setStock(s,fresh,stock,{allowShort:true}));done.push({name:x?x.name:p.name,shelf,waiting:owed,before:x?x.store:p.stock,after:stock,...(owed>shelf?{short:owed-shelf}:{})})}
+  // More owed than on the shelf: the store count goes below 0 (sold out on the site, and the gap shows how short the open boxes are).
+  return{ok:true,changed:done.filter(d=>d.before!==d.after).length,counted:done,short:done.filter(d=>d.short)}}
  // Receiving Check (Jonah, 28 Nov 2026: "for when we recieve orders so that then mom can basiccaly like click through each
  // individual kit to make sure we have it and then add it to inventory"). The page sends what was actually counted:
  //   {ref, counted:[{line, got, product_id?}], extra:[{product_id, qty}], note}   counted = one entry per list line, in vials

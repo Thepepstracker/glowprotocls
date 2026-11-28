@@ -305,6 +305,28 @@ button,.tap{-webkit-user-select:none;user-select:none}
 .pk-scan .ask .btns{display:flex;gap:10px}.pk-scan .ask .btns button{flex:1;min-height:56px;border:0;border-radius:12px;font-size:18px;font-weight:800}
 .pk-scan .ask .yes{background:#f3d58b;color:#111}.pk-scan .ask .no{background:#eee;color:#333}
 .pk-scan .pslip{margin-top:8px;padding:10px 14px;border:0;border-radius:10px;background:#111;color:#fff;font-size:16px;font-weight:700}
+/* Go / no-go board (28 Nov 2026) */
+.go-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%;margin:0 0 12px;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;background:#fff;cursor:pointer;text-align:left;font:inherit}
+.go-pill{font-weight:800;font-size:14px;padding:5px 10px;border-radius:99px}.go-pill.ok{background:#e7f4ea;color:#1f5d33}.go-pill.can{background:#eef7e6;color:#2f6b12}.go-pill.no{background:#fbeae5;color:#7d2a14}
+.go-see{margin-left:auto;font-weight:800;color:var(--muted);font-size:14px}
+.go{max-width:760px}.go-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:4px 0 10px}
+.go-s{border-radius:16px;padding:14px 12px;font-weight:700;font-size:14px}.go-s b{display:block;font-size:34px;line-height:1.05;letter-spacing:-.02em}
+.go-s.ok{background:#e7f4ea;color:#1f5d33}.go-s.can{background:#eef7e6;color:#2f6b12}.go-s.no{background:#fbeae5;color:#7d2a14}
+.go-note{color:var(--muted);font-size:14px;margin:0 0 6px}
+.go-sec{margin-top:22px}.go-sec h2{margin:0;font-size:21px;display:flex;align-items:center;gap:8px}.go-sec h2 span{font-size:13px;background:#efe9dc;border-radius:99px;padding:2px 9px}
+.go-sub{margin:2px 0 10px;color:var(--muted);font-size:14px}.go-empty{color:var(--muted);font-style:italic}
+.go-card{background:#fff;border:1.5px solid var(--line);border-left:5px solid #cfc5b2;border-radius:14px;padding:12px 14px;margin:0 0 10px}
+.go-card.cant{border-left-color:#c2462a}.go-card.can{border-left-color:#4f9a2a}.go-card.ready{border-left-color:#1f7a3a}
+.go-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.go-top b{font-size:17px}.go-id{font-size:13px;color:var(--muted);white-space:nowrap}
+.go-meta{font-size:12.5px;color:var(--muted);margin:2px 0 6px}.go-line{font-size:14.5px;line-height:1.4;margin-top:4px}
+.go-ok{color:#1f5d33;font-weight:800}.go-warn{color:#8a5a00;font-weight:800}.go-no{color:#a23b1d;font-weight:800}.go-swap{color:#2f6b12;font-weight:700}
+.go-s{border:0;text-align:left;font:inherit;cursor:pointer}
+.go-filters{background:#fff;border:1.5px solid var(--line);border-radius:16px;padding:10px;margin:0 0 10px}
+.go-chips{display:flex;flex-wrap:wrap;gap:6px}
+.go-chip{border:1.5px solid var(--line);background:#faf7f0;border-radius:99px;padding:8px 12px;font:inherit;font-size:14px;font-weight:700;min-height:40px;color:var(--ink);cursor:pointer}
+.go-chip span{font-weight:800;color:var(--muted);margin-left:2px}.go-chip.on{background:var(--ink);border-color:var(--ink);color:#fff}.go-chip.on span{color:#f3d58b}
+.go-row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.go-row input,.go-row select{flex:1 1 180px;min-width:0;min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;font-size:16px;background:#fff}
+.go-showing{margin-top:8px;font-size:13.5px;color:var(--muted)}.go-clear{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--ink);text-decoration:underline;cursor:pointer}
 /* Box check sheet (28 Nov 2026) */
 .pk-check{position:absolute;inset:0;z-index:5;background:#f7f4ee;color:#1b1b1b;overflow:auto;-webkit-overflow-scrolling:touch;animation:ckIn .22s ease-out}
 @keyframes ckIn{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
@@ -388,8 +410,10 @@ body:has(#now:not([hidden])){padding-bottom:150px}
   <div id="buyAll"></div>
   <div id="shirts"></div>
   <div id="incoming"></div>
+  <div id="goBar"></div>
   <div class="tools tabs">
     <button data-view="todo" aria-pressed="true">To check<span class="n" id="nTodo">0</span></button>
+    <button data-view="go" aria-pressed="false" title="Which boxes can go out and which can’t">🚦 Go / no-go</button>
     <button data-view="done" aria-pressed="false">Checked<span class="n" id="nDone">0</span></button>
     <button data-view="skipped" aria-pressed="false">Skipped<span class="n" id="nSkip">0</span></button>
     <button data-view="all" aria-pressed="false">All</button>
@@ -594,6 +618,7 @@ function render(){setTimeout(fitNowBar,0);
   var out=document.getElementById('out');
   if(view==='ship'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=shipList();return}
   if(view==='count'){document.getElementById('now').hidden=true;lastTarget='';if(!document.querySelector('#out .inv')||invDirty||!inv){invDirty=false;out.innerHTML=invView()}return}
+  goBar();if(view==='go'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=goView();return}
   if(view==='pick'||view==='restock'||view==='stats'||view==='calls'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=view==='pick'?pickList():view==='stats'?statsView():view==='calls'?callsView():restock();return}
   var list=visibleList();
   if(!orders.length){out.innerHTML='<div class="msg">No orders waiting to be packed right now.</div>';return}
@@ -1215,7 +1240,7 @@ function fetchOrders(quiet){
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
     if(!hadData){orders.forEach(function(o){seen[o.id]=1});lsSet(SEEN,seen)}
-    lastLoad=Date.now();buildPools();buildShirts();snProducts();render();checkScans();fetchIncoming();fetchWaiting();
+    lastLoad=Date.now();buildPools();buildShirts();snProducts();render();checkScans();fetchIncoming();fetchWaiting();syncKeeps();fetchGoShelf();
     fetchPrintLog().then(function(){render();detectNew();autoPrintNew()});
     var loadedIds=orders.map(function(o){return o.id});setTimeout(function(){loadedIds.forEach(function(id){seen[id]=1});var s2={};orders.forEach(function(o){if(seen[o.id])s2[o.id]=1});seen=s2;lsSet(SEEN,seen)},60000);
   }).catch(function(e){if(e!==0&&!quiet)out.innerHTML='<div class="msg">Could not load orders. Check your connection and tap Refresh orders.</div>'});
@@ -1521,10 +1546,79 @@ document.addEventListener('keydown',function(e){
   var tabs=['todo','done','skipped','all','pick','restock','stats','calls','ship'];if(/^[1-9]$/.test(e.key)){setView(tabs[Number(e.key)-1])}
 });
 document.getElementById('search').addEventListener('input',function(e){query=e.target.value.trim();render()});
+document.addEventListener('click',function(e){var g=e.target.closest&&e.target.closest('[data-view-go]');if(g){setView('go');return}});
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-bafind]');if(!a)return;e.preventDefault();var id=a.dataset.bafind,sb=document.getElementById('search');if(sb)sb.value=id;query=id;if(view!=='todo'&&view!=='all')setView('todo');else render();window.scrollTo({top:0})});
 document.getElementById('autoprint').addEventListener('click',function(){if(!autoPrint){if(!confirm('Turn on auto-print on THIS computer?\n\nEvery new shipping label prints here with its packing slip. Labels that already exist are skipped. Turn it on only on the computer next to the label printer.'))return;all.forEach(function(o){if(hasLabel(o))printedIds[o.id]=Date.now()});lsSet(APD,printedIds)}autoPrint=!autoPrint;lsSet(APK,autoPrint);syncAutoPrint();toast(autoPrint?'Auto-print is ON here. New labels print by themselves.':'Auto-print is off.')});
 syncAutoPrint();
 syncNotifyBtn();
+// ---- Box check on the store + "Can it go out?" (Jonah, 28 Nov 2026: "now we know what can go out and what cant go out") ----
+// A box check (what is really in a scanned box) is saved on the order, so every device sees it. The board puts every open box in
+// one of three groups, using the loose shelf count (Inventory) shared out oldest order first. Stock only goes to a box it can
+// finish, so a box that's short never holds up others that could ship.
+var goShelf=null,KEEP_FROM=Date.parse('2026-11-28T19:20:00Z');
+function boxCheckOk(o){var b=o&&o.box_check;return b&&String(b.fp||'').split('|')[0]===fp(o)?b:null}
+function haveIdsFor(o,t){var out={};(o.items||[]).forEach(function(i,idx){var vs=packV(o,i),n=0,byName={};vs.forEach(function(v,u){if(t[idx+'-'+u]){n++;byName[v.name]=(byName[v.name]||0)+1}});if(!n)return;
+  if(Array.isArray(i.draws)&&i.draws.length){i.draws.forEach(function(d){var nm=(byId[d.id]||{}).name,c=nm?byName[nm]||0:0;if(c)out[d.id]=(out[d.id]||0)+c})}
+  else{var all=vials(i).length||1;out[i.id]=(out[i.id]||0)+Math.floor(n*stockQty(i)/all)}});return out}
+function postBoxCheck(o,t,clear){if(!o||o.manual||o.replacement)return Promise.resolve();var body={id:o.id,fp:fp(o)};
+  if(clear){body.clear=true;delete o.box_check}
+  else{var have={},want=vialCount(o,true),miss={};(o.items||[]).forEach(function(i,idx){packV(o,i).forEach(function(v,u){if(t[idx+'-'+u])have[v.name]=(have[v.name]||0)+1})});
+    Object.keys(want).forEach(function(n){var m=want[n]-(have[n]||0);if(m>0)miss[n]=m});body.have=have;body.missing=miss;body.have_ids=haveIdsFor(o,t);o.box_check={at:nowS(),by:'you',fp:body.fp,have:have,missing:miss,have_ids:body.have_ids}}
+  return fetch('/api/admin/order/box-check',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(d){if(d&&d.box_check)o.box_check=d.box_check;fetchGoShelf()},function(){toast('Couldn’t save the box check to the store. Check the Wi-Fi and scan it again.')})}
+// Boxes kept on this phone before the store could hold box checks: send them up once.
+function syncKeeps(){var n=0;Object.keys(saved).forEach(function(id){var s=saved[id],o=orders.find(function(x){return x.id===id});if(!o||o.replacement||o.manual||!s||s.synced||isDone(o)||boxCheckOk(o))return;
+  if(!(s.kept||(s.start||0)>=KEEP_FROM)||!sameFp(s.fp,o))return;var t=s.t||{};if(!Object.keys(t).some(function(k){return t[k]}))return;s.synced=true;n++;postBoxCheck(o,t)});if(n){save(saved);toast('Sent '+n+' checked box'+(n===1?'':'es')+' to the store.')}}
+function fetchGoShelf(){return fetch('/api/admin/inventory',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.pools){goShelf={};d.pools.forEach(function(p){goShelf[p.key]=p.shelf});render()}},function(){})}
+function boxNeeds(o){var need={},per={};(o.items||[]).forEach(function(i){var q=Number(i.quantity)||1,held=heldQ(o,i);lineDraws(i).forEach(function(d){var k=poolOf(d.id);if(!k)return;var u=d.q*(q-held)/q;need[k]=(need[k]||0)+u;per[d.id]=(per[d.id]||0)+u})});
+  var b=boxCheckOk(o);if(b&&b.have_ids)Object.keys(b.have_ids).forEach(function(id){var k=poolOf(Number(id));if(k&&need[k]!=null)need[k]=Math.max(0,need[k]-b.have_ids[id])});
+  Object.keys(need).forEach(function(k){need[k]=Math.round(need[k]);if(!need[k])delete need[k]});return need}
+function goBoard(){var list=orders.filter(function(o){return !o.replacement&&!o.manual}).slice().sort(function(a,b){return (a.paid||a.created||0)-(b.paid||b.created||0)});
+  var left={};if(goShelf)Object.keys(goShelf).forEach(function(k){left[k]=Math.max(0,goShelf[k])});var ready=[],can=[],cant=[];
+  list.forEach(function(o){var w=boxWaits(o);if(isDone(o)){ready.push({o:o,waits:w});return}
+    if(heldAll(o)){cant.push({o:o,waits:w,why:'Everything in it is still on the way'});return}
+    var need=boxNeeds(o),ks=Object.keys(need),short=[];if(isBlocked(o))short=blockedItems(o).map(function(i){return String(i.name||'').split(' · ')[0]+' (marked out)'});
+    if(goShelf)ks.forEach(function(k){if((left[k]||0)<need[k])short.push((pools[k]&&pools[k].name||k)+' — need '+need[k]+', shelf has '+(left[k]||0))});
+    var b=boxCheckOk(o);if(!short.length){ks.forEach(function(k){left[k]=(left[k]||0)-need[k]});can.push({o:o,waits:w,b:b,need:need});return}
+    cant.push({o:o,waits:w,b:b,short:short})});
+  return {ready:ready,can:can,cant:cant}}
+function goCount(){if(!goShelf)return null;var g=goBoard();return {ready:g.ready.length,can:g.can.length,cant:g.cant.length}}
+function goBar(){var el=document.getElementById('goBar');if(!el)return;var c=goCount();if(!c||view==='go'){el.innerHTML='';return}
+  el.innerHTML='<button type="button" class="go-bar" data-view-go="1"><span class="go-pill ok">✅ '+c.ready+' packed</span><span class="go-pill can">🟢 '+c.can+' can go out</span><span class="go-pill no">⛔ '+c.cant+' can’t yet</span><span class="go-see">See all ›</span></button>'}
+function goCard(x,kind){var o=x.o,nm=(o.customer&&o.customer.name)||o.id,b=x.b||boxCheckOk(o),lines=[];
+  if(kind==='ready')lines.push(hasLabel(o)?'<span class="go-ok">Packed · label ready — it can go</span>':'<span class="go-warn">Packed · needs a label</span>');
+  if(kind==='can'){if(b&&Object.keys(b.missing||{}).length)lines.push('<span class="go-ok">Box checked · add from the shelf:</span> '+esc(Object.keys(b.missing).map(function(k){return b.missing[k]+'× '+k}).join(', ')));
+    else lines.push('<span class="go-ok">Everything is on the shelf</span> · '+(b?'box started':'not packed yet'));if(!hasLabel(o))lines.push('<span class="go-warn">Needs a label</span>')}
+  if(kind==='cant'){if(x.why)lines.push('<span class="go-no">'+esc(x.why)+'</span>');
+    if(b&&Object.keys(b.missing||{}).length)lines.push('<span class="go-no">Missing from the box:</span> '+esc(Object.keys(b.missing).map(function(k){return b.missing[k]+'× '+k}).join(', ')));
+    if(x.short&&x.short.length)lines.push('<span class="go-no">Short on the shelf:</span> '+esc(x.short.join(' · ')));
+    if(b){var have={};Object.keys(b.have||{}).forEach(function(k){have[k]=b.have[k]});var sw=swapsFor(o,have);if(sw.length)lines.push('<span class="go-swap">💡 What’s in this box could go to '+esc(sw.map(function(c){return ((c.o.customer&&c.o.customer.name)||c.o.id).split(' ')[0]}).join(', '))+' today — scan it to swap</span>')}}
+  if(x.waits&&x.waits.length)lines.push('⏳ Ships later: '+esc(x.waits.map(function(w){return w.q+'× '+w.name+(w.due?' (due '+dueText(w.due)+')':'')}).join(', ')));
+  var age=o.paid?ago(o.paid):'';
+  return '<div class="go-card '+kind+'"><div class="go-top"><b>'+esc(nm)+'</b><a href="#" data-bafind="'+esc(o.id)+'" class="go-id">'+esc(o.id)+'</a></div><div class="go-meta">'+(age?'Paid '+esc(age)+' ago':'')+(b?' · box checked '+esc(when(b.at))+(b.by?' by '+esc(b.by):''):'')+'</div>'+lines.map(function(l){return '<div class="go-line">'+l+'</div>'}).join('')+'</div>'}
+var goF='all',goItem='',goQ='';
+function goItems(x){var b=x.b||boxCheckOk(x.o),out=[];if(b)Object.keys(b.missing||{}).forEach(function(k){out.push(k.split(' · ')[0])});(x.short||[]).forEach(function(t){out.push(String(t).split(' — ')[0].split(' · ')[0].replace(/ \(marked out\)$/,''))});return out.filter(function(v,i,a){return a.indexOf(v)===i})}
+function goMatch(x,kind){var o=x.o;if(goF==='label'&&(hasLabel(o)))return false;if(['cant','can','ready'].indexOf(goF)>=0&&goF!==kind)return false;if(goF==='checked'&&!boxCheckOk(o))return false;
+  if(goItem&&goItems(x).indexOf(goItem)<0)return false;
+  if(goQ){var hay=[o.id,(o.customer&&o.customer.name)||'',(o.customer&&o.customer.state)||'',(o.items||[]).map(function(i){return i.name}).join(' ')].join(' ').toLowerCase();if(hay.indexOf(goQ.toLowerCase())<0)return false}return true}
+function goView(){if(!goShelf){fetchGoShelf();return '<div class="msg">Loading the shelf counts…</div>'}var g=goBoard();
+  var all=[].concat(g.cant.map(function(x){return [x,'cant']}),g.can.map(function(x){return [x,'can']}),g.ready.map(function(x){return [x,'ready']}));
+  var items={};g.cant.forEach(function(x){goItems(x).forEach(function(n){items[n]=(items[n]||0)+1})});var itemList=Object.keys(items).sort(function(a,b){return items[b]-items[a]||a.localeCompare(b)});
+  if(goItem&&!items[goItem])goItem='';
+  var chip=function(k,label,n){return '<button type="button" class="go-chip'+(goF===k?' on':'')+'" data-gof="'+k+'">'+label+(n!=null?' <span>'+n+'</span>':'')+'</button>'};
+  var nLabel=all.filter(function(r){return !hasLabel(r[0].o)}).length;
+  var shown=all.filter(function(r){return goMatch(r[0],r[1])});
+  var sec=function(t,sub,kind){var arr=shown.filter(function(r){return r[1]===kind});if(!arr.length)return '';return '<section class="go-sec"><h2>'+t+' <span>'+arr.length+'</span></h2><p class="go-sub">'+sub+'</p>'+arr.map(function(r){return goCard(r[0],kind)}).join('')+'</section>'};
+  return '<div class="go"><div class="go-sum"><button type="button" class="go-s ok" data-gof="ready"><b>'+g.ready.length+'</b>Packed</button><button type="button" class="go-s can" data-gof="can"><b>'+g.can.length+'</b>Can go out</button><button type="button" class="go-s no" data-gof="cant"><b>'+g.cant.length+'</b>Can’t yet</button></div>'+
+   '<div class="go-filters"><div class="go-chips">'+chip('all','All',all.length)+chip('cant','⛔ Can’t',g.cant.length)+chip('can','🟢 Can go',g.can.length)+chip('ready','✅ Packed',g.ready.length)+chip('label','🏷️ Needs label',nLabel)+chip('checked','📦 Box checked',all.filter(function(r){return boxCheckOk(r[0].o)}).length)+'</div>'+
+   '<div class="go-row"><input type="search" id="goQ" placeholder="Search name, order or product" value="'+esc(goQ)+'" autocomplete="off">'+
+   (itemList.length?'<select id="goItem"><option value="">Any missing item</option>'+itemList.map(function(n){return '<option value="'+esc(n)+'"'+(n===goItem?' selected':'')+'>'+esc(n)+' ('+items[n]+')</option>'}).join('')+'</select>':'')+'</div>'+
+   (goF!=='all'||goItem||goQ?'<div class="go-showing">Showing '+shown.length+' of '+all.length+' · <button type="button" class="go-clear" data-gof="all" data-goclear="1">Clear filters</button></div>':'')+'</div>'+
+   '<p class="go-note">Shelf stock is shared out oldest order first, and only to boxes it can finish. A box that’s short doesn’t hold up the others.</p>'+
+   (shown.length?'':'<p class="go-empty">Nothing matches these filters.</p>')+
+   sec('⛔ Can’t go out yet','Something is missing or short on the shelf.','cant')+sec('🟢 Can go out','Everything it needs is here. Pack it (or finish it) and send it.','can')+sec('✅ Packed','Done. Make sure each has its label.','ready')+'</div>'}
+document.addEventListener('click',function(e){var c=e.target.closest&&e.target.closest('[data-gof]');if(!c||view!=='go')return;goF=goF===c.dataset.gof&&!c.dataset.goclear&&c.dataset.gof!=='all'?'all':c.dataset.gof;if(c.dataset.goclear){goItem='';goQ=''}render()});
+document.addEventListener('change',function(e){if(e.target&&e.target.id==='goItem'){goItem=e.target.value;render()}});
+document.addEventListener('input',function(e){if(e.target&&e.target.id==='goQ'){goQ=e.target.value.trim();var pos=e.target.selectionStart;render();var q=document.getElementById('goQ');if(q){q.focus();try{q.setSelectionRange(pos,pos)}catch(x){}}}});
 // Scan a packing slip (Jonah, 27 Nov 2026: "utilize the QR code on the packing slip ... scan it on iPads to find it
 // immediately"). Every slip's QR is that order's own mystery-gift link (/store-next/unbox/<key>), so the code already
 // points at one order: Packing Check matches the key to the order and jumps to it. Reading the code never opens the gift.
@@ -1562,7 +1656,7 @@ function swapsFor(x,have){have=have||vialCount(x,true);var hk=Object.keys(have).
    .map(function(y){var need=vialCount(y,false),used=Object.keys(need).reduce(function(n,k){return n+need[k]},0);return {o:y,left:tot-used}})
    .sort(function(a,b){return (a.left-b.left)||((a.o.paid||a.o.created||0)-(b.o.paid||b.o.created||0))}).slice(0,3)}
 function scanAskClose(){scanAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-check');if(a)a.remove()}
-function markBoxPacked(o){var n=Date.now();saved[o.id]={fp:fp(o),t:allTicks(o),start:n,at:n};save(saved);syncPacked(o,true,null);scanPackN++}
+function markBoxPacked(o){delete o.box_check;var n=Date.now();saved[o.id]={fp:fp(o),t:allTicks(o),start:n,at:n};save(saved);syncPacked(o,true,null);scanPackN++}
 function unpackBox(o){if(saved[o.id]){delete saved[o.id];save(saved)}if(o.packed)syncPacked(o,false);render()}
 // Ticks for only what was checked (by vial name), so a box can be saved half-done.
 function ticksFor(o,got){var left={},t={};Object.keys(got).forEach(function(k){left[k]=got[k]});(o.items||[]).forEach(function(i,idx){packV(o,i).forEach(function(v,u){if(left[v.name]>0){left[v.name]--;t[idx+'-'+u]=true}})});return t}
@@ -1572,7 +1666,7 @@ function ticksFor(o,got){var left={},t={};Object.keys(got).forEach(function(k){l
 // ticked (and aren't waiting on anything) are offered, so the box can go out today.
 function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');if(!ov)return;
   var want=vialCount(o,true),names=Object.keys(want),got={},waits=boxWaits(o),wasDone=isDone(o),name=(o.customer&&o.customer.name)||o.id,first=name.split(' ')[0];
-  names.forEach(function(n){got[n]=0});
+  names.forEach(function(n){got[n]=0});var prior=boxCheckOk(o);if(prior&&prior.have)names.forEach(function(n){got[n]=Math.min(want[n],Number(prior.have[n])||0)});
   var el=document.createElement('div');el.className='pk-check';el.setAttribute('role','dialog');el.setAttribute('aria-label','Check what is in the box');
   var placed=o.paid||o.created;
   el.innerHTML='<div class="ck-wrap"><div class="ck-head"><div class="ck-eye">Check this box</div><h3>'+esc(name)+'</h3><div class="ck-id">'+esc(o.id)+(placed?' · ordered '+esc(new Date(placed*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'})):'')+'</div>'+
@@ -1598,9 +1692,9 @@ function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');i
        sw.map(function(c){var y=c.o,nm=(y.customer&&y.customer.name)||y.id,need=vialCount(y,false);return '<button type="button" class="ck-sw" data-swap="'+esc(y.id)+'"><span class="ck-sw-n">Send it to '+esc(nm)+'</span><span class="ck-sw-d">'+esc(y.id)+' · '+esc(Object.keys(need).map(function(k){return need[k]+'× '+k}).join(', '))+'</span><span class="ck-sw-m">'+(c.left?c.left+' extra stay out':'Exact match')+'</span></button>'}).join('')+'</div>'
       :'<div class="ck-none">No other open order needs just these items right now.</div>')+
      '<button type="button" class="ck-keep">Keep it for '+esc(first)+' — finish when the rest is in</button>';
-    res.querySelector('.ck-keep').onclick=function(){scanAskClose();saved[o.id]={fp:fp(o),t:ticksFor(o,got),start:Date.now()};save(saved);if(o.packed)syncPacked(o,false);render();scanPackMsg('Saved '+first+'’s box as not finished. Missing: '+miss.join(', ')+'. Scan the next box.','')};
+    res.querySelector('.ck-keep').onclick=function(){scanAskClose();var kt=ticksFor(o,got);saved[o.id]={fp:fp(o),t:kt,start:Date.now(),kept:true,synced:true};save(saved);if(o.packed)syncPacked(o,false);postBoxCheck(o,kt);render();scanPackMsg('Saved '+first+'’s box as not finished. Missing: '+miss.join(', ')+'. Scan the next box.','')};
     res.querySelectorAll('[data-swap]').forEach(function(b){b.onclick=function(){var y=orders.find(function(z){return z.id===b.dataset.swap});if(!y)return;var yn=((y.customer&&y.customer.name)||y.id).split(' ')[0];
-      scanAskClose();markBoxPacked(y);unpackBox(o);
+      scanAskClose();markBoxPacked(y);unpackBox(o);if(boxCheckOk(o))postBoxCheck(o,{},true);
       scanPackMsg('🔁 This box now goes to '+yn+' ('+y.id+').'+(hasLabel(o)?' Peel off '+first+'’s label.':'')+' Put in '+yn+'’s packing slip and '+(hasLabel(y)?yn+'’s label':'buy '+yn+'’s label on that order')+'. '+first+'’s order goes back on the list.','good');
       var m=document.querySelector('.pk-scan .msg');if(m){var pb=document.createElement('button');pb.type='button';pb.className='pslip';pb.textContent='🖨️ Print '+yn+'’s slip';pb.addEventListener('click',function(){printSlips([y])});m.appendChild(document.createElement('br'));m.appendChild(pb)}}})}
   el.querySelectorAll('.ck-row').forEach(function(li){var n=li.dataset.n;li.addEventListener('click',function(e){if(e.target.closest('.ck-q button'))return;got[n]=got[n]>=want[n]?0:want[n];if(navigator.vibrate)navigator.vibrate(15);draw()});
