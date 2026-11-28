@@ -83,17 +83,26 @@ function shipFacts(sh){const url=trackUrl(sh.carrier,sh.tracking);return `<div c
 // ---------- list ----------
 function render(){D.step='list';$('#foot').classList.add('hide');$('#bar').style.width='0';const all=(D.inc&&D.inc.shipments)||[];
  const order={delivered:0,out_for_delivery:1,shipped:2,processing:3,ordered:4};const open=all.filter(x=>x.status!=='received').sort((a,b)=>(order[a.status]??9)-(order[b.status]??9)||String(a.eta||'9').localeCompare(String(b.eta||'9')));
- const here=open.filter(x=>x.status==='delivered'||x.status==='out_for_delivery').length;$('#hsub').textContent=here?here+' deliver'+(here===1?'y is':'ies are')+' here or out for delivery today.':'Deliveries from our suppliers. Tap a box to start checking it in.';
+ // Jonah, 28 Nov 2026: only new boxes that are on the way get checked in (delivered ones before that are already on the
+ // shelf), with the total kits at the top.
+ const isHere=x=>x.status==='delivered'||x.status==='out_for_delivery',isWay=x=>x.status==='shipped',isOrdered=x=>x.status==='processing'||x.status==='ordered';
+ const vials=list=>list.reduce((n,x)=>n+x.lines.reduce((m,l)=>m+l.qty,0),0),here=open.filter(isHere),way=open.filter(isWay),ordered=open.filter(isOrdered);
+ const kitsNum=v=>Math.round(v/KIT*10)/10,coming=vials(here)+vials(way);
+ $('#hsub').textContent=`${kitsNum(coming)} kits coming in (${here.length+way.length} box${here.length+way.length===1?'':'es'}) · ${kitsNum(vials(ordered))} kits ordered, not shipped yet`;
+ const bySup=list=>{const m=new Map();for(const x of list){const k=supplierOf(x);m.set(k,(m.get(k)||0)+vials([x]))}return [...m].map(([k,v])=>esc(k)+' '+kitsNum(v)).join(' · ')};
+ const totals=`<div class="card"><div class="facts" style="margin:0"><div><span>Here now — check in</span><b style="font-size:26px">${kitsNum(vials(here))} kits</b><span>${here.length} box${here.length===1?'':'es'}${here.length?' · '+bySup(here):''}</span></div><div><span>On the way</span><b style="font-size:26px">${kitsNum(vials(way))} kits</b><span>${way.length} box${way.length===1?'':'es'}${way.length?' · '+bySup(way):''}</span></div><div><span>Ordered, not shipped yet</span><b style="font-size:26px">${kitsNum(vials(ordered))} kits</b><span>${ordered.length} order${ordered.length===1?'':'s'}${ordered.length?' · '+bySup(ordered):''}</span></div></div></div>`;
  const card=sh=>{const [label,cls]=STATUS[sh.status]||[sh.status,'p-wait'],kits=sh.lines.reduce((n,l)=>n+l.qty,0),saved=store.get('rc_'+sh.ref);
+  const btn=isHere(sh)?`<button class="primary" data-open="${esc(sh.ref)}">${saved?'Keep checking (saved on this iPad)':'Start checking it in'} · ${esc(kitsText(kits))}</button>`:isWay(sh)?`<button data-open="${esc(sh.ref)}">${saved?'Keep checking (saved on this iPad)':'It came early? Check it in'} · ${esc(kitsText(kits))}</button>`:'';
   return `<div class="card"><div class="ship-top"><div class="who">${esc(supplierOf(sh))} · #${esc(sh.ref||'?')}</div><span class="pill ${cls}">${label}</span></div>${shipFacts(sh)}
   <p class="items">${sh.lines.map(l=>esc(pname(l.product_id,l.name))+' · '+esc(kitsText(l.qty))).join('<br>')}</p>${sh.note?`<p class="small muted">${esc(sh.note)}</p>`:''}
-  <button class="${sh.status==='delivered'||sh.status==='out_for_delivery'?'primary':''}" data-open="${esc(sh.ref)}">${saved?'Keep checking (saved on this iPad)':'Start checking it in'} · ${esc(kitsText(kits))}</button></div>`};
- out.innerHTML=`${open.length?'<h2>Coming in</h2>'+open.map(card).join(''):'<div class="card">Nothing is on the way right now.</div>'}
+  <div class="acts" style="align-items:center">${btn}${isOrdered(sh)?'':`<button class="link" data-already="${esc(sh.ref)}">Already on the shelf? Mark it done</button>`}</div></div>`};
+ const section=(title,list,empty)=>list.length?`<h2>${title}</h2>`+list.map(card).join(''):(empty?`<h2>${title}</h2><p class="muted">${empty}</p>`:'');
+ out.innerHTML=`${totals}${section('📦 Here now — check these in',here,'Nothing to check in right now.')}${section('🚚 On the way',way)}${section('🧾 Ordered, not shipped yet',ordered)}
  <div class="card"><b>A box that isn’t on this list?</b><p class="small muted" style="margin:4px 0 10px">Add what came in by hand. Write the warehouse and order number so we can match it later.</p><button data-manual="1">Check in a box by hand</button></div>
  ${D.inc&&D.inc.checked_at?`<p class="small muted">Supplier orders last checked ${esc(when(D.inc.checked_at))}.</p>`:''}
  <h2>Checked in (last 60 days)</h2>${D.hist.length?D.hist.map(histRow).join(''):'<p class="muted">Nothing checked in yet.</p>'}`}
 function histRow(r){const sh=((D.inc&&D.inc.shipments)||[]).find(x=>x.ref===r.ref),total=(r.added||[]).reduce((n,a)=>n+a.qty,0),issues=(r.short||[]).length+(r.not_added||[]).length;
- return `<details class="card hist"><summary>${esc(when(r.at))} · ${esc(r.manual?'Box checked by hand':(sh?supplierOf(sh)+' · ':'')+'#'+(r.supplier_ref||r.ref))} · ${total} vials added${issues?' · <span style="color:var(--warn)">⚠️ '+issues+' to look at</span>':''}${r.checked?'':' · added in one tap'}</summary>
+ return `<details class="card hist"><summary>${esc(when(r.at))} · ${esc(r.manual?'Box checked by hand':(sh?supplierOf(sh)+' · ':'')+'#'+(r.supplier_ref||r.ref))} · ${r.already_in?'already on the shelf, nothing added':total+' vials added'}${issues?' · <span style="color:var(--warn)">⚠️ '+issues+' to look at</span>':''}${r.checked?'':' · added in one tap'}</summary>
  <table><tr><th>Item</th><th>Expected</th><th>Counted</th></tr>${(r.lines||[]).map(l=>`<tr class="${l.got<l.expected?'bad':l.got>l.expected?'more':''}"><td>${esc(l.product||l.name)}</td><td class="n">${l.expected}</td><td class="n">${l.got}</td></tr>`).join('')}${(r.extra||[]).map(e=>`<tr class="more"><td>${esc(e.product)} (extra)</td><td class="n">—</td><td class="n">${e.got}</td></tr>`).join('')}</table>
  ${(r.not_added||[]).length?`<p class="warn">Not added (no matching product): ${esc(r.not_added.join(', '))}</p>`:''}${r.note?`<p class="small">Note: ${esc(r.note)}</p>`:''}<p class="small muted">By ${esc(r.by_name||r.by||'')}</p></details>`}
 
@@ -150,6 +159,7 @@ function pick(onPick){const m=document.createElement('div');m.className='modal';
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
  if(d.open!==undefined){const sh=D.inc.shipments.find(x=>x.ref===d.open);if(sh)openShip(sh);return}
  if(d.manual){openShip(null);return}
+ if(d.already!==undefined){if(!confirm('Mark box #'+d.already+' as done?\n\nUse this when the box is already on the shelf and was counted before. Nothing is added to inventory.'))return;t.disabled=true;call('/admin/incoming/already-in',{ref:d.already}).then(()=>{store.del('rc_'+d.already);toast('Marked done ✓ Nothing was added.');out.innerHTML='<p class="muted">Loading…</p>';load()}).catch(x=>{t.disabled=false;toast(x.message)});return}
  if(!D.cur)return;const st=D.cur.st;
  if(d.tile){const [i,j]=d.tile.split(':').map(Number);st.lines[i].tiles[j]=!st.lines[i].tiles[j];if(navigator.vibrate)navigator.vibrate(15);return redraw(i)}
  if(d.all!==undefined){const i=+d.all;st.lines[i].tiles.fill(true);return redraw(i)}

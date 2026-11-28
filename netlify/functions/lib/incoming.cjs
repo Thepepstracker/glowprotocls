@@ -11,6 +11,10 @@
 // qty is in single vials (a box of 10 = 10). product_id is the store product the line was matched to; a line the task
 // could not match is kept with product_id null and shown as "not matched" so nothing is silently dropped.
 const STATUSES=['ordered','processing','shipped','out_for_delivery','delivered','received'];
+// Jonah, 28 Nov 2026: "the ones that are already delivered they are good. it needs to be new orders that are on the way and
+// not delivered." Boxes delivered before Receiving Check started are already on the shelf: they count as received and are
+// never offered for checking in (so they can't be added to stock twice). Only boxes delivered from this day on are checked in.
+const RECEIVING_FROM='2026-11-29';
 const fail=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
 const str=(v,max)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
 const day=v=>{const s=str(v,10);return /^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))?s:''};
@@ -25,8 +29,13 @@ function clean(b,products,now){
   return{ref:str(x.ref,60),supplier:str(x.supplier,40),status,eta:day(x.eta),carrier:str(x.carrier,30),tracking:str(x.tracking,60),note:str(x.note,200),ordered_on:day(x.ordered_on),delivered_on:day(x.delivered_on),lines}});
  return{source:str(b.source,80)||'Supplier ERP',checked_at:Number.isFinite(Number(b.checked_at))?Math.floor(Number(b.checked_at)):now,saved_at:now,shipments}}
 async function route(s,path,body,method,actor,now=Math.floor(Date.now()/1000)){
+ // "Already on the shelf": close a box without adding stock (it was put away before it was checked in here).
+ if(path==='/admin/incoming/already-in'&&method==='POST'){const ref=str(body.ref,60);if(!ref)fail('Which box?');const inc=await s.get('integrations','incoming'),sh=inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!sh)fail('That box is not in the list. Refresh.',404);
+  const done=(await s.get('integrations','incoming_received'))||{refs:{}};if(done.refs[ref])fail('This box is already done.',409);const staff=actor&&actor!=='owner'?await s.get('staff',actor):null;
+  done.refs[ref]={at:now,by:actor,by_name:staff&&staff.name||'Owner',already_in:true,supplier_ref:ref,lines:[],extra:[],not_added:[],short:[],over:[],note:'Already on the shelf — nothing added',added:[]};await s.put('integrations','incoming_received',done);
+  sh.status='received';sh.received_at=now;await s.put('integrations','incoming',inc);return{ok:true,ref}}
  if(path!=='/admin/incoming')return null;
  if(method==='GET')return (await s.get('integrations','incoming'))||{source:'',checked_at:0,saved_at:0,shipments:[]};
- if(method==='POST'){const rec=clean(body,await s.list('products'),now);{/* a delivery already added to stock (Received) stays received */const got=((await s.get('integrations','incoming_received'))||{}).refs||{};for(const x of rec.shipments)if(x.ref&&got[x.ref])x.status='received'}rec.saved_by=actor;await s.put('integrations','incoming',rec);return{ok:true,shipments:rec.shipments.length,lines:rec.shipments.reduce((n,x)=>n+x.lines.length,0),unmatched:rec.shipments.reduce((n,x)=>n+x.lines.filter(l=>l.product_id===null).length,0)}}
+ if(method==='POST'){const rec=clean(body,await s.list('products'),now);{/* a delivery already added to stock (Received) stays received */const got=((await s.get('integrations','incoming_received'))||{}).refs||{};for(const x of rec.shipments){if(x.ref&&got[x.ref])x.status='received';else if(x.status==='delivered'&&x.delivered_on&&x.delivered_on<RECEIVING_FROM)x.status='received'}}rec.saved_by=actor;await s.put('integrations','incoming',rec);return{ok:true,shipments:rec.shipments.length,lines:rec.shipments.reduce((n,x)=>n+x.lines.length,0),unmatched:rec.shipments.reduce((n,x)=>n+x.lines.filter(l=>l.product_id===null).length,0)}}
  fail('Endpoint not found.',404)}
-module.exports={route,clean,STATUSES};
+module.exports={route,clean,STATUSES,RECEIVING_FROM};

@@ -17,3 +17,11 @@ test('rejects bad input instead of saving half of it',async()=>{const s=memory({
 test('empty before the first check',async()=>{const g=await inc.route(memory({products}),'/admin/incoming',{},'GET','owner');assert.deepEqual(g.shipments,[])});
 test('wired into the store and Packing Check',()=>{const core=fs.readFileSync(__dirname+'/../../netlify/functions/lib/store-core.cjs','utf8'),pk=fs.readFileSync(__dirname+'/../../store-next/packing.html','utf8');
  assert.match(core,/path==='\/admin\/incoming'/);assert.match(pk,/fetch\('\/api\/admin\/incoming'/);assert.match(pk,/function buildPlan\(\)/);assert.match(pk,/planTag\(o\)/)});
+// Jonah, 28 Nov 2026: boxes delivered before Receiving Check started are already on the shelf.
+test('a box delivered before Receiving Check started counts as received; Already-on-the-shelf closes a box without adding stock',async()=>{const s=memory({products});
+ await inc.route(s,'/admin/incoming',{shipments:[{ref:'OLD',status:'delivered',delivered_on:'2026-11-24',lines:[{name:'CU100',qty:10,product_id:7}]},{ref:'NEW',status:'delivered',delivered_on:inc.RECEIVING_FROM,lines:[{name:'CU100',qty:10,product_id:7}]},{ref:'WAY',status:'shipped',lines:[{name:'KLOW',qty:20,product_id:8}]}]},'POST','owner');
+ let g=await inc.route(s,'/admin/incoming',{},'GET','owner');assert.deepEqual(g.shipments.map(x=>x.status),['received','delivered','shipped']);
+ const r=await inc.route(s,'/admin/incoming/already-in',{ref:'WAY'},'POST','owner');assert.equal(r.ok,true);await assert.rejects(inc.route(s,'/admin/incoming/already-in',{ref:'WAY'},'POST','owner'),/already done/);await assert.rejects(inc.route(s,'/admin/incoming/already-in',{ref:'NOPE'},'POST','owner'),/not in the list/);
+ const done=await s.get('integrations','incoming_received');assert.equal(done.refs.WAY.already_in,true);assert.deepEqual(done.refs.WAY.added,[]);
+ await inc.route(s,'/admin/incoming',{shipments:[{ref:'WAY',status:'delivered',delivered_on:'2026-12-01',lines:[{name:'KLOW',qty:20,product_id:8}]}]},'POST','owner');g=await inc.route(s,'/admin/incoming',{},'GET','owner');assert.equal(g.shipments[0].status,'received','stays done on the next supplier check');
+});
