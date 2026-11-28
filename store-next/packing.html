@@ -293,6 +293,7 @@ button,.tap{-webkit-user-select:none;user-select:none}
 }
 /* iPad landscape: use the extra width. */
 @media (pointer:coarse) and (min-width:1100px){main,header .row,.now .in{max-width:1180px}}
+.pk-scan .pkmode{display:flex;gap:10px;align-items:flex-start;background:#fff4d6;color:#4a3500;border-radius:12px;padding:10px 12px;margin:0 0 8px;font-size:16px;text-align:left}.pk-scan .pkmode input{width:26px;height:26px;flex:none;margin-top:1px}.pk-scan .msg.good{color:#14632d;background:#dff3e4;font-weight:700;font-size:18px}.pk-scan .msg.bad{color:#8f2a12;background:#fbe3dc;font-weight:700;font-size:18px}
 </style>
 </head>
 <body>
@@ -1471,10 +1472,22 @@ function jumpTo(o){var inList=orders.some(function(x){return x.id===o.id});var s
   if(!inList){toast((o.customer&&o.customer.name?o.customer.name.split(' ')[0]+'’s order ':'')+o.id+' isn’t waiting to be packed'+(o.status==='shipped'?' (it already shipped)':''));if(view!=='all')setView('all');else render()}
   else{var want=isDone(o)?'done':isSkipped(o)?'skipped':'todo';if(view!==want&&view!=='all')setView(want);else render();toast('📷 Found '+o.id+(o.customer&&o.customer.name?' · '+o.customer.name:''))}
   setTimeout(function(){var c=document.querySelector('.order[data-id="'+o.id+'"]');if(c){c.scrollIntoView({block:'start',behavior:'smooth'});c.classList.add('found');setTimeout(function(){c.classList.remove('found')},2500)}},60)}
-function scanHit(text){var o=orderFromScan(text);if(!o)return false;scanClose();if(navigator.vibrate)navigator.vibrate(40);if(o.missing){toast('No order '+o.id+' in Packing Check');return true}jumpTo(o);return true}
+// "Already packed" scanning (Jonah, 28 Nov 2026: "im scanning but i dont think its recording"). Normally a scan only finds the
+// order. With the switch on, each scan marks that box packed (all vials) and the camera stays open for the next box.
+var scanPackMode=false,scanPackLast='',scanPackAt=0,scanPackN=0;
+function scanPackMsg(t,cls){var m=document.querySelector('.pk-scan .msg');if(m){m.textContent=t;m.className='msg'+(cls?' '+cls:'')}}
+function scanHit(text){var o=orderFromScan(text);if(!o)return false;
+  if(scanPackMode){var key=o.id,nowMs=Date.now();if(key===scanPackLast&&nowMs-scanPackAt<4000)return true;scanPackLast=key;scanPackAt=nowMs;if(navigator.vibrate)navigator.vibrate(40);
+    var who=(o.customer&&o.customer.name)||'';if(o.missing){scanPackMsg('No order '+o.id+' in Packing Check.','bad');return true}
+    var live=orders.find(function(x){return x.id===o.id});if(!live){scanPackMsg((who?who+' · ':'')+o.id+' isn’t waiting to be packed'+(o.status==='shipped'?' (UPS already has it)':'')+'. Nothing to mark.','bad');return true}
+    if(isDone(live)){scanPackMsg('✓ Already marked packed: '+(who||live.id)+'. Scan the next box.');return true}
+    var s={fp:fp(live),t:allTicks(live),start:nowMs,at:nowMs};saved[live.id]=s;save(saved);syncPacked(live,true,null);scanPackN++;
+    scanPackMsg('📦 Marked packed: '+(who||live.id)+' · '+live.id+' ('+scanPackN+' this time). Scan the next box.','good');return true}
+  scanClose();if(navigator.vibrate)navigator.vibrate(40);if(o.missing){toast('No order '+o.id+' in Packing Check');return true}jumpTo(o);return true}
 function scanOpen(){scanClose();var ov=document.createElement('div');ov.className='pk-scan';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Scan a packing slip');
-  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>Scan a packing slip</h3><p class="msg">Point the camera at the QR code on the slip.</p><form><input name="o" maxlength="20" autocomplete="off" placeholder="Or type the order number"><button type="submit">Find</button></form></div>';
+  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>Scan a packing slip</h3><label class="pkmode"><input type="checkbox" id="scanPackMode"'+(scanPackMode?' checked':'')+'> <b>These boxes are already packed</b> — mark each one packed as I scan it</label><p class="msg">'+(scanPackMode?'Scan each packed box. The camera stays open.':'Point the camera at the QR code on the slip.')+'</p><form><input name="o" maxlength="20" autocomplete="off" placeholder="Or type the order number"><button type="submit">Find</button></form></div>';
   document.body.appendChild(ov);var msg=function(t){var m=ov.querySelector('.msg');if(m)m.textContent=t};
+  ov.querySelector('#scanPackMode').addEventListener('change',function(e){scanPackMode=e.target.checked;scanPackN=0;scanPackLast='';msg(scanPackMode?'Scan each packed box. The camera stays open.':'Point the camera at the QR code on the slip.')});
   ov.querySelector('.x').addEventListener('click',scanClose);
   ov.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var v=e.target.elements.o.value;if(!scanHit(v))msg('No waiting order matches that. Check the number on the slip.')});
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){msg('This device can’t open the camera here. Type the order number below.');return}
