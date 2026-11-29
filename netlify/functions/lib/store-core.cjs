@@ -153,11 +153,14 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path.startsWith('/admin/')&&path!=='/admin/login'||['/orders','/quote'].includes(path)&&body.order_for_customer===true){
   affiliateManager=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec.staff_id?await s.get('staff',rec.staff_id):null,role=staff.roleOf(a);
    if(role==='full')return false;
-   const allowed=new Set(['GET /admin/data','POST /admin/logout','POST /admin/affiliate','POST /admin/affiliate/status','POST /admin/affiliate/photo-link',...partners.MANAGER_ROUTES]);
+   const allowed=new Set(['GET /admin/data','GET /admin/whoami','POST /admin/logout','POST /admin/affiliate','POST /admin/affiliate/status','POST /admin/affiliate/photo-link',...partners.MANAGER_ROUTES]);
    if(role!=='affiliate_manager'||!allowed.has(method+' '+path)||path!=='/admin/logout'&&brands.fromHeaders(h).id!=='glow')fail('Your Affiliate Manager login can only manage Glow affiliates.',403);
    return true;
   });
  }
+ // Which kind of sign-in this is, for the staff pages (Packing Check, Receiving, Live, Serum Station) to turn away the
+ // Affiliate Manager (Jonah, 29 Nov 2026: "make sure holly can't see any packing or anything"). Small on purpose.
+ if(path==='/admin/whoami'&&method==='GET'){const r=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return{role:staff.roleOf(a)}});return{status:200,headers:{},body:r}}
  // Glow Partners (Jonah, 28 Nov 2026): the affiliate manager's dashboard (owner or affiliate_manager) and each affiliate's own
  // app. /partner/* uses its own cookie and sessions; no /admin route accepts it, and it can only read that affiliate's sales.
  if(path.startsWith('/admin/partners')){if(brands.fromHeaders(h).id!=='glow')fail('Glow Partners is only on the Glow Lab store.',403);const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await partners.adminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
