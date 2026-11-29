@@ -34,8 +34,12 @@ async function sendText(to,body){const t=twilio();if(!t)fail('Texting is not set
 
 // ---- Create + deliver one order's invoice. Safe to call more than once: a lease plus Stripe idempotency keys
 // (order + revision) mean one order revision gets exactly one invoice. An edited total voids the old one first.
-async function sendFor(id,{force=false}={}){
- const claim=await transaction(async s=>{const settings=await s.get('settings','main');const o=await s.get('orders',id);if(!eligible(o,settings,{force}))return null;
+// switchToCard (Jonah, 29 Nov 2026): staff can invoice an unpaid Venmo/Zelle order. It becomes a card-invoice order (the
+// old method is kept in payment_method_before). quiet: Stripe makes the invoice but does not email it; we send our own email.
+async function sendFor(id,{force=false,switchToCard=false,quiet=false}={}){
+ const claim=await transaction(async s=>{const settings=await s.get('settings','main');const o=await s.get('orders',id);
+  if(switchToCard&&o&&o.is_test===false&&!METHODS.includes(o.payment_method)&&['order_received','awaiting_payment'].includes(o.status)&&!o.receipt&&!o.paid){o.payment_method_before=o.payment_method;o.payment_method='card_invoice';o.proof_required=false;o.checkout_stage='submitted';o.submitted_at=o.submitted_at||now();o.invoice_via='email';await s.put('orders',id,o)}
+  if(!eligible(o,settings,{force}))return null;
   const si=o.stripe_invoice;if(si&&si.revision===(o.revision||0)&&si.amount===o.total&&['open','paid','sending'].includes(si.status)&&!(si.status==='sending'&&si.lease_until<now()))return null;
   const resend=!!(si&&si.status==='resend'&&si.id&&si.revision===(o.revision||0)&&si.amount===o.total);
   const old=si&&si.id&&si.status==='open'&&(si.amount!==o.total||si.revision!==(o.revision||0))?si.id:null;
@@ -60,6 +64,7 @@ async function sendFor(id,{force=false}={}){
   async function deliver(fin,again){let delivered=via,text=null,note='';
    if(via==='text'){try{text=await sendText(c.phone,'Glow Lab: your invoice for $'+(o.total/100).toFixed(2)+' is ready. Pay securely by card or Cash App: '+fin.hosted_invoice_url+' Reply STOP to opt out.')}
     catch(e){note=e.message+' Sent by email instead.';delivered='email'}}
+   if(quiet)delivered='store_email';
    if(delivered==='email')await stripe('/invoices/'+fin.id+'/send',{method:'POST',idem:again?'':'glp-send-'+fin.id});
    await save({id:fin.id,number:fin.number||'',url:fin.hosted_invoice_url||'',status:'open',via:delivered,asked:via,sent_at:now(),text_sid:text?.sid||'',text_to:text?.to||'',note,lease_until:0,error:'',...(again?{resent_at:now()}:{})});
    return{status:again?'resent':'sent',via:delivered,note}}
