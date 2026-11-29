@@ -58,6 +58,14 @@ async function refresh(force){
 
 // ---------- shared numbers ----------
 const DAY=86400;
+// Zader Partners (Jonah, 29 Nov 2026): the same app for Zader Health's own (native) affiliates, on zaderhealth.com.
+// Same sessions, passwords and Face ID store, with program 'zader': account id 'z-<slug>', email key hash('zader:'+email),
+// passkeys bound to zaderhealth.com. A Zader login only works on zaderhealth.com and a Glow login only on Glow's domains.
+const ZID=/^z-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const programOf=h=>brands.fromHeaders(h).id==='zader'?'zader':'glow';
+const progOf=a=>a&&a.program==='zader'?'zader':'glow';
+const emailKey=(program,email)=>program==='zader'?hash('zader:'+email):hash(email);
+const TXT={glow:{app:'Glow Partners',team:'Glow Lab'},zader:{app:'Zader Partners',team:'Zader Health'}};
 function nyMonth(t){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit'}).format(new Date(t*1000))}
 function nyDay(t){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t*1000))}
 const counted=o=>o.status!=='rejected';
@@ -76,7 +84,7 @@ async function managerData(s,cache){
    app:acct?(acct.verified?{state:'active',last_login:acct.last_login||0,face_id:(acct.passkeys||[]).length>0}:{state:'invited',invited:acct.invited||0}):{state:'none'}})}
  const rank={hot:0,selling:1,slowing:2,quiet:3,new:4};rows.sort((a,b)=>rank[a.tier.key]-rank[b.tier.key]||b.sales_30_cents-a.sales_30_cents||b.last_sale-a.last_sale||a.name.localeCompare(b.name));
  const pending=(cache.affiliates||[]).filter(a=>a.status==='pending').sort((a,b)=>b.created_at-a.created_at).map(a=>({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,facebook:a.facebook,website:a.website,note:a.note,signed_up:a.created_at}));
- const messages=(await s.list('partner_messages')).sort((a,b)=>b.created-a.created).slice(0,50);
+ const messages=(await s.list('partner_messages')).filter(m=>(m.program||'glow')==='glow').sort((a,b)=>b.created-a.created).slice(0,50);
  const counts={};for(const r of rows)counts[r.tier.key]=(counts[r.tier.key]||0)+1;
  const program={affiliates:rows.length,selling_30:rows.filter(r=>r.sales_30>0).length,sales_month:rows.reduce((n,r)=>n+r.sales_month,0),sales_month_cents:rows.reduce((n,r)=>n+r.sales_month_cents,0),commission_month_cents:rows.reduce((n,r)=>n+((byAff.get(r.goaffpro_id)||[]).filter(o=>nyMonth(o.created)===month).reduce((m,o)=>m+o.commission,0)),0),clicks_30:rows.reduce((n,r)=>n+r.clicks_30,0)};
  return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,messages}}
@@ -95,8 +103,10 @@ async function message(s,body,actor){const title=str(body.title,80),text=String(
 
 // ---------- Partner accounts ----------
 function origins(){try{return new URL(process.env.STORE_ORIGIN).origin}catch{return ''}}
-function rpFor(h){const host=brands.hostOf(h['x-forwarded-host'])||brands.hostOf(h.host);const glow=new Set(brands.BRANDS.glow.hosts);
- if(glow.has(host))return{rp:host.replace(/^www\./,''),origin:'https://'+host};if(process.env.STORE_LOCAL&&(host==='localhost'||host==='127.0.0.1')){const o=origins();return{rp:host,origin:o&&new URL(o).hostname===host?o:'http://'+host+(String(h.host||'').match(/:\d+$/)||[''])[0]}}
+function rpFor(h){const host=brands.hostOf(h['x-forwarded-host'])||brands.hostOf(h.host);const glow=new Set(brands.BRANDS.glow.hosts),zader=new Set(brands.BRANDS.zader.hosts);
+ if(glow.has(host)||zader.has(host))return{rp:host.replace(/^www\./,''),origin:'https://'+host};
+ if(process.env.STORE_LOCAL&&host==='zader.localhost')return{rp:host,origin:'http://'+host+(String(h['x-forwarded-host']||h.host||'').match(/:\d+$/)||[''])[0]};
+ if(process.env.STORE_LOCAL&&(host==='localhost'||host==='127.0.0.1')){const o=origins();return{rp:host,origin:o&&new URL(o).hostname===host?o:'http://'+host+(String(h.host||'').match(/:\d+$/)||[''])[0]}}
  fail('Open the Glow Partners app on glowglps.com.',403)}
 function signKey(){const k=process.env.STORE_SESSION_SECRET||'';if(k.length<32)fail('Partner sign-in is not configured.',503);return k}
 const sig=v=>crypto.createHmac('sha256',signKey()).update('partner:'+v).digest('base64url');
@@ -106,9 +116,9 @@ async function newSession(s,a){const id=crypto.randomBytes(16).toString('hex'),e
 const clearCookie=()=>`${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.STORE_LOCAL?'':'; Secure'}`;
 async function current(s,h,optional){const raw=(h.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='));const parts=(raw||'').slice(COOKIE.length+1).split('.');
  const bad=()=>optional?null:fail('Please sign in.',401);if(parts.length!==3||Number(parts[0])<=now()||!eq(sig(parts[0]+'.'+parts[1]),parts[2]))return bad();
- const rec=await s.get('partner_sessions',parts[1]);if(!rec||rec.expires<=now())return bad();const a=await s.get('partner_accounts',rec.gid);if(!a||!a.verified||a.disabled||(a.auth_version||0)!==rec.auth_version)return bad();return{a,sid:rec.id}}
+ const rec=await s.get('partner_sessions',parts[1]);if(!rec||rec.expires<=now())return bad();const a=await s.get('partner_accounts',rec.gid);if(!a||!a.verified||a.disabled||(a.auth_version||0)!==rec.auth_version||progOf(a)!==programOf(h))return bad();return{a,sid:rec.id}}
 async function limit(s,key,max=8){const id=hash('partner-limit:'+key),r=await s.get('partner_limits',id),x=r&&r.until>now()?r:{count:0,until:now()+900};if(x.count>=max)fail('Too many tries. Wait 15 minutes and try again.',429);x.count++;await s.put('partner_limits',id,x)}
-function setupUrl(a,token){return (emails.configuration().origin||origins()||'https://glowglps.com')+'/store-next/partners.html#setup='+a.id+'.'+token}
+function setupUrl(a,token){return (progOf(a)==='zader'?(process.env.STORE_LOCAL&&origins()||'https://zaderhealth.com'):(emails.configuration().origin||origins()||'https://glowglps.com'))+'/store-next/partners.html#setup='+a.id+'.'+token}
 async function invite(s,body,actor){const id=str(body.goaffpro_id,40);if(!/^\d{1,20}$/.test(id))fail('Which affiliate?');const cache=await s.get('integrations',CACHE_KEY);const g=cache&&(cache.affiliates||[]).find(x=>x.id===id);
  if(!g)fail('That affiliate is not in the GoAffPro list. Refresh and try again.',404);if(g.status!=='approved')fail('Approve '+g.name+' in GoAffPro first.',409);if(!g.email)fail(g.name+' has no email in GoAffPro.',409);
  const owner=await s.get('partner_emails',hash(g.email));if(owner&&owner.gid!==id)fail('Another affiliate already uses '+g.email+'.',409);
@@ -118,7 +128,7 @@ async function invite(s,body,actor){const id=str(body.goaffpro_id,40);if(!/^\d{1
  const link=setupUrl(a,token);let job=null;if(body.send_email===true&&emails.configuration().ready)job=await emails.enqueue(s,{id:'partner-setup-'+hash(token),kind:'partner_setup',to:g.email,related_id:id,setup_hash:hash(token),expires:a.setup.expires,subject:a.verified?'Reset your Glow Partners password':'Your Glow Partners app is ready',
   content:emails.template('Your Glow Partners app.',['Hi '+(g.first_name||g.name)+',','Your own Glow Partners app is ready. It shows your sales, the people you have helped, your codes and your shop link, all in one place.','Tap the button below to choose your password. After that you can turn on Face ID or Touch ID so signing in is one tap. This link works for 7 days.'],link,a.verified?'Choose a new password':'Set up my app')});
  await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'app invite',who:g.name,goaffpro_id:id});return{link,job,expires:a.setup.expires,name:g.name,email:g.email,emailed:!!job}}
-async function setupCheck(s,body){const m=String(body.setup||'').match(/^(\d{1,20})\.([A-Za-z0-9_-]{32})$/);const a=m&&await s.get('partner_accounts',m[1]);if(!a||a.disabled||!a.setup||a.setup.expires<=now()||!eq(hash(m[2]),a.setup.token_hash))fail('This setup link has expired or was already used. Ask your Glow Lab affiliate manager for a new one.',403);return a}
+async function setupCheck(s,body,h){const m=String(body.setup||'').match(/^(\d{1,20}|z-[a-z0-9]+(?:-[a-z0-9]+)*)\.([A-Za-z0-9_-]{32})$/);const a=m&&await s.get('partner_accounts',m[1]);if(!a||a.disabled||!a.setup||a.setup.expires<=now()||!eq(hash(m[2]),a.setup.token_hash))fail('This setup link has expired or was already used. Ask your '+TXT[progOf(a)].team+' affiliate manager for a new one.',403);if(h&&progOf(a)!==programOf(h))fail('Open this link on '+(progOf(a)==='zader'?'zaderhealth.com':'glowglps.com')+'.',403);return a}
 async function revoke(s,id){const a=await s.get('partner_accounts',id);if(!a)fail('That affiliate has no app login.',404);for(const p of a.passkeys||[])await s.remove('partner_passkeys',hash(p.id));Object.assign(a,{disabled:true,verified:false,password:null,passkeys:[]});a.auth_version=(a.auth_version||0)+1;delete a.setup;await s.put('partner_accounts',id,a);return{ok:true}}
 
 // ---------- Face ID / Touch ID (WebAuthn passkeys, verified here with node:crypto) ----------
@@ -128,7 +138,7 @@ function clientData(b,type,challenge,origin){const raw=b64u(b.client_data);if(!r
 function authData(b,rp){const d=b64u(b.auth_data);if(d.length<37)fail('Face ID did not finish. Try again.',401);if(!eq(d.subarray(0,32).toString('hex'),crypto.createHash('sha256').update(rp).digest('hex')))fail('Face ID did not match this app. Try again.',401);
  const flags=d[32];if(!(flags&1)||!(flags&4))fail('Face ID or Touch ID needs to confirm it is you.',401);return{d,flags,count:d.readUInt32BE(33)}}
 async function passkeyStart(s,a,h){const {rp}=rpFor(h),challenge=crypto.randomBytes(32).toString('base64url');a.pk_challenge={challenge,expires:now()+300,rp};await s.put('partner_accounts',a.id,a);
- return{challenge,rp_id:rp,rp_name:'Glow Partners',user:{id:Buffer.from('gp:'+a.id).toString('base64url'),name:a.email,display:a.name||a.email},exclude:(a.passkeys||[]).map(p=>p.id)}}
+ return{challenge,rp_id:rp,rp_name:TXT[progOf(a)].app,user:{id:Buffer.from('gp:'+a.id).toString('base64url'),name:a.email,display:a.name||a.email},exclude:(a.passkeys||[]).map(p=>p.id)}}
 async function passkeyFinish(s,a,b,h){const {rp,origin}=rpFor(h),c=a.pk_challenge;if(!c||c.expires<=now()||c.rp!==rp)fail('That took too long. Tap Turn on Face ID again.',401);delete a.pk_challenge;await s.put('partner_accounts',a.id,a);
  clientData(b,'webauthn.create',c.challenge,origin);const {d,flags}=authData(b,rp);if(!(flags&0x40)||d.length<55)fail('Face ID did not finish. Try again.',401);const len=d.readUInt16BE(53),credId=d.subarray(55,55+len);
  const id=String(b.id||'');if(!/^[A-Za-z0-9_-]{16,400}$/.test(id)||!eq(credId.toString('base64url'),id))fail('Face ID did not finish. Try again.',401);
@@ -140,7 +150,7 @@ async function passkeyFinish(s,a,b,h){const {rp,origin}=rpFor(h),c=a.pk_challeng
 async function loginStart(s,h){const {rp}=rpFor(h),challenge=crypto.randomBytes(32).toString('base64url'),id=crypto.randomBytes(16).toString('hex');await s.put('partner_challenges',id,{id,challenge,rp,expires:now()+300});return{challenge_id:id,challenge,rp_id:rp}}
 async function loginFinish(s,b,h){const {rp,origin}=rpFor(h),cid=String(b.challenge_id||'');const c=/^[a-f0-9]{32}$/.test(cid)&&await s.get('partner_challenges',cid);if(!c||c.expires<=now()||c.rp!==rp)fail('That took too long. Tap Sign in with Face ID again.',401);await s.remove('partner_challenges',cid);
  const id=String(b.id||''),map=/^[A-Za-z0-9_-]{16,400}$/.test(id)&&await s.get('partner_passkeys',hash(id)),a=map&&await s.get('partner_accounts',map.gid);const pk=a&&(a.passkeys||[]).find(p=>p.id===id);
- if(!a||!pk||!a.verified||a.disabled)fail('This device is not set up for Face ID yet. Sign in with your password, then turn on Face ID.',401);if(pk.rp!==rp)fail('Face ID was set up on the other Glow Lab website. Sign in with your password.',401);
+ if(!a||!pk||!a.verified||a.disabled)fail('This device is not set up for Face ID yet. Sign in with your password, then turn on Face ID.',401);if(pk.rp!==rp||progOf(a)!==programOf(h))fail('Face ID was set up on a different website. Sign in with your password.',401);
  const raw=clientData(b,'webauthn.get',c.challenge,origin),{d,count}=authData(b,rp),data=Buffer.concat([d,crypto.createHash('sha256').update(raw).digest()]),key=crypto.createPublicKey({key:b64u(pk.public_key),format:'der',type:'spki'});
  let ok=false;try{ok=pk.alg===-7?crypto.verify('sha256',data,{key,dsaEncoding:'der'},b64u(b.signature)):crypto.verify('sha256',data,key,b64u(b.signature))}catch{ok=false}if(!ok)fail('Face ID did not match. Try again or use your password.',401);
  if(count&&pk.count&&count<=pk.count)fail('This sign-in looked copied, so it was blocked. Use your password.',401);pk.count=count;pk.used=now();return newSession(s,a)}
@@ -162,12 +172,54 @@ async function dashboard(s,a,cache){const t=now(),found=(cache.affiliates||[]).f
  const checkins=[...people.values()].filter(p=>p.last<=t-21*DAY&&p.last>=t-50*DAY).sort((x,y)=>y.last-x.last).slice(0,6).map(p=>({name:p.name,email:p.email,days:Math.floor((t-p.last)/DAY),items:p.items.slice(0,3)}));
  const productCount=new Map();for(const x of good)for(const i of x.items)productCount.set(i.name,(productCount.get(i.name)||0)+i.qty);
  const codes=local?(await s.list('coupons')).filter(c=>c.affiliate===local.slug&&c.active&&(c.brand||'glow')==='glow').map(c=>({code:c.code,off:c.kind==='percent'?c.value+'% off':'$'+(c.value/100).toFixed(2)+' off'})):[];
- const msgs=(await s.list('partner_messages')).sort((x,y)=>y.created-x.created).slice(0,20).map(m=>({id:m.id,title:m.title,body:m.body,created:m.created,from:'Glow Lab team'}));
+ const msgs=(await s.list('partner_messages')).filter(m=>(m.program||'glow')==='glow').sort((x,y)=>y.created-x.created).slice(0,20).map(m=>({id:m.id,title:m.title,body:m.body,created:m.created,from:'Glow Lab team'}));
  const since=a.last_seen||0;const newSales=good.filter(x=>x.date>since&&since>0).length;a.last_seen=t;await s.put('partner_accounts',a.id,a);
  const origin=(emails.configuration().origin||origins()||'https://glowglps.com');const today=nyDay(t).slice(5),joined=g.approved_at||g.created_at||0;
  return{me:{first_name:g.first_name||firstName(a.name),name:g.name||a.name,email:a.email,storefront_url:local&&local.active?origin+'/store-next/'+local.slug:'',ref_code:g.ref_code,codes,commission_rate:local&&local.commission_bps?local.commission_bps/100:15,joined,birthday_today:!!g.birthday&&g.birthday===today,anniversary:joined&&nyDay(joined).slice(5)===today&&joined<t-300*DAY?Math.round((t-joined)/(365*DAY)):0},
   money:{earned:g.earned,paid:g.paid,waiting:g.pending,month_sales:mon.length,month_cents:mon.reduce((n,x)=>n+x.total,0),month_commission:mon.reduce((n,x)=>n+x.commission,0),last_month_sales:lastMonth.length,last_month_commission:lastMonth.reduce((n,x)=>n+x.commission,0),all_sales:good.length,all_cents:good.reduce((n,x)=>n+x.total,0),people:people.size,clicks_30:((cache.traffic||{})[a.id]||{}).d30||0},
   sales:sales.slice(0,200),checkins,top_products:[...productCount].sort((x,y)=>y[1]-x[1]).slice(0,5).map(([name,qty])=>({name,qty})),messages:msgs,new_sales:newSales,last_seen:since,passkeys:publicKeys(a),updated:cache.at||0,errors:cache.errors&&cache.errors.sync?{sync:cache.errors.sync}:{}}}
+
+// ---------- Zader Partners ----------
+// Fed from Zader's own program (native-affiliates.cjs): the store's Zader orders credited to this affiliate's storefront or
+// code, and the commission ledger (earned, paid out, balance). Same shape as the Glow dashboard so one app shows both.
+async function zaderDashboard(s,a){const na=require('./native-affiliates.cjs'),t=now();
+ const aff=ZID.test(a.id)&&await s.get('affiliates',a.slug);if(!aff||!na.isNative(aff)||aff.status!=='approved'||!aff.active)fail('Your Zader Partners app is paused right now. Please reach out to your Zader Health affiliate manager.',403);
+ await na.reconcile(s);const tot=await na.totals(s,aff.slug);
+ const orders=(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(o=>o.brand==='zader'&&o.affiliate===aff.slug&&o.is_test===false);
+ const sales=[];for(const o of orders){const paid=!!o.paid&&['paid','shipped','delivered'].includes(o.status),open=['order_received','awaiting_payment','payment_submitted'].includes(o.status)&&o.created>t-14*DAY;if(!paid&&!open)continue;
+  sales.push({key:'z'+o.id,number:o.id,date:o.created,buyer:o.customer&&o.customer.name||'',email:String(o.customer&&o.customer.email||'').toLowerCase(),items:(o.items||[]).map(i=>({name:str(i.name,120),qty:i.quantity||1})),total:o.total,commission:paid?na.commissionTarget(o,aff):0,state:paid?'counted':'unpaid'})}
+ sales.sort((x,y)=>y.date-x.date);const good=sales.filter(x=>x.state==='counted'),month=nyMonth(t),mon=good.filter(x=>nyMonth(x.date)===month),[yy,mm]=month.split('-').map(Number),prev=mm===1?(yy-1)+'-12':yy+'-'+String(mm-1).padStart(2,'0'),lastMonth=good.filter(x=>nyMonth(x.date)===prev);
+ const people=new Map();for(const x of good){const k=x.email||x.buyer;if(!k)continue;const p=people.get(k)||{name:x.buyer,email:x.email,orders:0,last:0,items:[]};p.orders++;if(x.date>p.last){p.last=x.date;p.items=x.items}people.set(k,p)}
+ const checkins=[...people.values()].filter(p=>p.last<=t-21*DAY&&p.last>=t-50*DAY).sort((x,y)=>y.last-x.last).slice(0,6).map(p=>({name:p.name,email:p.email,days:Math.floor((t-p.last)/DAY),items:p.items.slice(0,3)}));
+ const productCount=new Map();for(const x of good)for(const i of x.items)productCount.set(i.name,(productCount.get(i.name)||0)+i.qty);
+ const codes=(await s.list('coupons')).filter(c=>c.brand==='zader'&&c.affiliate===aff.slug&&c.active&&(!c.max_uses||c.used<c.max_uses)&&(!c.expires||c.expires>t)).map(c=>({code:c.code,off:c.kind==='percent'?c.value+'% off':'$'+(c.value/100).toFixed(2)+' off'}));
+ const msgs=(await s.list('partner_messages')).filter(m=>m.program==='zader').sort((x,y)=>y.created-x.created).slice(0,20).map(m=>({id:m.id,title:m.title,body:m.body,created:m.created,from:'Zader Health team'}));
+ const since=a.last_seen||0,newSales=good.filter(x=>x.date>since&&since>0).length;a.last_seen=t;await s.put('partner_accounts',a.id,a);
+ const joined=aff.created||0,today=nyDay(t).slice(5),rate=Number.isSafeInteger(aff.commission_bps)?aff.commission_bps/100:0;
+ return{program:'zader',me:{first_name:firstName(aff.name||a.name),name:aff.name||a.name,email:a.email,storefront_url:'https://zaderhealth.com/store-next/'+aff.slug,ref_code:aff.slug,codes,commission_rate:rate,joined,birthday_today:false,anniversary:joined&&nyDay(joined).slice(5)===today&&joined<t-300*DAY?Math.round((t-joined)/(365*DAY)):0},
+  money:{earned:Math.max(0,tot.earned_cents),paid:tot.paid_cents||0,waiting:Math.max(0,tot.balance_cents),month_sales:mon.length,month_cents:mon.reduce((n,x)=>n+x.total,0),month_commission:mon.reduce((n,x)=>n+x.commission,0),last_month_sales:lastMonth.length,last_month_commission:lastMonth.reduce((n,x)=>n+x.commission,0),all_sales:good.length,all_cents:good.reduce((n,x)=>n+x.total,0),people:people.size,clicks_30:0},
+  sales:sales.slice(0,200),checkins,top_products:[...productCount].sort((x,y)=>y[1]-x[1]).slice(0,5).map(([name,qty])=>({name,qty})),messages:msgs,new_sales:newSales,last_seen:since,passkeys:publicKeys(a),updated:t,errors:{}}}
+async function zaderInvite(s,body,actor){const na=require('./native-affiliates.cjs'),slug=str(body.slug,60).toLowerCase(),aff=/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&await s.get('affiliates',slug);
+ if(!aff||!na.isNative(aff))fail('That Zader affiliate was not found.',404);if(aff.status!=='approved'||!aff.active)fail('Approve '+aff.name+' first, then send the app.',409);
+ const email=String(aff.email||'').trim().toLowerCase();if(!email)fail(aff.name+' has no email.',409);
+ const id='z-'+slug,key=emailKey('zader',email),owner=await s.get('partner_emails',key);if(owner&&owner.gid!==id)fail('Another Zader affiliate already uses '+email+'.',409);
+ const a=(await s.get('partner_accounts',id))||{id,verified:false,auth_version:0,passkeys:[],created:now()};const token=crypto.randomBytes(24).toString('base64url');
+ if(a.email&&a.email!==email){const old=await s.get('partner_emails',emailKey('zader',a.email));if(old&&old.gid===id)await s.remove('partner_emails',emailKey('zader',a.email))}
+ Object.assign(a,{program:'zader',slug,email,name:aff.name,setup:{token_hash:hash(token),expires:now()+7*DAY},invited:now(),invited_by:actor,disabled:false});await s.put('partner_accounts',id,a);await s.put('partner_emails',key,{gid:id});
+ const link=setupUrl(a,token);let job=null;if(body.send_email===true&&emails.configuration().ready)job=await emails.enqueue(s,{id:'partner-setup-'+hash(token),kind:'partner_setup',brand:'zader',to:email,related_id:id,setup_hash:hash(token),expires:a.setup.expires,subject:a.verified?'Reset your Zader Partners password':'Your Zader Partners app is ready',
+  content:emails.template('Your Zader Partners app.',['Hi '+firstName(aff.name)+',','Your own Zader Partners app is ready. It shows your sales, the people you have helped, your codes, your shop link and your commission, all in one place.','Tap the button below to choose your password. After that you can turn on Face ID or Touch ID so signing in is one tap. This link works for 7 days.'],link,a.verified?'Choose a new password':'Set up my app')});
+ await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'zader app invite',who:aff.name,slug});return{link,job,expires:a.setup.expires,name:aff.name,email,emailed:!!job}}
+async function zaderAppStatus(s,slug){const a=await s.get('partner_accounts','z-'+slug);if(!a)return{state:'none'};if(a.disabled)return{state:'off'};
+ return{state:a.verified?'active':'invited',face_id:(a.passkeys||[]).length>0,last_login:a.last_login||0,last_seen:a.last_seen||0,invited:a.invited||0,link_expires:a.setup?a.setup.expires:0}}
+async function zaderAdminRoute(path,body,method,actor){if(!path.startsWith('/admin/zader-partners'))return null;
+ if(path==='/admin/zader-partners'&&method==='GET')return transaction(async s=>{const na=require('./native-affiliates.cjs'),out=[];for(const a of await s.list('affiliates'))if(na.isNative(a))out.push({slug:a.slug,name:a.name,email:a.email,status:a.status,app:await zaderAppStatus(s,a.slug)});
+  return{affiliates:out,messages:(await s.list('partner_messages')).filter(m=>m.program==='zader').sort((x,y)=>y.created-x.created).slice(0,50)}});
+ if(method!=='POST')fail('Endpoint not found.',404);
+ if(path==='/admin/zader-partners/invite'){const r=await transaction(s=>zaderInvite(s,body,actor));if(r.job)await emails.safeDispatch(r.job);delete r.job;return r}
+ if(path==='/admin/zader-partners/revoke'){const slug=str(body.slug,60).toLowerCase();return transaction(async s=>{const r=await revoke(s,'z-'+slug);await s.remove('partner_emails',emailKey('zader',String((await s.get('partner_accounts','z-'+slug)).email||''))).catch(()=>{});await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'turned off zader app login',slug});return r})}
+ if(path==='/admin/zader-partners/message')return transaction(async s=>{const r=await message(s,body,actor);r.message.program='zader';await s.put('partner_messages',r.message.id,r.message);return r});
+ if(path==='/admin/zader-partners/message/delete'){const id=str(body.id,40);return transaction(async s=>{const m=await s.get('partner_messages',id);if(!m||m.program!=='zader')fail('That message is already gone.',404);await s.remove('partner_messages',id);return{ok:true}})}
+ fail('Endpoint not found.',404)}
 
 // ---------- routes ----------
 // Manager: called from store-core after its allowlist and session checks. actor = who is signed in.
@@ -183,19 +235,19 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  fail('Endpoint not found.',404)}
 const ok=(body,cookie)=>({status:200,headers:cookie?{'Set-Cookie':cookie}:{},body});
 async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/'))return null;const ip=h['x-nf-client-connection-ip']||h['x-forwarded-for']||'local';
- if(path==='/partner/me'&&method==='GET'){const who=await transaction(s=>current(s,h));const cache=await refresh(false).catch(()=>({at:0,affiliates:[],orders:[],traffic:{},errors:{sync:'Your newest numbers could not be loaded just now.'}}));return ok(await transaction(async s=>{const c=await current(s,h);return dashboard(s,c.a,cache)}))}
- if(path==='/partner/status'&&method==='GET')return ok(await transaction(async s=>{const c=await current(s,h,true);return{signed_in:!!c,name:c?c.a.name:'',face_id:c?(c.a.passkeys||[]).length>0:false}}));
+ if(path==='/partner/me'&&method==='GET'){const who=await transaction(s=>current(s,h));if(progOf(who.a)==='zader')return ok(await transaction(async s=>{const c=await current(s,h);return zaderDashboard(s,c.a)}));const cache=await refresh(false).catch(()=>({at:0,affiliates:[],orders:[],traffic:{},errors:{sync:'Your newest numbers could not be loaded just now.'}}));return ok(await transaction(async s=>{const c=await current(s,h);return dashboard(s,c.a,cache)}))}
+ if(path==='/partner/status'&&method==='GET')return ok(await transaction(async s=>{const c=await current(s,h,true);return{signed_in:!!c,name:c?c.a.name:'',face_id:c?(c.a.passkeys||[]).length>0:false,program:programOf(h)}}));
  if(method!=='POST')fail('Endpoint not found.',404);
- if(path==='/partner/setup/check'){return ok(await transaction(async s=>{await limit(s,'setup:'+ip,20);const a=await setupCheck(s,body);return{name:a.name,email:a.email,first_name:firstName(a.name),reset:!!a.verified}}))}
- if(path==='/partner/setup'){if(typeof body.password!=='string'||body.password.length<10||body.password.length>128)fail('Use a password with at least 10 characters.');await transaction(async s=>{await limit(s,'setup:'+ip,20);await setupCheck(s,body)});const derived=await accounts.passwordHash(body.password);
-  return transaction(async s=>{const a=await setupCheck(s,body);a.password=derived;a.verified=true;a.auth_version=(a.auth_version||0)+1;delete a.setup;await s.put('partner_accounts',a.id,a);return ok({ok:true},await newSession(s,a))})}
+ if(path==='/partner/setup/check'){return ok(await transaction(async s=>{await limit(s,'setup:'+ip,20);const a=await setupCheck(s,body,h);return{name:a.name,email:a.email,first_name:firstName(a.name),reset:!!a.verified}}))}
+ if(path==='/partner/setup'){if(typeof body.password!=='string'||body.password.length<10||body.password.length>128)fail('Use a password with at least 10 characters.');await transaction(async s=>{await limit(s,'setup:'+ip,20);await setupCheck(s,body,h)});const derived=await accounts.passwordHash(body.password);
+  return transaction(async s=>{const a=await setupCheck(s,body,h);a.password=derived;a.verified=true;a.auth_version=(a.auth_version||0)+1;delete a.setup;await s.put('partner_accounts',a.id,a);return ok({ok:true},await newSession(s,a))})}
  if(path==='/partner/login'){const email=String(body.email||'').trim().toLowerCase().slice(0,160);await transaction(async s=>{await limit(s,'login-ip:'+ip,20);await limit(s,'login:'+email)});
-  const snap=await transaction(async s=>{const m=await s.get('partner_emails',hash(email));return m?s.get('partner_accounts',m.gid):null});const good=await accounts.passwordMatches(body.password,snap&&snap.password);
-  if(!good||!snap||!snap.verified||snap.disabled)fail('That email or password is not right.',401);return transaction(async s=>{const a=await s.get('partner_accounts',snap.id);if(!a||a.disabled||a.auth_version!==snap.auth_version)fail('That email or password is not right.',401);return ok({ok:true},await newSession(s,a))})}
- if(path==='/partner/reset'){const email=String(body.email||'').trim().toLowerCase().slice(0,160);const job=await transaction(async s=>{await limit(s,'reset-ip:'+ip,10);await limit(s,'reset:'+email,3);const m=await s.get('partner_emails',hash(email)),a=m&&await s.get('partner_accounts',m.gid);
-   if(!a||a.disabled||!a.verified||!emails.configuration().ready)return null;const token=crypto.randomBytes(24).toString('base64url');a.setup={token_hash:hash(token),expires:now()+DAY};await s.put('partner_accounts',a.id,a);
-   return emails.enqueue(s,{id:'partner-reset-'+hash(token),kind:'partner_setup',to:a.email,related_id:a.id,setup_hash:hash(token),expires:a.setup.expires,subject:'Reset your Glow Partners password',content:emails.template('Choose a new password.',['Hi '+firstName(a.name)+',','Tap the button below to choose a new password for your Glow Partners app. The link works for 24 hours.','If you did not ask for this, you can ignore this email.'],setupUrl(a,token),'Choose a new password')})});
-  await emails.safeDispatch(job);return ok({ok:true,message:'If that email has a Glow Partners app, a reset link is on its way. If nothing arrives in a few minutes, ask your Glow Lab affiliate manager for a new link.'})}
+  const prog=programOf(h),snap=await transaction(async s=>{const m=await s.get('partner_emails',emailKey(prog,email));return m?s.get('partner_accounts',m.gid):null});const good=await accounts.passwordMatches(body.password,snap&&snap.password);
+  if(!good||!snap||!snap.verified||snap.disabled||progOf(snap)!==prog)fail('That email or password is not right.',401);return transaction(async s=>{const a=await s.get('partner_accounts',snap.id);if(!a||a.disabled||a.auth_version!==snap.auth_version)fail('That email or password is not right.',401);return ok({ok:true},await newSession(s,a))})}
+ if(path==='/partner/reset'){const email=String(body.email||'').trim().toLowerCase().slice(0,160);const job=await transaction(async s=>{await limit(s,'reset-ip:'+ip,10);await limit(s,'reset:'+email,3);const prog=programOf(h),m=await s.get('partner_emails',emailKey(prog,email)),a=m&&await s.get('partner_accounts',m.gid);
+   if(!a||a.disabled||!a.verified||progOf(a)!==prog||!emails.configuration().ready)return null;const T=TXT[prog];const token=crypto.randomBytes(24).toString('base64url');a.setup={token_hash:hash(token),expires:now()+DAY};await s.put('partner_accounts',a.id,a);
+   return emails.enqueue(s,{id:'partner-reset-'+hash(token),kind:'partner_setup',brand:prog,to:a.email,related_id:a.id,setup_hash:hash(token),expires:a.setup.expires,subject:'Reset your '+T.app+' password',content:emails.template('Choose a new password.',['Hi '+firstName(a.name)+',','Tap the button below to choose a new password for your '+T.app+' app. The link works for 24 hours.','If you did not ask for this, you can ignore this email.'],setupUrl(a,token),'Choose a new password')})});
+  await emails.safeDispatch(job);return ok({ok:true,message:'If that email has a '+TXT[programOf(h)].app+' app, a reset link is on its way. If nothing arrives in a few minutes, ask your '+TXT[programOf(h)].team+' affiliate manager for a new link.'})}
  if(path==='/partner/passkey/login-start')return ok(await transaction(async s=>{await limit(s,'pk-ip:'+ip,30);return loginStart(s,h)}));
  if(path==='/partner/passkey/login')return ok({ok:true},await transaction(s=>loginFinish(s,body,h)));
  if(path==='/partner/logout'){await transaction(async s=>{const c=await current(s,h,true);if(c)await s.remove('partner_sessions',c.sid)});return ok({ok:true},clearCookie())}
@@ -206,4 +258,4 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
   if(path==='/partner/passkey/remove'){const id=String(body.id||''),mine=(a.passkeys||[]).some(p=>p.id===id);if(!mine)fail('That device is already turned off.',404);a.passkeys=a.passkeys.filter(p=>p.id!==id);await s.put('partner_accounts',a.id,a);await s.remove('partner_passkeys',hash(id));return{ok:true,passkeys:publicKeys(a)}}
   fail('Endpoint not found.',404)}))}
 const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete'];
-module.exports={MANAGER_ROUTES,adminRoute,partnerRoute,refresh,managerData,dashboard,cleanAffiliate,cleanOrder,tierOf,COOKIE,_setFetch:f=>{fetchHook=f}};
+module.exports={MANAGER_ROUTES,adminRoute,partnerRoute,zaderAdminRoute,zaderDashboard,zaderAppStatus,refresh,managerData,dashboard,cleanAffiliate,cleanOrder,tierOf,COOKIE,_setFetch:f=>{fetchHook=f}};

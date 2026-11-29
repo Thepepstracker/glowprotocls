@@ -26,6 +26,7 @@ function zaderRoute(p){
  if(GLOW_ONLY.test(p))return{redirect:'/'};
  const ext=path.extname(p);if(ext&&ext!=='.html')return null; // scripts, styles, pictures: normal rules
  if(p==='/store-next/packing.html')return{file:'store-next/packing.html'};
+ if(p==='/store-next/partners.html'||p==='/store-next/partners'||p==='/partners')return{file:'store-next/partners.html',partners:true};
  return{file:'store-next/zader.html'};
 }
 // Link preview for the My account page (Jonah, 14 Nov 2026): it is the link shared on TikTok, so a text or DM shows the
@@ -48,6 +49,15 @@ function zaderApp(html){if(!html.includes('</head>')||html.includes('rel="manife
  return html.replace('<meta name="viewport" content="width=device-width,initial-scale=1">','<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">')
   .replace('<link rel="apple-touch-icon" href="/img/zader/apple-touch-icon.png">','<link rel="apple-touch-icon" href="/img/zader/app/zader-app-180.png">')
   .replace('</head>','<link rel="manifest" href="/store-next/app.webmanifest"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Zader Health"><meta name="apple-mobile-web-app-status-bar-style" content="black">'+ZADER_SPLASH()+'</head>')}
+// Zader Partners (29 Nov 2026): the affiliate app on zaderhealth.com is the same page as Glow Partners in Zader's name,
+// navy and teal, with Zader's icon and its own installable app manifest.
+const ZADER_PARTNER_SWAPS=[['--bg:#faf7f2','--bg:#f3f7fa'],['--ink:#231f1a','--ink:#031628'],['--muted:#736b5f','--muted:#55687b'],['--line:#ece4d4','--line:#d9e5ee'],['--gold:#c9a24b','--gold:#03b9d5'],['--gold-d:#8a6a22','--gold-d:#02798c'],['--cream:#f5efe3','--cream:#e6f6f9'],
+ ['#e3c77f','#7fe0ee'],['#fbf0d6','#d9f3f8'],['linear-gradient(135deg,#f6e7c4,#fbf3df);border:1px solid #ecd9a8','linear-gradient(135deg,#d8f3f8,#eefafc);border:1px solid #b6e6ee'],['.fact{background:#1f1b16;color:#f6efe2','.fact{background:#031628;color:#eaf3f8'],['.fact h2{color:#d9bf7d}','.fact h2{color:#03b9d5}'],['.fact small{color:#bfb39c}','.fact small{color:#8fa6ba}'],
+ ["const colors=['#c9a24b','#e7cf8f','#f3b7a6','#9cc9a8','#231f1a']","const colors=['#03b9d5','#7fe0ee','#031628','#9cc9e8','#ffffff']"],['content="#faf7f2"','content="#f3f7fa"'],['href="/img/store-app-192.png"','href="/img/zader/app/zader-app-180.png"'],['GLOW <b>PARTNERS</b>','ZADER <b>PARTNERS</b>'],
+ ['found their glow through you','found Zader Health through you'],['Someone found their glow because of you','Someone found Zader Health because of you'],['Glow Partners','Zader Partners'],['Glow Lab','Zader Health']];
+function zaderPartners(html){let out=html;for(const[a,b]of ZADER_PARTNER_SWAPS)out=out.split(a).join(b);return out}
+function zaderPartnersManifest(){return JSON.stringify({name:'Zader Partners',short_name:'Zader Partners',description:'Your Zader Health affiliate app: your sales, your people, your codes and your shop link.',id:'/store-next/partners.html',start_url:'/store-next/partners.html?app=1',scope:'/store-next/partners.html',display:'standalone',background_color:'#f3f7fa',theme_color:'#f3f7fa',
+ icons:[{src:'/img/zader/app/zader-app-192.png',sizes:'192x192',type:'image/png'},{src:'/img/zader/app/zader-app-512.png',sizes:'512x512',type:'image/png'},{src:'/img/zader/app/zader-app-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}]})}
 function zaderManifest(q){const s=/^[a-z0-9-]{1,60}$/.test(q||'')&&!['admin','account','merch'].includes(q)?q:'';
  return JSON.stringify({name:'Zader Health',short_name:'Zader',description:'Shop Zader Health, track your orders and use your Zader Points.',id:'/store-next/',start_url:'/store-next/'+(s?s:'')+'?app=1',scope:'/',display:'standalone',background_color:'#031628',theme_color:'#031628',
   icons:[{src:'/img/zader/app/zader-app-192.png',sizes:'192x192',type:'image/png'},{src:'/img/zader/app/zader-app-512.png',sizes:'512x512',type:'image/png'},{src:'/img/zader/app/zader-app-maskable-512.png',sizes:'512x512',type:'image/png',purpose:'maskable'}],
@@ -83,9 +93,10 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
    if(host==='www.zaderhealth.com')return send(301,'',undefined,{Location:'https://zaderhealth.com'+url.pathname+url.search});
    let zp;try{zp=decodeURIComponent(url.pathname)}catch{return send(400,'Invalid path')}
    if(zp==='/store-next/app.webmanifest')return send(200,zaderManifest(url.searchParams.get('s')),'application/manifest+json',{'Cache-Control':'no-cache'});
+   if(zp==='/store-next/partners.webmanifest')return send(200,zaderPartnersManifest(),'application/manifest+json',{'Cache-Control':'no-cache'});
    const z=zaderRoute(zp);
    if(z?.redirect)return send(301,'',undefined,{Location:z.redirect});
-   if(z?.file){const data=await fs.readFile(path.join(ROOT,z.file));const type=TYPES[path.extname(z.file)];return send(200,type.startsWith('text/html')?(z.file==='store-next/zader.html'?zaderApp(data.toString()):data.toString()):data,type)}
+   if(z?.file){const data=await fs.readFile(path.join(ROOT,z.file));const type=TYPES[path.extname(z.file)];return send(200,type.startsWith('text/html')?(z.partners?zaderPartners(data.toString()):z.file==='store-next/zader.html'?zaderApp(data.toString()):data.toString()):data,type)}
   }
   const redirects={'/index.html':'/store-next/','/checkout.html':'/store-next/','/checkout':'/store-next/','/cart':'/store-next/','/shop':'/store-next/','/my-account':'/store-next/account','/account':'/store-next/account','/partners':'/store-next/partners.html','/store-next/partners':'/store-next/partners.html'}; // Glow Partners app (28 Nov 2026)
   if(redirects[url.pathname])return send(302,'',undefined,{Location:redirects[url.pathname]});
@@ -135,4 +146,4 @@ async function start(){
  for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{server.close(()=>probe.end().finally(()=>process.exit(0)));setTimeout(()=>process.exit(1),15000).unref()});
 }
 if(require.main===module)start().catch(e=>{console.error(e.message);process.exitCode=1});
-module.exports={createServer,publicFile,zaderRoute,shareCard,adminApp,storeApp,storeManifest,zaderApp,zaderManifest};
+module.exports={createServer,publicFile,zaderRoute,zaderPartners,zaderPartnersManifest,shareCard,adminApp,storeApp,storeManifest,zaderApp,zaderManifest};

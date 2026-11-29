@@ -1848,3 +1848,7 @@ small.ships-later{font-size:12px}
 .pay-option.pay-zelle{border-color:#cdb4f6;box-shadow:0 0 0 2px #efe5fd}
 .zelle-save{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:#6d1ed4;color:#fff;font:600 12px/1.5 'Inter',system-ui,sans-serif;vertical-align:3px}
 .pay-amt{font-size:15px}
+
+/* Zader Partners app column + notes (29 Nov 2026) */
+.zapp-btn{margin:6px 0 0;padding:6px 12px;font-size:13px}.zapp-on{color:#0b7a3e}
+.zapp-msg textarea{width:100%}.zapp-list{margin-top:12px}.zapp-note{border-left:4px solid #03b9d5;padding:4px 0 4px 12px;margin:10px 0}.zapp-note p{margin:4px 0}

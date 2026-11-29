@@ -166,6 +166,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path==='/admin/whoami'&&method==='GET'){const r=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return{role:staff.roleOf(a)}});return{status:200,headers:{},body:r}}
  // Glow Partners (Jonah, 28 Nov 2026): the affiliate manager's dashboard (owner or affiliate_manager) and each affiliate's own
  // app. /partner/* uses its own cookie and sessions; no /admin route accepts it, and it can only read that affiliate's sales.
+ // Zader Partners admin (owner / full staff only: the Affiliate Manager allowlist above never includes these paths).
+ if(path.startsWith('/admin/zader-partners')){const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await partners.zaderAdminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
  if(path.startsWith('/admin/partners')){if(brands.fromHeaders(h).id!=='glow')fail('Glow Partners is only on the Glow Lab store.',403);const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await partners.adminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
  if(path.startsWith('/partner/')){const out=await partners.partnerRoute(path,body,h,method);if(out)return out}
  // Continue with Google (Jonah, 15 Nov 2026).
