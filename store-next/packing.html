@@ -450,6 +450,7 @@ body:has(#now:not([hidden])){padding-bottom:150px}
     <button data-chip="unprinted" aria-pressed="false">🖨️ Not printed yet</button>
     <button data-chip="late" aria-pressed="false">⏰ Waiting 2+ days</button>
     <button data-chip="blocked" aria-pressed="false">⛔ Has an out-of-stock item</button>
+    <button data-chip="stuck" aria-pressed="false">📦 Never scanned</button>
   </div>
   <section class="sn noprint" id="shipPanel" hidden>
     <div class="sn-hero"><div><h2>📮 Send a box</h2><p>For a missing item, a replacement, a resend or a gift. It is not a sale. Nothing is emailed unless you press <b>Email tracking</b>. Only the label cost goes into Reports.</p></div></div>
@@ -521,7 +522,7 @@ var AUTO_MS=60000;        // check for new orders every minute.
 var MADE_HERE=/^(glow (protocol|eyes|cpr)|cu-hair|recovery mist|glutathione serum)/i; // topicals made in-house: batch, not order.
 // ---------------------------------------------------------------------------
 var KEY='glp_packing_v1',SKIP='glp_packing_skip_v1',OUTK='glp_packing_out_v1',SEEN='glp_packing_seen_v1',SND='glp_packing_sound_v1',CALLK='glp_calls_v1';
-var manuals=[],targetSince={},timerOrder=null,knownOrders=null,pingQueue=0,titleBase=document.title,titleTimer=null,orders=[],all=[],products=[],byId={},pools={},view='todo',chip='all',query='',justDone={},history=[],lastTarget='',lastLoad=0,lastKey=0,firstSale=0;
+var manuals=[],targetSince={},timerOrder=null,knownOrders=null,pingQueue=0,titleBase=document.title,titleTimer=null,orders=[],all=[],products=[],byId={},pools={},view='todo',chip='all',query='',justDone={},history=[],stuckList=[],lastTarget='',lastLoad=0,lastKey=0,firstSale=0;
 function ls(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 var saved=ls(KEY,{}),skipped=ls(SKIP,{}),outMarks=ls(OUTK,{}),seen=ls(SEEN,{}),soundOn=ls(SND,true);
@@ -574,6 +575,16 @@ function carrierName(o){var sh=o.shipment||{};return sh.carrier_name||(sh.carrie
 function custSees(o){var d=o.delivery||{},t=o.track||{},sh=o.status==='shipped',pk=!!o.packed,cn=carrierName(o);if(d.state==='delivered'||t.state==='delivered')return 'Delivered';if(d.state==='out_for_delivery')return 'Out for delivery today';if(d.first_scan_at||d.state==='in_transit'||t.first_scan_at||t.state==='in_transit')return cn+' has the package';if(sh&&pk)return 'Packed and labeled · waiting for '+cn+' pickup';if(sh)return 'Label created · not packed yet';if(pk)return 'Packed and ready to ship';return 'Paid · in queue'}
 function needsPacking(o){if(o.is_test===true)return false;if(o.status==='paid')return true;var sh=o.shipment||{},dl=o.delivery||{},t=o.track||{};if(t.first_scan_at||t.state==='in_transit'||t.state==='delivered')return false;if(carrierName(o)==='USPS'&&o.packed&&(o.packed.at||0)<nowS()-2*86400)return false;if(o.status==='shipped'&&hasLabel(o)&&!o.packed&&!dl.first_scan_at&&!dl.delivered&&((o.hold&&o.hold.released)||[]).some(function(l){return l.how==='with_box'&&(l.released_at||0)>nowS()-3*86400}))return true; // a box that waited on a delivery (e.g. Glow Fuel, 28 Nov 2026) comes back to the list when it arrives, even with an older label
   return o.status==='shipped'&&hasLabel(o)&&!dl.first_scan_at&&!dl.delivered&&(sh.label_created_at||0)>nowS()-7*86400}
+// Stuck boxes (Jonah, 30 Nov 2026: "a lot of the packing stuff missing in terms of orders not being on there").
+// needsPacking only keeps a shipped order for 7 days after the label is bought, so a box that was never handed to
+// the carrier used to fall off the page and be forgotten. One that the carrier has still never scanned now collects
+// in the Stuck chip instead, and stays there until a scan or a delivery clears it. An order marked shipped with no
+// label at all never qualified for the list in the first place, so it belongs here too.
+function isStuck(o){if(o.is_test===true||o.replacement||o.manual||o.legacy_import)return false;
+  if(o.status!=='shipped'||needsPacking(o))return false;
+  var sh=o.shipment||{},dl=o.delivery||{},t=o.track||{};
+  if(t.first_scan_at||dl.first_scan_at||dl.delivered||t.state==='in_transit'||t.state==='delivered')return false;
+  return !hasLabel(o)||(sh.label_created_at||0)<=nowS()-7*86400}
 function replacementCards(list){var out=[],cut=nowS()-4*86400;list.forEach(function(o){(o.replacements||[]).forEach(function(r){if((r.created||0)<cut)return;
   out.push({id:o.id+'-R'+r.n,brand:o.brand,customer:o.customer,paid:r.created,created:r.created,revision:0,replacement:r.note||'Replacement',
     items:(r.items&&r.items.length)?r.items:[{id:'note',name:r.note||'Replacement items',quantity:1}],shipment:{label_url:r.label_url,service:r.service,label_created_at:r.created},tracking:r.tracking})})});return out}
@@ -614,12 +625,13 @@ function stockNote(i){var x=poolInfo(i.id);if(!x)return'';if(outMarks[x.key])ret
 function matches(o){if(!query)return true;var q=query.toLowerCase(),c=o.customer||{};return [o.id,c.name,c.city,c.state,o.tracking].concat((o.items||[]).map(function(i){return i.name})).some(function(v){return String(v||'').toLowerCase().indexOf(q)>=0})}
 function chipOk(o){return chip==='all'?true:chip==='label'?hasLabel(o):chip==='nolabel'?!hasLabel(o):chip==='unprinted'?notPrinted(o):chip==='late'?isLate(o):chip==='blocked'?isBlocked(o):true}
 function inView(o){return view==='all'?true:view==='skipped'?isSkipped(o):view==='done'?isDone(o):(!isSkipped(o)&&(!isDone(o)||justDone[o.id]))}
-function visibleList(){if(view==='pick'||view==='restock'||view==='stats'||view==='calls')return[];var l=orders.filter(matches).filter(inView).filter(chipOk);
+function visibleList(){if(view==='pick'||view==='restock'||view==='stats'||view==='calls')return[];if(chip==='stuck')return stuckList.filter(matches);var l=orders.filter(matches).filter(inView).filter(chipOk);
   // To check: label printed first (those can go out today), then label bought but not printed, then no label yet, then anything waiting on stock. Oldest first inside each.
   if(view==='todo'){var rank=function(o){return isBlocked(o)?3:hasLabel(o)?((printLog[o.id]||{}).label?0:1):2};var gf=function(o){var f=goFirstIds[o.id];return f&&!isDone(o)?f.rank:1e6};l=l.slice().sort(function(a,b){return gf(a)-gf(b)||packFirst(a)-packFirst(b)||rank(a)-rank(b)||((a.paid||a.created||0)-(b.paid||b.created||0))})}return l}
 // Skool member "Packed first" perk (5 Nov 2026): these orders go to the top (unless they are waiting on stock), with a PACK FIRST tag.
 function packFirst(o){return o.member_priority===true&&!o.replacement&&!isBlocked(o)?0:1}
 function render(){setTimeout(fitNowBar,0);computeGoFirst();
+  var stc=document.querySelector('[data-chip="stuck"]');if(stc){stc.hidden=!stuckList.length;stc.textContent='📦 Never scanned'+(stuckList.length?' ('+stuckList.length+')':'')}
   var npc=document.querySelector('[data-chip="unprinted"]');if(npc){var npn=orders.filter(function(o){return !isDone(o)&&notPrinted(o)}).length;npc.textContent='🖨️ Not printed yet'+(npn?' ('+npn+')':'')}
   var done=orders.filter(isDone).length,sk=orders.filter(isSkipped).length,todo=orders.filter(function(o){return !isSkipped(o)&&!isDone(o)&&!heldAll(o)});
   document.getElementById('count').textContent=done+' of '+orders.length+' orders checked'+(sk?' · '+sk+' skipped':'');
@@ -642,7 +654,7 @@ function render(){setTimeout(fitNowBar,0);computeGoFirst();
   if(view==='pick'||view==='restock'||view==='stats'||view==='calls'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=view==='pick'?pickList():view==='stats'?statsView():view==='calls'?callsView():restock();return}
   var list=visibleList();
   if(!orders.length){out.innerHTML='<div class="msg">No orders waiting to be packed right now.</div>';return}
-  if(!list.length){out.innerHTML='<div class="msg">'+(view==='todo'&&chip==='all'&&!query?'Every order is checked'+(sk?' (skipped ones are in the Skipped tab)':'')+'. ✅':'Nothing matches here.')+'</div>';return}
+  if(!list.length){out.innerHTML='<div class="msg">'+(chip==='stuck'?'Every box has been scanned by the carrier. \u2705':view==='todo'&&chip==='all'&&!query?'Every order is checked'+(sk?' (skipped ones are in the Skipped tab)':'')+'. ✅':'Nothing matches here.')+'</div>';return}
   var html='',lastGroup='';
   list.forEach(function(o){var g=view==='todo'?(heldAll(o)?'On hold — everything in these is still on the way':isBlocked(o)?'Waiting on stock — pack these last':hasLabel(o)?((printLog[o.id]||{}).label?'Label printed — pack and stick':'Label bought — print it, then pack'):'No label yet'):'';
     if(g&&g!==lastGroup){html+='<div class="group">'+esc(g)+'</div>';lastGroup=g}html+=card(o)});
@@ -1257,7 +1269,7 @@ function fetchOrders(quiet){
   }).then(function(d){
     var before={};orders.forEach(function(o){before[o.id]=1});var hadData=lastLoad>0;
     all=d.orders||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
-    zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);orders=all.filter(needsPacking).concat(replacementCards(all)).concat(manualCards(manuals)).sort(function(a,b){return ((a.member_priority===true&&!a.replacement?0:1)-(b.member_priority===true&&!b.replacement?0:1))||((a.paid||a.created||0)-(b.paid||b.created||0))});
+    zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);orders=all.filter(needsPacking).concat(replacementCards(all)).concat(manualCards(manuals)).sort(function(a,b){return ((a.member_priority===true&&!a.replacement?0:1)-(b.member_priority===true&&!b.replacement?0:1))||((a.paid||a.created||0)-(b.paid||b.created||0))});
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
     if(!hadData){orders.forEach(function(o){seen[o.id]=1});lsSet(SEEN,seen)}
