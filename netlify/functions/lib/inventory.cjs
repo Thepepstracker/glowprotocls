@@ -82,7 +82,9 @@ async function route(s,path,body,method,actor,setStock){
   const ex=Array.isArray(body.extra)?body.extra:[];if(ex.length>40)fail('Too many extra items.');
   for(const e of ex){const pid=Number(e&&e.product_id),qty=Number(e&&e.qty);if(!byId.has(pid))fail('Pick the extra item from the product list.');if(!Number.isInteger(qty)||qty<1||qty>100000)fail('Extra items need a count of 1 or more.');extra.push({product_id:pid,product:byId.get(pid).name,got:qty});plan.push({pid,qty})}
   if(manual&&!plan.length)fail('Add at least one item that came in the box.');
-  const added=[];for(const x of plan){const p=await s.get('products',x.pid);if(!p)continue;await ctx.run({...current(),reason:'Delivery received',ref,actor,note},()=>setStock(s,p,(Number(p.stock)||0)+x.qty));added.push({name:p.name,qty:x.qty})}
+  // Sell when out lets a count sit below 0 (vials owed). A delivery smaller than what is owed still adds, so the count can stay
+  // below 0 (Jonah, 30 Nov 2026: adding everything to inventory said "Enter a valid whole number").
+  const added=[];for(const x of plan){const p=await s.get('products',x.pid);if(!p)continue;await ctx.run({...current(),reason:'Delivery received',ref,actor,note},()=>setStock(s,p,(Number(p.stock)||0)+x.qty,{allowShort:true}));added.push({name:p.name,qty:x.qty})}
   const short=lines.filter(l=>l.got<l.expected).map(l=>({name:l.product||l.name,missing:l.expected-l.got})),over=lines.filter(l=>l.got>l.expected).map(l=>({name:l.product||l.name,extra:l.got-l.expected}));
   done.refs[ref]={at:now(),by:actor,by_name,checked:checked||manual,manual,supplier_ref:sh?sh.ref:'',lines,extra,not_added,short,over,note,added};await s.put('integrations','incoming_received',done);
   if(sh){sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc)}

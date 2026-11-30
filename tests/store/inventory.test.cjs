@@ -4,7 +4,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const inv=require('../../netlify/functions/lib/inventory.cjs'),inc=require('../../netlify/functions/lib/incoming.cjs');
 function memory(data={}){const r=new Map(Object.entries(data).map(([k,rows])=>[k,new Map(rows.map((x,i)=>[String(x.id??i),structuredClone(x)]))]));return{get:async(k,id)=>structuredClone(r.get(k)?.get(String(id))||null),put:async(k,id,v)=>{if(!r.has(k))r.set(k,new Map());r.get(k).set(String(id),structuredClone(v))},list:async k=>structuredClone([...(r.get(k)?.values()||[])])}}
 // Same as store-core's setStock: the pool shares one count, and the move is logged.
-async function setStock(s,p,stock){const before=Number(p.stock)||0;if(before!==stock)await inv.logMove(s,p,before,stock);const all=await s.list('products');for(const x of all.filter(x=>p.stock_pool?x.stock_pool===p.stock_pool:x.id===p.id)){x.stock=stock;await s.put('products',x.id,x)}}
+async function setStock(s,p,stock,{allowShort=false}={}){if(!Number.isSafeInteger(stock)||stock<(allowShort?-100000:0))throw new Error('Enter a valid whole number.');const before=Number(p.stock)||0;if(before!==stock)await inv.logMove(s,p,before,stock);const all=await s.list('products');for(const x of all.filter(x=>p.stock_pool?x.stock_pool===p.stock_pool:x.id===p.id)){x.stock=stock;await s.put('products',x.id,x)}}
 const t=Math.floor(Date.now()/1000);
 const products=[{id:1,name:'GHK-Cu · 50 mg',stock:6,stock_pool:'ghk50',active:true},{id:2,name:'GHK-Cu · 50 mg · Kit of 10',units:10,stock:6,stock_pool:'ghk50',active:true},{id:3,name:'KLOW · 80 mg',stock:-2,active:true}];
 const orders=[{id:'GLP-A',is_test:false,status:'paid',created:t,items:[{id:1,quantity:3}]},{id:'GLP-B',is_test:false,status:'shipped',created:t,shipment:{label_created_at:t-3600},items:[{id:3,quantity:2}]},
@@ -47,3 +47,8 @@ test('a box that is not on the list can be checked in by hand',async()=>{const s
 });
 test('Receiving Check page and Packing Check link',()=>{const pg=fs.readFileSync(__dirname+'/../../store-next/receiving.html','utf8'),pk=fs.readFileSync(__dirname+'/../../store-next/packing.html','utf8');
  assert.match(pg,/\/admin\/inventory\/receive/);assert.match(pg,/counted:/);assert.match(pg,/Warehouse/);assert.match(pg,/Order number/);assert.match(pg,/Tracking/);assert.match(pk,/receiving\.html\?ref=/)});
+
+test('a delivery still adds when the store owes more than came in (count stays below 0)',async()=>{const s=memory({products:[{id:3,name:'KLOW · 80 mg',stock:-25,active:true},{id:4,name:'NAD+ · 1000 mg',stock:4,active:true}],orders:[]});
+ await inc.route(s,'/admin/incoming',{source:'ERP',shipments:[{ref:'SO-11',status:'delivered',lines:[{name:'NAD+',qty:10,product_id:4},{name:'KLOW',qty:10,product_id:3}]}]},'POST','owner');
+ const r=await inv.run({path:'/admin/inventory/receive'},()=>inv.route(s,'/admin/inventory/receive',{ref:'SO-11',counted:[{line:0,got:10},{line:1,got:10}]},'POST','owner',setStock));
+ assert.equal(r.ok,true);assert.equal((await s.get('products',3)).stock,-15);assert.equal((await s.get('products',4)).stock,14)});
