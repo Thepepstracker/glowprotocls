@@ -51,6 +51,27 @@ label{display:block;font-weight:700;margin:12px 0 6px}
 .picklist{overflow:auto;margin-top:10px;flex:1}.picklist button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;font-weight:600}.picklist button small{color:var(--muted);font-weight:400}
 .hist{font-size:16px}.hist summary{cursor:pointer;font-weight:700;padding:6px 0}
 .toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:14px;z-index:50;max-width:92vw;text-align:center;font-weight:700}
+.whs{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin:14px 0 0}
+.wh{border-radius:16px;padding:14px;border:2px solid;text-align:left}
+.wh b{display:block;font-size:32px;font-weight:800;line-height:1.05}.wh u{display:block;font-size:15px;font-weight:800;text-decoration:none;letter-spacing:.04em}.wh span{display:block;font-size:14px;opacity:.85;margin-top:3px}
+.wh.erp{border-color:var(--blue);background:var(--bluebg);color:var(--blue)}
+.wh.jkl{border-color:var(--gold);background:var(--amberbg);color:var(--amber)}
+.wh.unk{border-color:var(--line);background:var(--bg);color:var(--muted)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+.chip{border:1px solid var(--line);background:#fff;border-radius:22px;padding:8px 14px;min-height:42px;font-size:16px;font-weight:700;color:var(--muted)}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.pcard.multi{border-color:var(--gold)}
+.ptop{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.pname{font-size:19px;font-weight:800;line-height:1.25}
+.buy{font-size:13px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:5px 10px;border-radius:20px;white-space:nowrap}
+.buy.erp{background:var(--bluebg);color:var(--blue)}.buy.jkl{background:var(--amberbg);color:var(--amber)}.buy.unk{background:var(--bg);color:var(--muted)}
+.split{display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--line);margin:12px 0 10px}
+.split i{display:block;height:100%}.split i.erp{background:var(--blue)}.split i.jkl{background:var(--gold)}.split i.unk{background:#c9bfae}
+.legs{display:flex;gap:16px;flex-wrap:wrap;font-size:15px;color:var(--muted)}
+.leg b{color:var(--ink);font-size:17px}.dot{width:11px;height:11px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:-1px}
+.dot.erp{background:var(--blue)}.dot.jkl{background:var(--gold)}.dot.unk{background:#c9bfae}
 .hide{display:none!important}.muted{color:var(--muted)}.small{font-size:15px}
 </style>
 </head>
@@ -71,7 +92,7 @@ const md=d=>{if(!d)return '';const t=new Date(d+'T12:00:00Z');return t.toLocaleD
 const when=t=>new Date(t*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
 function trackUrl(carrier,n){if(!n)return '';const c=String(carrier||'').toLowerCase(),t=encodeURIComponent(n);if(c.includes('fedex')||/^\d{12,15}$/.test(n))return 'https://www.fedex.com/fedextrack/?trknbr='+t;if(c.includes('ups')||/^1Z/i.test(n))return 'https://www.ups.com/track?tracknum='+t;if(c.includes('usps')||/^9\d{15,21}$/.test(n))return 'https://tools.usps.com/go/TrackConfirmAction?tLabels='+t;if(c.includes('dhl'))return 'https://www.dhl.com/us-en/home/tracking.html?tracking-id='+t;return ''}
 const STATUS={delivered:['📦 Delivered','p-here'],out_for_delivery:['🚚 Out for delivery','p-here'],shipped:['🚚 On the way','p-way'],processing:['⏳ Being packed','p-wait'],ordered:['🧾 Ordered','p-wait'],received:['✅ Checked in','p-done']};
-const D={inc:null,pools:[],byId:new Map(),hist:[],cur:null,step:'list',sources:null,srcQ:''};
+const D={inc:null,pools:[],byId:new Map(),hist:[],cur:null,step:'list',sources:null,srcQ:'',srcF:'all'};
 
 async function load(){try{const [inc,inv,rec,src]=await Promise.all([call('/admin/incoming'),call('/admin/inventory'),call('/admin/inventory/received'),call('/admin/inventory/sources').catch(()=>({products:[]}))]);D.inc=inc;D.pools=inv.pools||[];D.byId=new Map(D.pools.map(p=>[p.product_id,p]));D.hist=rec.records||[];D.sources=src.products||[];
   const ref=new URLSearchParams(location.search).get('ref');if(ref&&D.step==='list'){const sh=(inc.shipments||[]).find(x=>x.ref===ref&&x.status!=='received');if(sh)return openShip(sh)}render()}
@@ -85,24 +106,35 @@ function shipFacts(sh){const url=trackUrl(sh.carrier,sh.tracking);return `<div c
 // ---------- list ----------
 // Where we buy each peptide (Jonah, 1 Dec 2026: "for coa testing we know where to buy from to keep it strict").
 // Receiving only — this never reaches a customer.
+const whClass=w=>w==='ERP'?'erp':w==='JKL'?'jkl':'unk';
 function sourcesView(){D.step='sources';$('#foot').classList.add('hide');$('#bar').style.width='0';
- const q=D.srcQ.trim().toLowerCase(),all=D.sources||[];
- const list=q?all.filter(r=>r.name.toLowerCase().includes(q)):all;
- const tot={};for(const r of all)for(const b of r.by)tot[b.supplier]=(tot[b.supplier]||0)+b.qty;
- const split=Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(k)+' '+v+' vials').join(' · ')||'nothing checked in yet';
- const mixed=all.filter(r=>r.suppliers>1).length;
- const row=r=>`<tr><td>${esc(r.name)}${r.suppliers>1?' <span class="pill p-wait">both</span>':''}</td>`+
-  WAREHOUSES.concat(Object.keys(tot).filter(k=>!WAREHOUSES.includes(k))).map(w=>{const b=r.by.find(x=>x.supplier===w);
-   return `<td class="n">${b?b.qty+'<br><span class="small muted">'+esc(when(b.last).split(',')[0])+'</span>':'<span class="muted">—</span>'}</td>`}).join('')+
-  `<td class="n"><b>${esc(r.last_supplier||'—')}</b></td></tr>`;
- const cols=WAREHOUSES.concat(Object.keys(tot).filter(k=>!WAREHOUSES.includes(k)));
+ const all=D.sources||[],q=D.srcQ.trim().toLowerCase();
+ const tot={},pepCount={};for(const r of all)for(const b of r.by){tot[b.supplier]=(tot[b.supplier]||0)+b.qty;pepCount[b.supplier]=(pepCount[b.supplier]||0)+1}
+ const order=WAREHOUSES.concat(Object.keys(tot).filter(k=>!WAREHOUSES.includes(k))),grand=Object.values(tot).reduce((n,v)=>n+v,0);
+ const tiles=order.map(w=>`<div class="wh ${whClass(w)}"><u>${esc(w)}</u><b>${(tot[w]||0).toLocaleString()}</b><span>vials · ${pepCount[w]||0} peptide${(pepCount[w]||0)===1?'':'s'}${grand?' · '+Math.round((tot[w]||0)/grand*100)+'%':''}</span></div>`).join('');
+ const counts={all:all.length,both:all.filter(r=>r.suppliers>1).length};
+ for(const w of order)counts[w]=all.filter(r=>r.by.some(b=>b.supplier===w)).length;
+ const F=D.srcF||'all';
+ const chip=(k,label)=>`<button class="chip${F===k?' on':''}" data-sf="${esc(k)}" aria-pressed="${F===k}">${esc(label)}${counts[k]?' '+counts[k]:''}</button>`;
+ const chips=[chip('all','Everything')].concat(order.map(w=>chip(w,w))).concat(counts.both?[chip('both','From both')]:[]).join('');
+ let list=all;
+ if(F==='both')list=list.filter(r=>r.suppliers>1);else if(F!=='all')list=list.filter(r=>r.by.some(b=>b.supplier===F));
+ if(q)list=list.filter(r=>r.name.toLowerCase().includes(q));
+ const card=r=>{const seg=r.by.slice().sort((a,b)=>order.indexOf(a.supplier)-order.indexOf(b.supplier));
+  return `<div class="pcard${r.suppliers>1?' multi':''}"><div class="ptop"><div class="pname">${esc(r.name)}</div>
+   <span class="buy ${whClass(r.last_supplier)}">${esc(r.last_supplier||'—')}</span></div>
+   <div class="split">${seg.map(b=>`<i class="${whClass(b.supplier)}" style="width:${(b.qty/r.total*100).toFixed(1)}%"></i>`).join('')}</div>
+   <div class="legs">${seg.map(b=>`<span class="leg"><span class="dot ${whClass(b.supplier)}"></span><b>${b.qty}</b> ${esc(b.supplier)} · ${esc(when(b.last).split(',')[0])}</span>`).join('')}</div></div>`};
  out.innerHTML=`<button class="mini" id="sback">← All deliveries</button>
- <div class="card"><h2 style="margin-top:0">Where we buy each peptide</h2>
- <p class="small muted">Counted from every box checked in here, so you know which warehouse a peptide actually came from before you send it for COA testing. ${esc(split)}.${mixed?' <b>'+mixed+'</b> have come from more than one warehouse.':''}</p>
- <input type="search" id="srcq" placeholder="Find a peptide" value="${esc(D.srcQ)}" style="width:100%;margin-top:8px"></div>
- ${list.length?`<div class="card"><table><tr><th>Peptide</th>${cols.map(w=>'<th class="n">'+esc(w)+'</th>').join('')}<th class="n">Last from</th></tr>${list.map(row).join('')}</table></div>`
+ <div class="card"><h2 style="margin:0">Where we buy each peptide</h2>
+ <p class="small muted" style="margin:6px 0 0">Counted from every box checked in here, so you know which warehouse a peptide actually came from before you send it for COA testing. The tag on each card is the one it came from last.</p>
+ ${grand?`<div class="whs">${tiles}</div>`:''}
+ <div class="chips">${chips}</div>
+ <input type="search" id="srcq" placeholder="Find a peptide" value="${esc(D.srcQ)}" style="margin-top:12px"></div>
+ ${list.length?`<div class="pgrid">${list.map(card).join('')}</div>`
   :`<div class="card"><p class="muted">${all.length?'Nothing matches that.':'Nothing has been checked in yet, so there is no history to show. It fills up as boxes are checked in.'}</p></div>`}`;
  $('#sback').onclick=()=>render();
+ document.querySelectorAll('[data-sf]').forEach(b=>b.onclick=()=>{D.srcF=b.dataset.sf;sourcesView()});
  const qi=$('#srcq');if(qi)qi.oninput=()=>{const pos=qi.selectionStart;D.srcQ=qi.value;sourcesView();const n=$('#srcq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};}
 function render(){D.step='list';$('#foot').classList.add('hide');$('#bar').style.width='0';const all=(D.inc&&D.inc.shipments)||[];
  const order={delivered:0,out_for_delivery:1,shipped:2,processing:3,ordered:4};const open=all.filter(x=>x.status!=='received').sort((a,b)=>(order[a.status]??9)-(order[b.status]??9)||String(a.eta||'9').localeCompare(String(b.eta||'9')));
