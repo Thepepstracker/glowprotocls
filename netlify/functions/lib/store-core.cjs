@@ -1,4 +1,5 @@
 'use strict';
+const BACKUP_MIGRATIONS=['zelle-recipient-20261007','nad-promo-excluded-20261014','zader-catalog-v1','zader-photos-v1','zader-catalog-v2','glow-shirts-20261014-v1','glow-shirts-opening-stock-10-20261014-v1','glow-merch-collection-20261111-v1','sevalla-recovery-catalog-v1'];
 const crypto=require('node:crypto');const {transaction}=require('./store-db.cjs');const gifts=require('./gift-registry.cjs');
 const goaffpro=require('./goaffpro.cjs');const partners=require('./partners.cjs');
 const {validSlug,createStorefronts,resolveReferral}=require('./storefronts.cjs');
@@ -702,6 +703,20 @@ async function handleInner({path,method='GET',headers={},body={}}){
     if(mode==='dispatch'){for(const j of await s.list('email_outbox'))if(j.kind==='delay_notice'&&['pending','retry'].includes(j.status))bulkJobs.push(j.id);return{ok:true,mode,waiting:bulkJobs.length}}
     if(mode==='status'){const j=(await s.list('email_outbox')).filter(x=>x.kind==='delay_notice'||x.kind==='delay_notice_test');const by={};for(const x of j)by[x.kind+':'+x.status]=(by[x.kind+':'+x.status]||0)+1;return{ok:true,mode,day,shipped_that_day:list.length,by_status:by}}
     fail('Choose preview, test, send, dispatch or status.')}
+   // Backup store (Jonah, 1 Dec 2026): loads a Management backup file into a NEW, EMPTY database while the real one is down.
+   // It refuses to run if the database already has any products, so it can never overwrite the real store.
+   if(path==='/admin/backup-import'&&method==='POST'){
+    if((await s.get('sessions',sessionId))?.staff_id)fail('Only the owner can load a backup.',403);
+    if((await s.list('products')).length)fail('This database already has products. A backup can only be loaded into an empty database.',409);
+    const b=body&&body.backup;if(!b||typeof b!=='object'||!Array.isArray(b.products)||!b.products.length||!Array.isArray(b.orders))fail('Choose a Management backup file.');
+    const n={products:0,orders:0,coupons:0,affiliates:0,manual_shipments:0,settings:0,migrations:0};
+    const load=async(kind,list,keyOf)=>{for(const r of Array.isArray(list)?list:[]){const k=r&&typeof r==='object'?keyOf(r):null;if(k==null||k==='')continue;await s.put(kind,k,r);n[kind]++}};
+    await load('products',b.products,r=>r.id);await load('orders',b.orders,r=>r.id);await load('coupons',b.coupons,r=>r.code);
+    await load('affiliates',b.affiliates,r=>r.slug);await load('manual_shipments',b.manual_shipments,r=>r.id);
+    if(b.settings&&typeof b.settings==='object'){await s.put('settings','main',b.settings);n.settings=1}
+    // The real store ran these one-time changes long ago; the backup already includes their results, so mark them done.
+    for(const id of BACKUP_MIGRATIONS){if(!await s.get('migrations',id)){await s.put('migrations',id,{applied:clock(),from_backup:true});n.migrations++}}
+    await audit(s,'backup_imported');return{ok:true,imported:n}}
    if(path==='/admin/rewards/import'&&method==='POST'){const r=await accounts.importBatch(s,text(body.batch_id||'',100));await audit(s,'customer_rewards_imported');return r}
    if(path==='/admin/rewards/adjust'&&method==='POST'){const id=text(body.customer_id||'',64),a=await s.get('customers',id);if(!a?.verified)fail('Choose a verified customer.');if(!Number.isSafeInteger(body.points)||!body.points||Math.abs(body.points)>1000000)fail('Enter a nonzero whole-point adjustment.');const key=text(body.idempotency_key||'',100),note=text(body.note||'',500);await accounts.event(s,id,'adjust:'+key,'staff_adjustment',body.points,0,null,note);await audit(s,'rewards_adjusted');return{ok:true}}
    if(path==='/admin/data'&&method==='GET'&&affiliateManager)return{brand:brands.publicBrand(reqBrand),role:'affiliate_manager',owner:false,affiliates:(await s.list('affiliates')).filter(a=>nativeAffiliates.brandOf(a)==='glow'&&!nativeAffiliates.isNative(a)).map(a=>({slug:a.slug,name:a.name,bio:a.bio||'',goaffpro_id:a.goaffpro_id||'',active:a.active,management_revision:a.management_revision||0}))};
