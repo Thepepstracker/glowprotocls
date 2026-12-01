@@ -12,10 +12,12 @@
 //   POST /admin/inventory/count        {counts:[{product_id, shelf}], note}
 //   POST /admin/inventory/receive      {ref} or {ref, counted, extra, note} or {manual, extra, note}  (see Receiving Check below)
 //   GET  /admin/inventory/received     → deliveries checked in over the last 60 days
+//   GET  /admin/inventory/sources      → per peptide, how many vials came from each warehouse and when
 const {AsyncLocalStorage}=require('node:async_hooks');
 const ctx=new AsyncLocalStorage();
 const fail=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
 const now=()=>Math.floor(Date.now()/1000);
+const str=(v,max)=>String(v==null?'':v).replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max);
 const lineUnits=l=>Math.max(1,Number.isSafeInteger(l&&l.units)?l.units:1);
 const lineDraws=l=>Array.isArray(l&&l.draws)&&l.draws.length?l.draws:[{id:l.id,qty:lineUnits(l)}];
 const poolKey=p=>p.stock_pool||('p'+p.id);
@@ -66,6 +68,28 @@ async function route(s,path,body,method,actor,setStock){
  //   {ref, counted:[{line, got, product_id?}], extra:[{product_id, qty}], note}   counted = one entry per list line, in vials
  //   {manual:true, extra:[...], note}                                              a box that is not on the incoming list
  // Without `counted` (Packing Check's one-tap button) everything on the list is added, as before.
+
+ // Per peptide, which warehouse it has come from. Derived from the receipts, so there is one source of truth and no
+ // migration: a receipt saved before the supplier was stamped falls back to the warehouse on its box, while that box is
+ // still on the incoming list.
+ if(path==='/admin/inventory/sources'&&method==='GET'){
+  const done=(await s.get('integrations','incoming_received'))||{refs:{}};
+  const inc=await s.get('integrations','incoming'),byRef=new Map(((inc&&inc.shipments)||[]).map(x=>[x.ref,x]));
+  const products=await s.list('products'),byId=new Map(products.map(p=>[p.id,p]));
+  const rows=new Map();
+  for(const [ref,r] of Object.entries(done.refs)){
+   const who=str(r.supplier,40)||str(byRef.get(r.supplier_ref||ref)&&byRef.get(r.supplier_ref||ref).supplier,40)||'Unknown';
+   for(const l of [...(r.lines||[]),...(r.extra||[])]){
+    const pid=l.product_id,qty=Number(l.got)||0;if(pid==null||qty<1)continue;
+    let row=rows.get(pid);if(!row){const p=byId.get(pid);row={product_id:pid,name:p?p.name:(l.product||l.name||'Product '+pid),total:0,by:{}};rows.set(pid,row)}
+    row.total+=qty;const b=row.by[who]||(row.by[who]={supplier:who,qty:0,last:0,deliveries:0});
+    b.qty+=qty;b.deliveries++;if((r.at||0)>b.last)b.last=r.at||0;
+   }
+  }
+  const out=[...rows.values()].map(r=>{const by=Object.values(r.by).sort((a,b)=>b.last-a.last||b.qty-a.qty);
+   return{...r,by,last_supplier:by.length?by[0].supplier:'',suppliers:by.length}});
+  out.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+  return{products:out,at:now()}}
  if(path==='/admin/inventory/received'&&method==='GET'){const done=(await s.get('integrations','incoming_received'))||{refs:{}},cut=now()-60*86400;return{records:Object.entries(done.refs).map(([ref,r])=>({ref,...r})).filter(r=>(r.at||0)>=cut).sort((a,b)=>b.at-a.at)}}
  if(path==='/admin/inventory/receive'&&method==='POST'){const manual=body.manual===true,checked=Array.isArray(body.counted);let ref=manual?'box-'+now()+'-'+Math.random().toString(36).slice(2,6):String(body.ref||'').trim().slice(0,60);if(!ref)fail('Which delivery?');
   const inc=await s.get('integrations','incoming'),sh=manual?null:inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!manual&&!sh)fail('That delivery is not in the incoming list. Refresh.',404);
@@ -86,7 +110,12 @@ async function route(s,path,body,method,actor,setStock){
   // below 0 (Jonah, 30 Nov 2026: adding everything to inventory said "Enter a valid whole number").
   const added=[];for(const x of plan){const p=await s.get('products',x.pid);if(!p)continue;await ctx.run({...current(),reason:'Delivery received',ref,actor,note},()=>setStock(s,p,(Number(p.stock)||0)+x.qty,{allowShort:true}));added.push({name:p.name,qty:x.qty})}
   const short=lines.filter(l=>l.got<l.expected).map(l=>({name:l.product||l.name,missing:l.expected-l.got})),over=lines.filter(l=>l.got>l.expected).map(l=>({name:l.product||l.name,extra:l.got-l.expected}));
-  done.refs[ref]={at:now(),by:actor,by_name,checked:checked||manual,manual,supplier_ref:sh?sh.ref:'',lines,extra,not_added,short,over,note,added};await s.put('integrations','incoming_received',done);
+  // Where it came from (Jonah, 1 Dec 2026: "i want us to keep track of where we get each individual peptide from so for coa
+  // testing we know where to buy from"). The incoming list is replaced on every supplier check, so the warehouse has to be
+  // copied onto the receipt here or it is lost. Receiving only — none of this is shown to a customer.
+  const supplier=str(manual?body.supplier:sh&&sh.supplier,40);
+  for(const l of lines)l.supplier=supplier;for(const e of extra)e.supplier=supplier;
+  done.refs[ref]={at:now(),by:actor,by_name,checked:checked||manual,manual,supplier,supplier_ref:sh?sh.ref:'',ordered_on:sh?sh.ordered_on||'':'',carrier:sh?sh.carrier||'':'',tracking:sh?sh.tracking||'':'',delivered_on:sh?sh.delivered_on||'':'',lines,extra,not_added,short,over,note,added};await s.put('integrations','incoming_received',done);
   if(sh){sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc)}
   return{ok:true,ref,added,short,over,not_added,unmatched:sh&&!checked?sh.lines.filter(l=>l.product_id==null).map(l=>l.name+' ×'+l.qty):[]}}
  return null}

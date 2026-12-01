@@ -71,17 +71,39 @@ const md=d=>{if(!d)return '';const t=new Date(d+'T12:00:00Z');return t.toLocaleD
 const when=t=>new Date(t*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/New_York'});
 function trackUrl(carrier,n){if(!n)return '';const c=String(carrier||'').toLowerCase(),t=encodeURIComponent(n);if(c.includes('fedex')||/^\d{12,15}$/.test(n))return 'https://www.fedex.com/fedextrack/?trknbr='+t;if(c.includes('ups')||/^1Z/i.test(n))return 'https://www.ups.com/track?tracknum='+t;if(c.includes('usps')||/^9\d{15,21}$/.test(n))return 'https://tools.usps.com/go/TrackConfirmAction?tLabels='+t;if(c.includes('dhl'))return 'https://www.dhl.com/us-en/home/tracking.html?tracking-id='+t;return ''}
 const STATUS={delivered:['📦 Delivered','p-here'],out_for_delivery:['🚚 Out for delivery','p-here'],shipped:['🚚 On the way','p-way'],processing:['⏳ Being packed','p-wait'],ordered:['🧾 Ordered','p-wait'],received:['✅ Checked in','p-done']};
-const D={inc:null,pools:[],byId:new Map(),hist:[],cur:null,step:'list'};
+const D={inc:null,pools:[],byId:new Map(),hist:[],cur:null,step:'list',sources:null,srcQ:''};
 
-async function load(){try{const [inc,inv,rec]=await Promise.all([call('/admin/incoming'),call('/admin/inventory'),call('/admin/inventory/received')]);D.inc=inc;D.pools=inv.pools||[];D.byId=new Map(D.pools.map(p=>[p.product_id,p]));D.hist=rec.records||[];
+async function load(){try{const [inc,inv,rec,src]=await Promise.all([call('/admin/incoming'),call('/admin/inventory'),call('/admin/inventory/received'),call('/admin/inventory/sources').catch(()=>({products:[]}))]);D.inc=inc;D.pools=inv.pools||[];D.byId=new Map(D.pools.map(p=>[p.product_id,p]));D.hist=rec.records||[];D.sources=src.products||[];
   const ref=new URLSearchParams(location.search).get('ref');if(ref&&D.step==='list'){const sh=(inc.shipments||[]).find(x=>x.ref===ref&&x.status!=='received');if(sh)return openShip(sh)}render()}
  catch(e){out.innerHTML=e.status===401||e.status===403?'<div class="card"><b>Sign in first.</b> Open <a href="/store-next/admin" target="_blank" rel="noopener">Management</a>, sign in, then come back and tap <button class="link" onclick="location.reload()">Refresh</button>.</div>':'<div class="card"><b>Could not load.</b> '+esc(e.message)+' <button class="mini" onclick="location.reload()">Try again</button></div>'}}
 const pname=(pid,fallback)=>pid!=null&&D.byId.get(pid)?D.byId.get(pid).name:fallback;
 const kitsText=q=>q%KIT===0?(q/KIT)+' kit'+(q/KIT===1?'':'s'):Math.floor(q/KIT)?Math.floor(q/KIT)+' kits + '+(q%KIT)+' vials':q+' vial'+(q===1?'':'s');
+const WAREHOUSES=['ERP','JKL']; // Jonah, 1 Dec 2026: "it will be between erp and jkl thats where we will be buying everything"
 function supplierOf(sh){return sh.supplier||'Supplier'} // never guess the warehouse: the list can hold ERP and JKL boxes
 function shipFacts(sh){const url=trackUrl(sh.carrier,sh.tracking);return `<div class="facts"><div><span>Warehouse</span><b>${esc(supplierOf(sh))}</b></div><div><span>Order number</span><b>${esc(sh.ref||'—')}</b></div><div><span>Ordered</span><b>${esc(md(sh.ordered_on)||'—')}</b></div><div><span>Tracking</span><b>${sh.tracking?(url?`<a href="${esc(url)}" target="_blank" rel="noopener">${esc((sh.carrier?sh.carrier+' ':'')+sh.tracking)}</a>`:esc((sh.carrier?sh.carrier+' ':'')+sh.tracking)):'Not shipped yet'}</b></div><div><span>${sh.status==='received'?'Checked in':sh.status==='delivered'?'Delivered':'Arriving'}</span><b>${esc(sh.status==='received'&&sh.received_at?when(sh.received_at):sh.status==='delivered'?(sh.delivered_on?md(sh.delivered_on):'Today'):sh.eta?md(sh.eta):'—')}</b></div></div>`}
 
 // ---------- list ----------
+// Where we buy each peptide (Jonah, 1 Dec 2026: "for coa testing we know where to buy from to keep it strict").
+// Receiving only — this never reaches a customer.
+function sourcesView(){D.step='sources';$('#foot').classList.add('hide');$('#bar').style.width='0';
+ const q=D.srcQ.trim().toLowerCase(),all=D.sources||[];
+ const list=q?all.filter(r=>r.name.toLowerCase().includes(q)):all;
+ const tot={};for(const r of all)for(const b of r.by)tot[b.supplier]=(tot[b.supplier]||0)+b.qty;
+ const split=Object.entries(tot).sort((a,b)=>b[1]-a[1]).map(([k,v])=>esc(k)+' '+v+' vials').join(' · ')||'nothing checked in yet';
+ const mixed=all.filter(r=>r.suppliers>1).length;
+ const row=r=>`<tr><td>${esc(r.name)}${r.suppliers>1?' <span class="pill p-wait">both</span>':''}</td>`+
+  WAREHOUSES.concat(Object.keys(tot).filter(k=>!WAREHOUSES.includes(k))).map(w=>{const b=r.by.find(x=>x.supplier===w);
+   return `<td class="n">${b?b.qty+'<br><span class="small muted">'+esc(when(b.last).split(',')[0])+'</span>':'<span class="muted">—</span>'}</td>`}).join('')+
+  `<td class="n"><b>${esc(r.last_supplier||'—')}</b></td></tr>`;
+ const cols=WAREHOUSES.concat(Object.keys(tot).filter(k=>!WAREHOUSES.includes(k)));
+ out.innerHTML=`<button class="mini" id="sback">← All deliveries</button>
+ <div class="card"><h2 style="margin-top:0">Where we buy each peptide</h2>
+ <p class="small muted">Counted from every box checked in here, so you know which warehouse a peptide actually came from before you send it for COA testing. ${esc(split)}.${mixed?' <b>'+mixed+'</b> have come from more than one warehouse.':''}</p>
+ <input type="search" id="srcq" placeholder="Find a peptide" value="${esc(D.srcQ)}" style="width:100%;margin-top:8px"></div>
+ ${list.length?`<div class="card"><table><tr><th>Peptide</th>${cols.map(w=>'<th class="n">'+esc(w)+'</th>').join('')}<th class="n">Last from</th></tr>${list.map(row).join('')}</table></div>`
+  :`<div class="card"><p class="muted">${all.length?'Nothing matches that.':'Nothing has been checked in yet, so there is no history to show. It fills up as boxes are checked in.'}</p></div>`}`;
+ $('#sback').onclick=()=>render();
+ const qi=$('#srcq');if(qi)qi.oninput=()=>{const pos=qi.selectionStart;D.srcQ=qi.value;sourcesView();const n=$('#srcq');if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}};}
 function render(){D.step='list';$('#foot').classList.add('hide');$('#bar').style.width='0';const all=(D.inc&&D.inc.shipments)||[];
  const order={delivered:0,out_for_delivery:1,shipped:2,processing:3,ordered:4};const open=all.filter(x=>x.status!=='received').sort((a,b)=>(order[a.status]??9)-(order[b.status]??9)||String(a.eta||'9').localeCompare(String(b.eta||'9')));
  // Jonah, 28 Nov 2026: only new boxes that are on the way get checked in (delivered ones before that are already on the
@@ -99,6 +121,7 @@ function render(){D.step='list';$('#foot').classList.add('hide');$('#bar').style
   <div class="acts" style="align-items:center">${btn}${isOrdered(sh)?'':`<button class="link" data-already="${esc(sh.ref)}">Already on the shelf? Mark it done</button>`}</div></div>`};
  const section=(title,list,empty)=>list.length?`<h2>${title}</h2>`+list.map(card).join(''):(empty?`<h2>${title}</h2><p class="muted">${empty}</p>`:'');
  out.innerHTML=`${totals}${section('📦 Here now — check these in',here,'Nothing to check in right now.')}${section('🚚 On the way',way)}${section('🧾 Ordered, not shipped yet',ordered)}
+ <div class="card"><b>Where we buy each peptide</b><p class="small muted" style="margin:4px 0 10px">Which warehouse every peptide has come from, for COA testing.</p><button data-sources="1">Open the list</button></div>
  <div class="card"><b>A box that isn’t on this list?</b><p class="small muted" style="margin:4px 0 10px">Add what came in by hand. Write the warehouse and order number so we can match it later.</p><button data-manual="1">Check in a box by hand</button></div>
  ${D.inc&&D.inc.checked_at?`<p class="small muted">Supplier orders last checked ${esc(when(D.inc.checked_at))}.</p>`:''}
  <h2>Checked in (last 60 days)</h2>${D.hist.length?D.hist.map(histRow).join(''):'<p class="muted">Nothing checked in yet.</p>'}`}
@@ -118,7 +141,9 @@ function drawCheck(){const c=D.cur,sh=c.sh,st=c.st;const lines=sh?sh.lines:[];
  const totalExp=lines.reduce((n,l)=>n+l.qty,0),totalGot=lines.reduce((n,l,i)=>n+Math.min(gotOf(i),l.qty),0),doneN=lines.filter((l,i)=>lineDone(i)).length;
  $('#bar').style.width=(sh&&totalExp?Math.round(totalGot/totalExp*100):0)+'%';$('#hsub').textContent=sh?`${supplierOf(sh)} #${sh.ref} · ${doneN} of ${lines.length} items checked`:'Checking in a box by hand';
  const head=`<button class="mini" id="back">← All deliveries</button>${sh?`<div class="card" style="margin-top:12px"><div class="ship-top"><div class="who">${esc(supplierOf(sh))} · #${esc(sh.ref)}</div><span class="pill ${(STATUS[sh.status]||['','p-wait'])[1]}">${(STATUS[sh.status]||[sh.status])[0]}</span></div>${shipFacts(sh)}<p class="small muted" style="margin:0">Open the box and tap each kit as you take it out. Each square is one kit of ${KIT} vials.</p></div>`:
-  `<div class="card" style="margin-top:12px"><b>Box not on the list</b><label for="msup">Warehouse</label><input type="text" id="msup" placeholder="ERP, JKL…" value="${esc(st.supplier)}"><label for="mord">Order number (if you have it)</label><input type="text" id="mord" value="${esc(st.order)}"></div>`}`;
+  `<div class="card" style="margin-top:12px"><b>Box not on the list</b><label>Warehouse</label>
+  <div class="acts" style="margin:4px 0 10px">${WAREHOUSES.map(w=>`<button class="mini" data-msup="${esc(w)}" aria-pressed="${st.supplier===w}"${st.supplier===w?' style="outline:2px solid #b8860b"':''}>${esc(w)}</button>`).join('')}</div>
+  <label for="msup">Another warehouse</label><input type="text" id="msup" placeholder="Only if it is not ERP or JKL" value="${esc(st.supplier)}"><label for="mord">Order number (if you have it)</label><input type="text" id="mord" value="${esc(st.order)}"></div>`}`;
  const body=lines.map((l,i)=>{const s=st.lines[i],got=gotOf(i),name=pname(s.pid??l.product_id,l.name),matched=l.product_id!=null||s.pid!=null,done=lineDone(i),short=s.done&&got<l.qty;
   const tiles=s.mode==='kits'?`<div class="tiles">${s.tiles.map((on,j)=>`<button class="tile ${on?'on':''}" data-tile="${i}:${j}" aria-pressed="${on}"><b>${on?'✓':j+1}</b>${tileSize(l,j)===KIT?'kit':tileSize(l,j)+' vials'}</button>`).join('')}${Array.from({length:s.extraKits},(_,k)=>`<button class="tile extra" data-unextra="${i}"><b>+${k+1}</b>extra kit</button>`).join('')}</div>`
    :`<div class="stepper"><button data-step="${i}:-1" aria-label="One less">−</button><input inputmode="numeric" pattern="[0-9]*" data-vials="${i}" value="${s.vials??''}" placeholder="0" aria-label="Vials counted"><button data-step="${i}:1" aria-label="One more">+</button><span class="muted">vials</span></div>`;
@@ -131,6 +156,7 @@ function drawCheck(){const c=D.cur,sh=c.sh,st=c.st;const lines=sh?sh.lines:[];
  out.innerHTML=head+body+extras+`<label for="note">Note (optional)</label><textarea id="note" rows="2" placeholder="Damaged box, wrong item, anything to tell Jonah">${esc(st.note)}</textarea>`;
  const left=lines.filter((l,i)=>!lineDone(i)).length;$('#foot').classList.remove('hide');$('#fsum').textContent=sh?(left?left+' item'+(left===1?'':'s')+' left to check':'Everything checked ✓'):st.extra.length+' item'+(st.extra.length===1?'':'s');$('#fbtn').disabled=sh?false:!st.extra.some(e=>e.qty>0);bindCheck()}
 function bindCheck(){$('#back').onclick=()=>{save();history.replaceState(null,'',location.pathname);D.cur=null;render()};const n=$('#note');n.oninput=()=>{D.cur.st.note=n.value;save()};
+ document.querySelectorAll('[data-msup]').forEach(b=>b.onclick=()=>{D.cur.st.supplier=b.dataset.msup;save();drawCheck()});
  const ms=$('#msup'),mo=$('#mord');if(ms)ms.oninput=()=>{D.cur.st.supplier=ms.value;save()};if(mo)mo.oninput=()=>{D.cur.st.order=mo.value;save()}}
 function redraw(i){const y=scrollY;drawCheck();scrollTo(0,y);save();if(i!=null&&lineDone(i)&&D.cur.sh&&!D.cur.st.lines[i].done){const nx=D.cur.sh.lines.findIndex((l,k)=>k>i&&!lineDone(k));if(nx>0){const el=$('#line'+nx);if(el&&el.getBoundingClientRect().top>innerHeight*0.7)el.scrollIntoView({behavior:'smooth',block:'center'})}}}
 
@@ -144,7 +170,7 @@ function review(){const c=D.cur,sh=c.sh,st=c.st;const rows=sh?sh.lines.map((l,i)
  $('#foot').classList.add('hide');scrollTo(0,0);$('#rback').onclick=()=>drawCheck();$('#go').onclick=()=>submit($('#go'))}
 async function submit(btn){const c=D.cur,sh=c.sh,st=c.st;btn.disabled=true;btn.textContent='Adding…';
  const extra=st.extra.filter(e=>e.qty>0).map(e=>({product_id:e.pid,qty:e.qty})),note=[!sh&&(st.supplier||st.order)?((st.supplier||'')+(st.order?' #'+st.order:'')).trim()+':':'',st.note].filter(Boolean).join(' ');
- try{const r=await call('/admin/inventory/receive',sh?{ref:sh.ref,counted:sh.lines.map((l,i)=>({line:i,got:gotOf(i),...(l.product_id==null&&st.lines[i].pid!=null?{product_id:st.lines[i].pid}:{})})),extra,note}:{manual:true,extra,note});
+ try{const r=await call('/admin/inventory/receive',sh?{ref:sh.ref,counted:sh.lines.map((l,i)=>({line:i,got:gotOf(i),...(l.product_id==null&&st.lines[i].pid!=null?{product_id:st.lines[i].pid}:{})})),extra,note}:{manual:true,supplier:st.supplier||'',extra,note});
   store.del(sh?'rc_'+sh.ref:'rc_manual');history.replaceState(null,'',location.pathname);D.cur=null;D.step='done';
   out.innerHTML=`<div class="card"><h2 style="margin-top:0">✅ Added to inventory</h2><table>${r.added.map(a=>`<tr><td>${esc(a.name)}</td><td class="n">+${a.qty}</td></tr>`).join('')}</table>
   ${r.short.length?`<p class="warn"><b>Missing from the box:</b> ${r.short.map(x=>esc(x.name)+' ('+x.missing+')').join(', ')}. Let Jonah know so he can ask the warehouse.</p>`:''}${r.not_added.length?`<p class="warn"><b>Not added (no store product):</b> ${esc(r.not_added.join(', '))}</p>`:''}
@@ -159,6 +185,7 @@ function pick(onPick){const m=document.createElement('div');m.className='modal';
 // ---------- taps ----------
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
  if(d.open!==undefined){const sh=D.inc.shipments.find(x=>x.ref===d.open);if(sh)openShip(sh);return}
+ if(d.sources!==undefined){sourcesView();return}
  if(d.manual){openShip(null);return}
  if(d.already!==undefined){if(!confirm('Mark box #'+d.already+' as done?\n\nUse this when the box is already on the shelf and was counted before. Nothing is added to inventory.'))return;t.disabled=true;call('/admin/incoming/already-in',{ref:d.already}).then(()=>{store.del('rc_'+d.already);toast('Marked done ✓ Nothing was added.');out.innerHTML='<p class="muted">Loading…</p>';load()}).catch(x=>{t.disabled=false;toast(x.message)});return}
  if(!D.cur)return;const st=D.cur.st;
