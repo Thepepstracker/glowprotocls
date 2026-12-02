@@ -89,6 +89,7 @@ body:not(.stream) .streamonly{display:none!important}
 header .golive{background:#e5484d;border-color:#e5484d;color:#fff;font-weight:700;padding:7px 14px}
 header .golive.on{background:#fff;border-color:#fff;color:#b3261e}
 .clock{font-variant-numeric:tabular-nums;font-weight:700;color:#ffb4a8}
+.rs-carts{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}.rs-cart{flex:1 1 130px;min-width:0;border:1px solid var(--line,#e8dfcf);border-radius:12px;padding:10px 14px}.rs-cart b{display:block;font-size:22px}.rs-cart small{color:var(--muted,#777)}.rst td.need{font-weight:700}.rst td.ok{color:var(--muted,#777)}.rst td.neg{color:#b3261e;font-weight:600}
 .logt{width:100%;border-collapse:collapse;font-size:15px}.logt th{text-align:left;font-size:13px;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
 .logt td{white-space:nowrap;padding:9px 8px;border-bottom:1px solid #f0eadf;font-variant-numeric:tabular-nums}.logt tr.on td{background:#fff4f2}.logt tr:hover td{background:#fffaf0;cursor:pointer}
 .tablewrap{overflow-x:auto}
@@ -150,6 +151,12 @@ header .golive.on{background:#fff;border-color:#fff;color:#b3261e}
       <section class="panel" aria-label="Top sellers tonight"><h2>Top sellers tonight</h2><ul class="tops" id="tops"><li class="muted">Nothing yet.</li></ul></section>
     </div>
   </div>
+  <section class="panel" aria-label="Restock this live" id="rsPanel"><h2>📦 Restock this live <span class="muted" style="font-size:13px;font-weight:400" id="rsUpd"></span></h2>
+    <p class="note" style="margin:-4px 0 10px">What sold this live, against the shelf and what is already on order. Each product is topped up to 3 weeks of stock, in boxes of 10, from the warehouse we last bought it from. While you are live, Claude fills the ERP and JKL carts every 30 minutes. Nothing is ordered until you check out.</p>
+    <div class="rs-carts" id="rsCarts"></div>
+    <div class="tablewrap"><table class="logt rst"><thead><tr><th>Product</th><th>Sold this live</th><th>On shelf</th><th>On order</th><th>3-week target</th><th>Order</th><th>From</th></tr></thead><tbody id="rsRows"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+    <div id="rsNone"></div>
+    <h3 style="margin:14px 0 6px;font-size:15px">Cart log</h3><ul class="rows" id="rsLog"><li class="muted">Nothing added to a cart yet.</li></ul></section>
   <section class="panel" id="report" hidden aria-live="polite"></section>
   <section class="panel" aria-label="Live log"><h2>Live log</h2><p class="note" style="margin:-4px 0 10px">Every live, with its start, end and results. Tap one for the full analytics.</p><div id="lives"><p class="muted">Loading…</p></div></section>
 </main>
@@ -302,6 +309,19 @@ document.addEventListener('click',function(e){var t=e.target.closest('[data-save
   if(t){body.tiktok={};box.querySelectorAll('[data-tk]').forEach(function(i){body.tiktok[i.dataset.tk]=i.value})}
   else{var st=box.querySelector('[data-fix=start]'),en=box.querySelector('[data-fix=end]'),g=box.querySelector('[data-fix=goal]');body.started_at=fromInput(st.value);if(en)body.ended_at=fromInput(en.value);body.goal_dollars=g.value===''?0:Number(g.value)}
   (t||f).disabled=true;api('/admin/live/update',body).then(function(){toast('Saved.');return fetchLive().then(fetchData).then(function(){loadReport(id)})}).catch(function(err){toast(err.message);(t||f).disabled=false})});
+// ---------------- Restock this live (Jonah, 1 Dec 2026) ----------------
+// "a report in the live tracker area that logs and compares to inventory so … it makes the cart in either JKL's or ERP's cart
+// of what is necessary during the live". The store works out the list; Claude fills the supplier carts and logs it here.
+function rsTime(t){return new Date(t*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})}
+function renderRestock(d){var r=d.rows||[],c=d.carts||{ERP:[],JKL:[]};
+  $('rsUpd').textContent=d.live?(d.live.running?'· this live, updated '+rsTime(d.at):'· last live, '+dayLabel(d.live.started_at)):'';
+  if(!d.live){$('rsCarts').innerHTML='';$('rsRows').innerHTML='<tr><td colspan="7" class="muted">Start a live to see what needs restocking.</td></tr>';$('rsNone').innerHTML='';$('rsLog').innerHTML='<li class="muted">Nothing added to a cart yet.</li>';return}
+  $('rsCarts').innerHTML=['ERP','JKL'].map(function(w){var L=c[w]||[],n=L.reduce(function(a,x){return a+x.boxes},0);return '<div class="rs-cart"><small>'+w+' cart</small><b>'+n+' box'+(n===1?'':'es')+'</b><small>'+L.length+' product'+(L.length===1?'':'s')+'</small></div>'}).join('');
+  $('rsRows').innerHTML=r.length?r.map(function(x){return '<tr><td>'+esc(x.name)+'</td><td>'+x.sold_live+'</td><td class="'+(x.stock<0?'neg':'')+'">'+(x.stock<0?x.stock+' (owed)':x.stock)+'</td><td>'+(x.on_order||'–')+'</td><td>'+x.target+'</td><td class="'+(x.boxes?'need':'ok')+'">'+(x.boxes?x.boxes+' box'+(x.boxes===1?'':'es'):'Enough')+'</td><td>'+(x.supplier?esc(x.supplier):'<span class="muted">Not bought yet</span>')+'</td></tr>'}).join(''):'<tr><td colspan="7" class="muted">Nothing sold yet this live.</td></tr>';
+  var N=d.no_supplier||[];$('rsNone').innerHTML=N.length?'<p class="note" style="margin-top:10px">Not in a cart because we have never checked one in from ERP or JKL: '+N.map(function(x){return esc(x.name)+' ('+x.boxes+')'}).join(', ')+'. Order these by hand.</p>':'';
+  var G=d.log||[];$('rsLog').innerHTML=G.length?G.map(function(g){return '<li><span>'+rsTime(g.at)+' · '+esc(g.supplier)+' cart'+(g.note?' <span class="muted">· '+esc(g.note)+'</span>':'')+'<br><small class="muted">'+g.items.map(function(i){return esc(i.name)+' ×'+i.boxes}).join(', ')+'</small></span><b>'+g.boxes+' box'+(g.boxes===1?'':'es')+(g.cart_total_cents!=null?' · '+money2(g.cart_total_cents):'')+'</b></li>'}).join(''):'<li class="muted">Nothing added to a cart yet.</li>'}
+function fetchRestock(){return api('/admin/live/restock').then(renderRestock).catch(function(){})}
+fetchRestock();setInterval(fetchRestock,60000);
 syncControls();fetchLive().then(fetchData);setInterval(function(){fetchLive().then(fetchData)},POLL_MS);setInterval(tick,1000);setInterval(function(){if(data)render()},60000);
 })();
 </script>

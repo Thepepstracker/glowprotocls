@@ -161,6 +161,8 @@ async function route(path,body,h,method,{session}){
    if(!st||st>now()+60)bad('Pick a start time that has already happened.');if(body.ended_at!==undefined&&body.ended_at!==null&&en==null)bad('Pick a valid end time.');if(en!=null&&(en<=st||en-st>MAX_HOURS*3600))bad('The end must be after the start and within 8 hours.');if(L.ended_at&&en==null)bad('Use Start live to begin a new live.');
    L.started_at=st;if(L.ended_at)L.ended_at=en;L.times_edited_at=now()}
   await s.put('live_sessions',L.id,L);return{live:L}}));
+ // Live restock (Jonah, 1 Dec 2026): what sold this live against the shelf, and the ERP / JKL cart that tops it back up.
+ if(path.startsWith('/admin/live/restock')){const rs=await transaction(s=>require('./live-restock.cjs').route(s,path,body||{},method,who,{active,now:now()}));if(rs)return ok(rs)}
  const r=path.match(/^\/admin\/live\/report\/(LIVE-\d{8}-\d{4}(?:-\d)?)$/);
  if(r&&method==='GET')return ok(await transaction(async s=>{const L=await s.get('live_sessions',r[1]);if(!L)bad('Live not found.',404);
   const all=(await s.list('live_sessions')).filter(x=>x.id!==ACTIVE&&x.started_at);const subsLib=require('./subscriptions.cjs'),pm=await subsLib.productsOf(s),settings=await s.get('settings','main');

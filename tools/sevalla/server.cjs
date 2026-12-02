@@ -105,6 +105,11 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   // Product pages and the sitemap (Jonah, 16 Nov 2026): a shared product link shows the product's name, price and photo,
   // and Google finds every product. Uses the public catalog; if it can't be read, the page is served as usual.
   const catalog=async()=>{try{const r=await apiHandler({httpMethod:'GET',headers:req.headers,queryStringParameters:{route:'/catalog'},body:''});return r.statusCode===200?JSON.parse(r.body).products||[]:null}catch{return null}};
+  // Vial QR (Jonah, 1 Dec 2026: "we use the peptide vials with the qr code and use that to scan them in"). Every vial label's QR is
+  // glowglps.com/v/<store product id>: Packing Check reads the id to check the vial into the box, and a customer who scans it lands
+  // on that product's page (or the shop, for a product that is not for sale right now).
+  {const vq=url.pathname.match(/^\/v\/(\d{1,6})\/?$/);if(vq){const products=await catalog(),p=products&&products.find(x=>x.id===Number(vq[1]));
+   return send(302,'',undefined,{Location:p?'/store-next/p/'+require('../../netlify/functions/lib/shop-extras.cjs').familySlug(p):'/store-next/','Cache-Control':'no-store'})}}
   const siteOrigin=['glowglps.com','www.glowglps.com','glowlabprotocols.com','www.glowlabprotocols.com'].includes(host)?'https://'+host.replace(/^www\./,''):String(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'');
   if(decoded==='/sitemap.xml'){let xml;try{xml=(await fs.readFile(path.join(ROOT,'sitemap.xml'))).toString()}catch{return send(404,'Not found')}const products=await catalog();if(products)xml=require('../../netlify/functions/lib/shop-extras.cjs').sitemapWith(xml,{products,origin:siteOrigin});return send(200,xml,'application/xml',{'Cache-Control':'no-cache'})}
   const productSlug=(decoded.match(/^\/store-next\/p\/([a-z0-9-]{1,80})\/?$/)||[])[1];

@@ -358,7 +358,7 @@ button,.tap{-webkit-user-select:none;user-select:none}
 .ck-prog{display:flex;align-items:center;gap:12px;margin:18px 0 6px}
 .ck-bar{flex:1;height:8px;border-radius:99px;background:#e6dfd1;overflow:hidden}.ck-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a24b,#1f7a3a);border-radius:99px;transition:width .25s}
 .ck-count{font-size:13px;font-weight:700;color:#6b6459;white-space:nowrap}
-.ck-hint{margin:4px 0 12px;color:#6b6459;font-size:15px}
+.ck-hint{margin:4px 0 12px;color:#6b6459;font-size:15px}.pk-scan video.ck-cam{position:static;inset:auto;display:block;width:100%;height:150px;object-fit:cover;border-radius:14px;background:#111;margin:0 0 12px;transform:none}.ck-scanmsg{min-height:0;margin:0 0 10px;font-weight:700;font-size:17px;border-radius:12px}.ck-scanmsg:empty{display:none}.ck-scanmsg.good{color:#1f6f3a;background:#e8f6ec;padding:10px 12px}.ck-scanmsg.bad{color:#9b1c1c;background:#fde8e8;padding:10px 12px}
 .ck-list{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .ck-row{display:flex;align-items:center;gap:14px;background:#fff;border:1.5px solid #e4dccd;border-radius:16px;padding:14px 14px;min-height:64px;cursor:pointer;transition:border-color .15s,background .15s,transform .08s;-webkit-tap-highlight-color:transparent}
 .ck-row:active{transform:scale(.985)}
@@ -1678,7 +1678,7 @@ document.addEventListener('input',function(e){if(e.target&&e.target.id==='goQ'){
 var scanStream=null,scanRaf=0;
 function loadJsQR(){if(window.jsQR)return Promise.resolve();return new Promise(function(ok,no){var sc=document.createElement('script');sc.src='/store-next/vendor/jsqr.js';sc.onload=function(){window.jsQR?ok():no()};sc.onerror=no;document.head.appendChild(sc)})}
 function scanStop(){if(scanRaf)cancelAnimationFrame(scanRaf);scanRaf=0;if(scanStream){scanStream.getTracks().forEach(function(t){t.stop()});scanStream=null}}
-function scanClose(){scanStop();scanAsk=null;var o=document.querySelector('.pk-scan');if(o)o.remove()}
+function scanClose(){scanStop();scanAsk=null;vialAsk=null;var o=document.querySelector('.pk-scan');if(o)o.remove()}
 function orderFromScan(text){var t=String(text||'').trim(),m=t.match(/\/unbox\/([A-Za-z0-9._~-]{6,})/);
   if(m){var k=m[1];return all.find(function(o){return o.unbox_key===k})||null}
   var id=t.toUpperCase().match(/\b(GLP|ZDR|PEP)-?([0-9A-F]{10})\b/);if(id){var full=id[1]+'-'+id[2];return all.find(function(o){return o.id===full})||{id:full,missing:true}}
@@ -1707,7 +1707,7 @@ function swapsFor(x,have){have=have||vialCount(x,true);var hk=Object.keys(have).
     var need=vialCount(y,false);return Object.keys(need).every(function(n){return (have[n]||0)>=need[n]})})
    .map(function(y){var need=vialCount(y,false),used=Object.keys(need).reduce(function(n,k){return n+need[k]},0);return {o:y,left:tot-used}})
    .sort(function(a,b){return (a.left-b.left)||((a.o.paid||a.o.created||0)-(b.o.paid||b.o.created||0))}).slice(0,3)}
-function scanAskClose(){scanAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-check');if(a)a.remove()}
+function scanAskClose(){scanAsk=null;vialAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-check');if(a)a.remove()}
 function markBoxPacked(o){delete o.box_check;var n=Date.now();saved[o.id]={fp:fp(o),t:allTicks(o),start:n,at:n};save(saved);syncPacked(o,true,null);scanPackN++}
 function unpackBox(o){if(saved[o.id]){delete saved[o.id];save(saved)}if(o.packed)syncPacked(o,false);render()}
 // Ticks for only what was checked (by vial name), so a box can be saved half-done.
@@ -1716,15 +1716,33 @@ function ticksFor(o,got){var left={},t={};Object.keys(got).forEach(function(k){l
 // missing so then we can see if theres another order that needs to be filled that has the same stuff" · "its gotta be beautiful").
 // Nothing is marked until every item is ticked. Anything left unticked is "missing", and the orders that need only what IS
 // ticked (and aren't waiting on anything) are offered, so the box can go out today.
+// Scan each vial into the box (Jonah, 1 Dec 2026: "we tie it up to our phone and have our own like zebra scanner … we use the
+// peptide vials with the qr code and use that to scan them in"). Every vial label's QR is glowglps.com/v/<product id>. While a
+// box is open for checking, each vial QR counts one of that product (matched by stock pile, so a kit vial or a Zader twin counts
+// for its single). A vial that isn't in this box, or one too many, buzzes red and counts nothing. Holding one vial in view counts
+// it once; take it away and show the next.
+var vialAsk=null,vialSeen={},namePools=null;
+function beepBad(){if(!soundOn)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var t=actx.currentTime;[0,.16].forEach(function(d){var o=actx.createOscillator(),g=actx.createGain();o.type='square';o.frequency.value=220;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.15,t+d+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d+.13);o.connect(g);g.connect(actx.destination);o.start(t+d);o.stop(t+d+.14)})}catch(e){}}
+function beepOk(){if(!soundOn)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var t=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=1320;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.2,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.12);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+.13)}catch(e){}}
+function normName(n){return String(n||'').replace(/ · Kit of \d+$/,'').toLowerCase().replace(/[^a-z0-9]+/g,'')}
+function poolOfName(n){if(!namePools){namePools={};products.forEach(function(p){var k=normName(p.name);if(!(k in namePools))namePools[k]=poolOf(p.id)})}return namePools[normName(n)]||null}
+function vialFromScan(text){var m=String(text||'').match(/\/v\/(\d{1,6})(?:[\/?#]|$)/);return m?Number(m[1]):null}
+function vialScan(id,code){var nowMs=Date.now(),last=vialSeen[code]||0;vialSeen[code]=nowMs;if(nowMs-last<900)return;
+  if(!vialAsk){scanPackMsg('That’s a vial. Scan the packing slip first, then each vial.','bad');beepBad();if(navigator.vibrate)navigator.vibrate([80,60,80]);return}
+  var A=vialAsk,p=byId[id],pool=poolOf(id),label=p?String(p.name).replace(/ · Kit of \d+$/,''):'Product '+id;
+  var rows=A.names.filter(function(n){return pool&&poolOfName(n)===pool}),open=rows.filter(function(n){return A.got[n]<A.want[n]});
+  if(!rows.length){A.say('❌ Not in this box: '+label,'bad');beepBad();if(navigator.vibrate)navigator.vibrate([80,60,80]);return}
+  if(!open.length){var n0=rows[0];A.say('✋ Already have all '+A.want[n0]+' '+n0+'. This one stays out.','bad');beepBad();if(navigator.vibrate)navigator.vibrate([80,60,80]);return}
+  var n=open[0];A.got[n]++;A.draw();A.say('✓ '+n+(A.want[n]>1?' · '+A.got[n]+' of '+A.want[n]:''),'good');beepOk();if(navigator.vibrate)navigator.vibrate(30)}
 function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');if(!ov)return;
   var want=vialCount(o,true),names=Object.keys(want),got={},waits=boxWaits(o),wasDone=isDone(o),name=(o.customer&&o.customer.name)||o.id,first=name.split(' ')[0];
   names.forEach(function(n){got[n]=0});var prior=boxCheckOk(o);if(prior&&prior.have)names.forEach(function(n){got[n]=Math.min(want[n],Number(prior.have[n])||0)});
   var el=document.createElement('div');el.className='pk-check';el.setAttribute('role','dialog');el.setAttribute('aria-label','Check what is in the box');
   var placed=o.paid||o.created;
-  el.innerHTML='<div class="ck-wrap"><div class="ck-head"><div class="ck-eye">Check this box</div><h3>'+esc(name)+'</h3><div class="ck-id">'+esc(o.id)+(placed?' · ordered '+esc(new Date(placed*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'})):'')+'</div>'+
+  el.innerHTML='<div class="ck-wrap">'+(scanStream?'<video class="ck-cam" playsinline muted autoplay aria-label="Camera: hold each vial’s QR code here"></video>':'')+'<div class="ck-head"><div class="ck-eye">Check this box</div><h3>'+esc(name)+'</h3><div class="ck-id">'+esc(o.id)+(placed?' · ordered '+esc(new Date(placed*1000).toLocaleDateString('en-US',{month:'short',day:'numeric'})):'')+'</div>'+
    (wasDone?'<div class="ck-done">✓ Already marked packed'+(o.packed&&o.packed.at?' at '+esc(new Date(o.packed.at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):'')+'. Check it again, or <button type="button" class="ck-undo">undo packed</button></div>':'')+
    '</div><div class="ck-prog"><div class="ck-bar"><i></i></div><span class="ck-count"></span></div>'+
-   '<p class="ck-hint">Tap each thing you can see in the box.</p><ul class="ck-list">'+
+   '<p class="ck-hint">Scan each vial’s QR code, or tap each thing you can see in the box.</p><div class="ck-scanmsg" aria-live="polite"></div><ul class="ck-list">'+
    names.map(function(n){var q=want[n];return '<li class="ck-row" data-n="'+esc(n)+'"><span class="ck-tick" aria-hidden="true"></span><span class="ck-name">'+esc(n)+'</span>'+
      (q>1?'<span class="ck-q"><button type="button" class="ck-minus" aria-label="One less">−</button><b class="ck-num">0/'+q+'</b><button type="button" class="ck-plus" aria-label="One more">+</button></span>':'<span class="ck-q one"><b class="ck-num">×1</b></span>')+'</li>'}).join('')+
    '</ul><button type="button" class="ck-all">Everything’s here</button>'+
@@ -1755,17 +1773,19 @@ function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');i
   el.querySelector('.ck-cancel').onclick=function(){scanAskClose();scanPackMsg('Nothing changed for '+first+'’s box. Scan the next box.','')};
   var un=el.querySelector('.ck-undo');if(un)un.onclick=function(){scanAskClose();unpackBox(o);scanPackMsg('↩ '+first+'’s box is back to not packed.','good')};
   if(!names.length){el.querySelector('.ck-hint').textContent='Everything in this order is still on the way. Nothing should be in the box yet.';el.querySelector('.ck-all').hidden=true}
+  var cam=el.querySelector('.ck-cam');if(cam&&scanStream){cam.srcObject=scanStream;cam.play().catch(function(){})}
+  vialAsk={id:o.id,names:names,want:want,got:got,draw:draw,say:function(t,cls){var m=el.querySelector('.ck-scanmsg');if(!m)return;m.textContent=t;m.className='ck-scanmsg'+(cls?' '+cls:'');clearTimeout(m._t);m._t=setTimeout(function(){m.textContent='';m.className='ck-scanmsg'},4000)}};
   draw()}
-function scanHit(text){var o=orderFromScan(text);if(!o)return false;
+function scanHit(text){var vid=vialFromScan(text);if(vid!=null){vialScan(vid,String(text));return true}if(/^https?:\/\/(www\.)?glowglps\.com\/store-next\/?$/i.test(String(text||'').trim())){var nowO=Date.now();if(nowO-(vialSeen.old||0)>1500){var t0='Old vial label: its QR doesn’t say what’s inside. Tap it on the list.';if(vialAsk)vialAsk.say(t0,'bad');else scanPackMsg(t0,'bad')}vialSeen.old=nowO;return true}var o=orderFromScan(text);if(!o)return false;
   if(scanPackMode){if(scanAsk)return true;var key=o.id,nowMs=Date.now();if(key===scanPackLast&&nowMs-scanPackAt<8000)return true;scanPackLast=key;scanPackAt=nowMs;if(navigator.vibrate)navigator.vibrate(40);
     var who=(o.customer&&o.customer.name)||'';if(o.missing){scanPackMsg('No order '+o.id+' in Packing Check.','bad');return true}
     var live=orders.find(function(x){return x.id===o.id});if(!live){scanPackMsg((who?who+' · ':'')+o.id+' isn’t waiting to be packed'+(o.status==='shipped'?' (UPS already has it)':'')+'. Nothing to mark.','bad');return true}
     scanConfirm(live);return true}
   scanClose();if(navigator.vibrate)navigator.vibrate(40);if(o.missing){toast('No order '+o.id+' in Packing Check');return true}jumpTo(o);return true}
 function scanOpen(){scanClose();var ov=document.createElement('div');ov.className='pk-scan';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Scan a packing slip');
-  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>Scan a packing slip</h3><label class="pkmode"><input type="checkbox" id="scanPackMode"'+(scanPackMode?' checked':'')+'> <b>These boxes are already packed</b> — show me what’s in each one, I confirm, it’s marked packed</label><p class="msg">'+(scanPackMode?'Scan a packed box. You’ll see what should be in it — tap Yes to mark it packed.':'Point the camera at the QR code on the slip.')+'</p><form><input name="o" maxlength="20" autocomplete="off" placeholder="Or type the order number"><button type="submit">Find</button></form></div>';
+  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>Scan a packing slip</h3><label class="pkmode"><input type="checkbox" id="scanPackMode"'+(scanPackMode?' checked':'')+'> <b>Check each box</b> — show what goes in it, scan or tap every vial, then it’s marked packed</label><p class="msg">'+(scanPackMode?'Scan a box’s packing slip. You’ll see what goes in it — then scan or tap each vial.':'Point the camera at the QR code on the slip.')+'</p><form><input name="o" maxlength="20" autocomplete="off" placeholder="Or type the order number"><button type="submit">Find</button></form></div>';
   document.body.appendChild(ov);var msg=function(t){var m=ov.querySelector('.msg');if(m)m.textContent=t};
-  ov.querySelector('#scanPackMode').addEventListener('change',function(e){scanPackMode=e.target.checked;scanPackN=0;scanPackLast='';msg(scanPackMode?'Scan a packed box. You’ll see what should be in it — tap Yes to mark it packed.':'Point the camera at the QR code on the slip.')});
+  ov.querySelector('#scanPackMode').addEventListener('change',function(e){scanPackMode=e.target.checked;scanPackN=0;scanPackLast='';msg(scanPackMode?'Scan a box’s packing slip. You’ll see what goes in it — then scan or tap each vial.':'Point the camera at the QR code on the slip.')});
   ov.querySelector('.x').addEventListener('click',scanClose);
   ov.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var v=e.target.elements.o.value;if(!scanHit(v))msg('No waiting order matches that. Check the number on the slip.')});
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){msg('This device can’t open the camera here. Type the order number below.');return}
@@ -1779,7 +1799,7 @@ function scanOpen(){scanClose();var ov=document.createElement('div');ov.classNam
         else{var w=video.videoWidth,h=video.videoHeight,k=Math.min(1,720/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);cx.drawImage(video,0,0,cv.width,cv.height);var r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});done(r&&r.data)}};
       scanRaf=requestAnimationFrame(tick)},function(){msg('The scanner didn’t load. Check the Wi-Fi, or type the order number below.')})
   },function(e){msg(e&&e.name==='NotAllowedError'?'The camera is blocked. On the iPad: Settings → Safari → Camera → Allow, then try again. Or type the order number below.':'Couldn’t open the camera. Type the order number below.')})}
-if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname))window.__pk=function(){return{orders:orders,isDone:isDone,packV:packV,isBlocked:isBlocked,fetchOrders:fetchOrders}};// local test hook only
+if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname))window.__pk=function(){return{orders:orders,isDone:isDone,packV:packV,isBlocked:isBlocked,fetchOrders:fetchOrders,scanOpen:scanOpen,scanHit:scanHit,setPackMode:function(v){scanPackMode=v}}};// local test hook only
 document.getElementById('scanSlip').addEventListener('click',scanOpen);document.getElementById('nowScan').addEventListener('click',scanOpen);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.querySelector('.pk-scan'))scanClose()});
 // iPad: tap targets for the keyboard-only actions, screen stays on while boxes are waiting, ‹ App when opened from the app.
