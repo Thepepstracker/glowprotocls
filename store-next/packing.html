@@ -1444,7 +1444,9 @@ function noScanDeadline(labelTs){var p=etParts(labelTs),d=new Date(Date.UTC(+p.y
   var guess=Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),NOSCAN_HOUR+5)/1000);var h=+etParts(guess).hour;return guess-(h-NOSCAN_HOUR)*3600}
 function scanned(o){var t=o.track||{},dl=o.delivery||{};return !!(t.first_scan_at||dl.first_scan_at||dl.delivered||t.state==='in_transit'||t.state==='delivered')}
 function noScanCandidate(o){if(o.is_test===true||o.replacement||o.manual||o.legacy_import||o.status!=='shipped'||!hasLabel(o)||scanned(o))return false;
-  var sh=o.shipment||{};if(!sh.label_created_at||sh.label_created_at<nowS()-60*86400)return false;if(String(carrierName(o)).toUpperCase()==='USPS'&&o.packed)return false;return true}
+  var sh=o.shipment||{};if(!sh.label_created_at||sh.label_created_at<nowS()-60*86400)return false;
+  // Already sent again by hand (a resend linked to this order with its own label): the old label is not a lost box (Andrea Carey, 2 Dec 2026).
+  if((typeof manuals!=='undefined'?manuals:[]).some(function(m){return m.order_id===o.id&&m.status!=='canceled'&&(m.label_url||m.tracking)&&(m.created||0)>=sh.label_created_at}))return false;if(String(carrierName(o)).toUpperCase()==='USPS'&&o.packed)return false;return true}
 function noScanList(){var n=nowS();return all.filter(function(o){return noScanCandidate(o)&&n>noScanDeadline(o.shipment.label_created_at)}).sort(function(a,b){return a.shipment.label_created_at-b.shipment.label_created_at})}
 // Ask UPS about labels at least ~20 hours old that we have no scan for (the server reuses an answer for 2 hours).
 function noScanRefresh(){if(noScanBusy||Date.now()-noScanChecked<30*60000)return;var ids=all.filter(function(o){return noScanCandidate(o)&&(o.shipment.label_created_at||0)<nowS()-20*3600}).map(function(o){return o.id});

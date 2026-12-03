@@ -21,6 +21,7 @@ const TASKS={
  restock:{name:'Back-in-stock alerts',every:300,help:'When a sold-out product is back in stock, everyone who tapped “Notify me” on it gets one email (and a phone alert if they have the Glow Lab app with alerts on), oldest request first. 8 AM–9 PM Eastern. Requests are saved while this is OFF and go out when it’s switched on.'},
  birthdays:{name:'Birthday gifts',every:3600,help:'At the start of each customer’s birthday month (9 AM–8 PM Eastern), adds Glow Points by level (Blue 100, Rose 150, Gold 250, Purple 400, Diamond 600) and emails them. Once a year. A birthday added within 2 weeks of its month starts the next year. Unsubscribed customers still get the points, just no email.'},
  reviews:{name:'Review requests',every:3600,help:'2 days after delivery (or 7 days after shipping), one email asks the customer to rate their order. Reviews only show on the store after you approve them in Management → Growth. Needs STORE_POSTAL_ADDRESS set.'},
+ inbox:{name:'Buyer email replies',every:120,help:'Answers new emails in your Gmail inbox from real buyers (their email is on a store order), in your voice, from the real order facts: status, UPS tracking, invoice links. Sent from your own address in the same thread, labeled “Glow replied”. Refunds, re-ships, damage and complaints still get a kind reply saying you are on it, and you get an alert. People who never ordered are left alone. 7 AM–10 PM Eastern, at most 60 a day. Connect Gmail below first.'},
  subscriptions:{name:'Subscribe & save orders',every:3600,help:'Two days before each subscription’s ship date (10 AM–6 PM Eastern), makes the repeat order at the customer’s tier price and charges their saved card through Stripe. Emails the customer 3 days before each charge. Confirms first payments made on Stripe Checkout. While this is OFF, customers cannot start a subscription in the bag. A declined card is flagged; it is never charged twice.'}
 };
 const STEPS=[{key:'d1',days:1},{key:'d3',days:3},{key:'d6',days:6,last:true}];
@@ -70,6 +71,7 @@ async function runTask(key){
  if(key==='checkouts')return require('./growth.cjs').checkouts();
  if(key==='birthdays')return require('./glow-levels.cjs').birthdays();
  if(key==='restock')return require('./shop-extras.cjs').restocks();
+ if(key==='inbox')return require('./inbox-replies.cjs').run();
  if(key==='holds')return require('./waiting-on.cjs').emailsRun();
 }
 let running=false;

@@ -7,7 +7,7 @@ const html=fs.readFileSync(__dirname+'/../../store-next/packing.html','utf8');
 const grab=name=>{const i=html.indexOf('function '+name+'(');assert.ok(i>0,name+' not found');
  let d=0,j=html.indexOf('{',i);for(let k=j;k<html.length;k++){const c=html[k];if(c==='{')d++;else if(c==='}'){d--;if(!d)return html.slice(i,k+1)}}throw new Error('unbalanced '+name)};
 const t=s=>Math.floor(Date.parse(s)/1000);
-const load=now=>{const ctx=vm.createContext({Intl,Date,Math,Number,String});vm.runInContext(['var NOSCAN_HOUR=18,all=[];function nowS(){return '+now+'}',...['etParts','noScanDeadline','hasLabel','carrierName','scanned','noScanCandidate','noScanList','needsPacking'].map(grab)].join('\n'),ctx);return ctx};
+const load=now=>{const ctx=vm.createContext({Intl,Date,Math,Number,String});vm.runInContext(['var NOSCAN_HOUR=18,all=[],manuals=[];function nowS(){return '+now+'}',...['etParts','noScanDeadline','hasLabel','carrierName','scanned','noScanCandidate','noScanList','needsPacking'].map(grab)].join('\n'),ctx);return ctx};
 const run=(ctx,src)=>vm.runInContext(src,ctx);
 const order=(labelAt,extra={})=>({id:'GLP-X',is_test:false,status:'shipped',customer:{name:'A'},shipment:{label_url:'https://x',label_created_at:t(labelAt),carrier:'ups',carrier_name:'UPS'},...extra});
 const list=(ctx,orders)=>{ctx.all=orders;return run(ctx,'noScanList().map(function(o){return o.id})')};
@@ -37,3 +37,10 @@ test('not flagged before the deadline, or once UPS scanned or delivered it',()=>
 test('a fresh Shippo purchase without a link stays on the packing list so it gets printed',()=>{const c=load(t('2026-12-03T15:00:00Z'));
  const o={id:'GLP-N',is_test:false,status:'shipped',shipment:{carrier:'ups',label_created_at:t('2026-12-03T14:00:00Z'),shippo_transaction_id:'c'.repeat(32)}};
  assert.equal(run(c,'needsPacking('+JSON.stringify(o)+')'),true);});
+
+test('a box already sent again by hand (resend with its own label) is not flagged again',()=>{const c=load(t('2026-12-03T23:30:00Z'));
+ const old={id:'GLP-676A611002',is_test:false,status:'shipped',customer:{name:'Andrea Carey'},shipment:{carrier:'ups',label_created_at:t('2026-11-15T19:33:00Z'),shippo_transaction_id:'a'.repeat(32)}};
+ c.manuals=[{id:'SHIP-633184CC78',order_id:'GLP-676A611002',status:'open',created:t('2026-12-03T04:00:00Z'),label_url:'https://x',tracking:'1Z3G52C30200002917'}];
+ assert.deepEqual(list(c,[old]),[]);
+ c.manuals=[{id:'SHIP-X',order_id:'GLP-676A611002',status:'canceled',created:t('2026-12-03T04:00:00Z'),label_url:'https://x'}];
+ assert.deepEqual(list(c,[old]),['GLP-676A611002'],'a canceled resend does not count');});

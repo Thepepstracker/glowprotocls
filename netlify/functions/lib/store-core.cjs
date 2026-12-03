@@ -206,6 +206,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path==='/live/ping'||path==='/admin/live'||path.startsWith('/admin/live/')){const r=await require('./live.cjs').route(path,body,h,method,{session});if(r)return r}
  // Website chat (Jonah, 25 Nov 2026): the Glow chat bubble and its Management inbox. See chatbot.cjs.
  if(path==='/chat'||path==='/chat/status'||path==='/chat/handoff'||path.startsWith('/admin/chat')){const r=await require('./chatbot.cjs').route(path,body,h,method,{session});if(r)return r}
+ // Buyer email replies (Jonah, 3 Dec 2026): Gmail answers to real buyers. Owner only. See inbox-replies.cjs.
+ if(path.startsWith('/admin/inbox')){const r=await require('./inbox-replies.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path==='/admin/end-of-day'){const r=await require('./end-of-day.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path.startsWith('/admin/black-friday')){const r=await require('./black-friday.cjs').route(path,body,h,method,{session});if(r)return r}
  // Print log (Jonah, 9 Nov 2026): which labels and packing slips have been printed. See print-log.cjs.
