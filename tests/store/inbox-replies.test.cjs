@@ -12,26 +12,33 @@ const NOON=Math.floor(Date.UTC(2026,11,3,17,0,0)/1000); // 12 PM Eastern
 const b64=t=>Buffer.from(t,'utf8').toString('base64url');
 function msg(id,thread,{from,subject='Klarna?',text,date=NOON*1000,headers=[],labels=['INBOX']}){return{id,threadId:thread,internalDate:String(date),labelIds:labels,payload:{mimeType:'text/plain',headers:[{name:'From',value:from},{name:'Subject',value:subject},{name:'Message-ID',value:'<'+id+'@mail.example>'},...headers],body:{data:b64(text)}}}}
 // Fake Gmail + Claude
-let mail={},threads={},sent=[],modified=[],claudeCalls=[],claudeScript=[];
+let mail={},threads={},sent=[],drafts=[],modified=[],claudeCalls=[],claudeScript=[];
 inbox._setFetch(async(url,opts={})=>{const u=String(url);const j=x=>({ok:true,status:200,json:async()=>x});
  if(u.startsWith('https://oauth2.googleapis.com/token')){const p=new URLSearchParams(opts.body);if(p.get('grant_type')==='refresh_token')return j({access_token:'at',expires_in:3600});
   const idt='x.'+Buffer.from(JSON.stringify({email:p.get('code')==='good'?'jonah@glowglps.com':'someone@else.com',email_verified:true})).toString('base64url')+'.y';return j({refresh_token:'rt',access_token:'at',scope:'https://www.googleapis.com/auth/gmail.modify openid email',id_token:idt})}
- if(u.startsWith('https://api.anthropic.com')){const body=JSON.parse(opts.body);claudeCalls.push(body);const step=claudeScript.shift();if(!step)throw new Error('no scripted claude');return j(step(body))}
+ if(u.startsWith('https://api.anthropic.com')){const body=JSON.parse(opts.body);claudeCalls.push(body);const step=claudeScript.shift();if(!step)throw new Error('no scripted claude');const r=step(body);if(r&&r.__status)return{ok:false,status:r.__status,json:async()=>r.json};return j(r)}
  const g=u.replace('https://gmail.googleapis.com/gmail/v1/users/me','');
  if(g.startsWith('/messages?'))return j({messages:Object.values(mail).filter(m=>!(m.labelIds||[]).includes('SENT')&&!(m.labelIds||[]).includes('L1')).map(m=>({id:m.id,threadId:m.threadId}))});
+ if(g==='/drafts'){const b=JSON.parse(opts.body);drafts.push({threadId:b.message.threadId,raw:Buffer.from(b.message.raw,'base64url').toString('utf8')});return j({id:'d'+drafts.length})}
  if(g.startsWith('/messages/send')){const b=JSON.parse(opts.body);sent.push({threadId:b.threadId,raw:Buffer.from(b.raw,'base64url').toString('utf8')});return j({id:'sent'+sent.length,threadId:b.threadId})}
  let m=g.match(/^\/messages\/([^/?]+)\/modify/);if(m){modified.push({id:m[1],body:JSON.parse(opts.body)});mail[m[1]].labelIds.push('L1');return j({})}
  m=g.match(/^\/messages\/([^/?]+)\?/);if(m)return j(mail[m[1]]);
  m=g.match(/^\/threads\/([^/?]+)\?/);if(m)return j({id:m[1],messages:threads[m[1]].map(id=>mail[id])});
+ if(g==='/settings/sendAs')return j({sendAs:[{sendAsEmail:'jonah@glowglps.com',isDefault:true,signature:'<div><b>Jonah Szeder</b></div><div>Business and Supply Coordinator</div><div>www.glowglps.com</div>'}]});
  if(g==='/labels'&&opts.method==='POST')return j({id:'L1'});if(g==='/labels')return j({labels:[]});
  throw new Error('unexpected '+u)});
-const reply=(body,needs=false,reason='')=>()=>({stop_reason:'tool_use',content:[{type:'tool_use',id:'r1',name:'send_reply',input:{body,needs_jonah:needs,reason}}]});
-const decoded=raw=>{const [head,...rest]=raw.split('\r\n\r\n');return{head,body:Buffer.from(rest.join('').replace(/\r\n/g,''),'base64').toString('utf8')}};
+const reply=(body,needs=false,reason='',extra={})=>()=>({stop_reason:'tool_use',content:[{type:'tool_use',id:'r1',name:'send_reply',input:{body,needs_jonah:needs,reason,...extra}}]});
+const verdict=v=>body=>{assert.equal(body.tool_choice?.name,'verdict','the final check is forced to answer');return{stop_reason:'tool_use',content:[{type:'tool_use',id:'v1',name:'verdict',input:v}]}};
+const OK=verdict({ok:true});
+const decoded=raw=>{const i=raw.indexOf('\r\n\r\n'),head=raw.slice(0,i),rest=raw.slice(i+4);const bd=(head.match(/boundary="([^"]+)"/)||[])[1];
+ if(!bd)return{head,body:Buffer.from(rest.replace(/\r\n/g,''),'base64').toString('utf8'),html:''};
+ const part=t=>{const p=rest.split('--'+bd).find(x=>x.includes('Content-Type: '+t));const k=p.indexOf('\r\n\r\n');return Buffer.from(p.slice(k+4).replace(/\r\n/g,''),'base64').toString('utf8')};return{head,body:part('text/plain'),html:part('text/html')}};
 
 test('setup: a real buyer and her order',async()=>{await transaction(async s=>{
  await s.put('settings','main',{demo:false,shipping_cents:1500,free_shipping_cents:25000});
  await s.put('orders','GLP-AMY0000001',{id:'GLP-AMY0000001',created:NOON-86400,status:'awaiting_payment',is_test:false,brand:'glow',total:15800,customer:{name:'Amy Clark',email:'Amy.Clark@Example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:2}],stripe_invoice:{url:'https://invoice.stripe.com/i/test_123',status:'open'}});
  await s.put('orders','GLP-TEST000001',{id:'GLP-TEST000001',created:NOON-86400,status:'paid',is_test:true,brand:'glow',total:100,customer:{name:'Tess',email:'tess@example.org'},items:[]});
+ for(const [k,n] of [['BOB','Bob Stone'],['CAR','Cara Lane'],['DAN','Dan Moss']])await s.put('orders','GLP-'+k+'0000001',{id:'GLP-'+k+'0000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:5000,customer:{name:n,email:n.split(' ')[0].toLowerCase()+'@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:1}],tracking:'1Z999AA10123456784'});
  await s.put('integrations','gmail_inbox',{id:'gmail_inbox',email:'jonah@glowglps.com',refresh_token:'rt',connected:NOON-3600,ver:'v1'})})});
 
 test('quiet hours: nothing is read at 3 AM Eastern',async()=>{const r=await inbox.run({t:NOON-9*3600});assert.equal(r.status,'quiet_hours');assert.equal(sent.length,0)});
@@ -47,13 +54,14 @@ test('automatic emails from a buyer address are skipped',async()=>{
 
 test('a real buyer gets a reply in the same thread, from Jonah, with her real facts',async()=>{
  mail.m1=msg('m1','t3',{from:'Amy Clark <amy.clark@example.org>',subject:'Klarna?',text:'Hi I can\'t find the Klarna option on my invoice.\n\nOn Tue, Dec 2, 2026 at 9:00 AM Jonah wrote:\n> old quoted text'});threads.t3=['m1'];
- claudeScript.push(reply('Hi Amy,\n\nThank you for reaching out. Here is your card invoice: https://invoice.stripe.com/i/test_123\n\nPlease let me know if there\'s anything else I can help with.\n\nWarmly,\nJonah'));
+ claudeScript.push(reply('Hi Amy,\n\nThank you for reaching out. Here is your card invoice: https://invoice.stripe.com/i/test_123\n\nPlease let me know if there\'s anything else I can help with.\n\nWarmly,\nJonah'),OK);
  const r=await inbox.run({t:NOON});assert.equal(r.sent,1);assert.equal(sent.length,1);
  const sys=JSON.stringify(claudeCalls[0].system);assert.match(sys,/GLP-AMY0000001/);assert.match(sys,/invoice\.stripe\.com\/i\/test_123/);
  const convo=claudeCalls[0].messages[0].content;assert.match(convo,/Klarna option/);assert.doesNotMatch(convo,/old quoted text/,'quoted history is dropped');
  const {head,body}=decoded(sent[0].raw);assert.equal(sent[0].threadId,'t3');
  assert.match(head,/^To: amy\.clark@example\.org$/m);assert.match(head,/<jonah@glowglps\.com>/);assert.match(head,/^Subject: Re: Klarna\?$/m);assert.match(head,/^In-Reply-To: <m1@mail\.example>$/m);assert.match(head,/^Auto-Submitted: auto-replied$/m);
- assert.match(body,/^Hi Amy,/);assert.equal((body.match(/Warmly,/g)||[]).length,1,'one sign-off only');assert.match(body,/Warmly,\nJonah\nGlow Lab Protocols\nglowglps\.com$/);
+ assert.match(body,/^Hi Amy,/);assert.equal((body.match(/Warmly,|Best,/g)||[]).length,1,'one sign-off only');assert.match(body,/Best,\nJonah\n--\nJonah Szeder\nBusiness and Supply Coordinator\nwww\.glowglps\.com$/,'Jonah\'s own Gmail signature');
+ const {html}=decoded(sent[0].raw);assert.match(html,/<b>Jonah Szeder<\/b>/);assert.match(html,/<a href="https:\/\/invoice\.stripe\.com\/i\/test_123">/);assert.match(head,/^From: Jonah Szeder <jonah@glowglps\.com>$/m);
  assert.equal(modified[0].id,'m1');assert.deepEqual(modified[0].body.addLabelIds,['L1']);
  const v=await inbox.view();assert.equal(v.today,1);assert.equal(v.replies[0].to,'amy.clark@example.org');assert.deepEqual(v.replies[0].orders,['GLP-AMY0000001'])});
 
@@ -69,12 +77,13 @@ test('if Jonah already answered after it, nothing is sent',async()=>{
 
 test('needs Jonah: still a kind reply, flagged in the log',async()=>{
  mail.m3=msg('m3','t5',{from:'amy.clark@example.org',subject:'Broken vial',text:'One vial came cracked',date:NOON*1000+9});threads.t5=['m3'];
- claudeScript.push(reply('Hi Amy,\n\nI am so sorry one vial arrived cracked. I\'m looking into this personally and will get back to you today.',true,'Cracked vial: decide on a replacement'));
+ claudeScript.push(reply('Hi Amy,\n\nI am so sorry one vial arrived cracked. I\'m looking into this personally and will get back to you today.',true,'Cracked vial: decide on a replacement'),OK);
  await inbox.run({t:NOON+360});const v=await inbox.view();const r=v.replies.find(x=>x.subject==='Re: Broken vial');assert.ok(r.needs_jonah);assert.match(r.reason,/Cracked vial/)});
 
 test('a broken reply from Claude is never sent',async()=>{
  mail.m4=msg('m4','t6',{from:'amy.clark@example.org',subject:'Hello',text:'Quick question',date:NOON*1000+12});threads.t6=['m4'];
- claudeScript.push(reply('   '));const before=sent.length;await inbox.run({t:NOON+480});assert.equal(sent.length,before)});
+ claudeScript.push(reply('   '));const before=sent.length;await inbox.run({t:NOON+480});assert.equal(sent.length,before);
+ assert.equal((await inbox.view()).replies.some(r=>r.subject==='Re: Hello'),false,'nothing logged as sent');delete mail.m4});
 
 test('Connect Gmail only accepts jonah@glowglps.com, and only from a fresh link',async()=>{
  const {url}=await inbox.connectStart();const u=new URL(url);assert.equal(u.searchParams.get('scope'),'https://www.googleapis.com/auth/gmail.modify openid email');assert.equal(u.searchParams.get('access_type'),'offline');assert.equal(u.searchParams.get('redirect_uri'),'http://127.0.0.1:8787/store-next/admin');
@@ -91,3 +100,51 @@ test('helpers: quoted text, automatic senders, addresses',()=>{
  assert.equal(inbox.isAutomatic({payload:{headers:[{name:'From',value:'no-reply@ups.com'}]}}),true);
  assert.equal(inbox.isAutomatic({payload:{headers:[{name:'From',value:'Pat <pat@example.org>'}]}}),false);
  assert.equal(inbox.cleanBody('Hi **Pat**,\n\nThanks!\n\nWarmly,\nJonah'),'Hi Pat,\n\nThanks!')});
+
+test('the final check reads the draft against the facts before it goes out',async()=>{const review=claudeCalls.find(b=>b.tool_choice?.name==='verdict');assert.match(JSON.stringify(review.system),/GLP-AMY0000001/);assert.match(review.messages[0].content,/THE DRAFT REPLY/)});
+
+test('a thank-you with nothing to answer gets no email (logged as read)',async()=>{
+ mail.k1=msg('k1','tk',{from:'amy.clark@example.org',subject:'Re: Klarna?',text:'Thank you so much!',date:NOON*1000+20});threads.tk=['k1'];
+ claudeScript.push(reply('-',false,'',{no_reply_needed:true}));const before=sent.length,calls=claudeCalls.length;await inbox.run({t:NOON+600});
+ assert.equal(sent.length,before);assert.equal(drafts.length,0);assert.equal(claudeCalls.length,calls+1,'no final check needed');
+ const v=await inbox.view();assert.equal(v.replies[0].status,'no_reply');assert.equal(v.today,2,'thank-yous do not count toward the daily limit');
+ const before2=sent.length;await inbox.run({t:NOON+720});assert.equal(sent.length,before2,'and it is not read again')});
+
+test('the final check fixes a mistake before sending',async()=>{
+ mail.f1=msg('f1','tf',{from:'amy.clark@example.org',subject:'When?',text:'When will my order ship?',date:NOON*1000+30});threads.tf=['f1'];
+ claudeScript.push(reply('Hi Amy,\n\nYour order will arrive Friday for sure!'),verdict({ok:false,problems:['Promised a delivery day that is not in the facts'],fixed_body:'Hi Amy,\n\nThank you so much for reaching out! Your order GLP-AMY0000001 is waiting for payment. As soon as it is paid, we pack it and email you the tracking.\n\nThank you so much for choosing Glow Lab!'}));
+ const before=sent.length;await inbox.run({t:NOON+840});assert.equal(sent.length,before+1);const {body}=decoded(sent[sent.length-1].raw);
+ assert.doesNotMatch(body,/Friday/);assert.match(body,/waiting for payment/);const v=await inbox.view();assert.equal(v.replies.find(r=>r.subject==='Re: When?').fixed_by_check,true)});
+
+test('if the final check holds it, nothing is sent: it waits as a Gmail draft for Jonah',async()=>{
+ mail.h1=msg('h1','th',{from:'bob@example.org',subject:'Chargeback',text:'I will file a chargeback with my bank today',date:NOON*1000+40});threads.th=['h1'];
+ claudeScript.push(reply('Hi Amy,\n\nI am so sorry. I\'m looking into this personally and will get back to you today.',true,'Chargeback threat'),verdict({ok:false,hold:true,hold_reason:'Chargeback threat: Jonah should answer'}));
+ const before=sent.length;await inbox.run({t:NOON+960});assert.equal(sent.length,before,'not sent');assert.equal(drafts.length,1);assert.equal(drafts[0].threadId,'th');assert.match(decoded(drafts[0].raw).body,/looking into this personally/);
+ const v=await inbox.view(),h=v.replies.find(r=>r.subject==='Re: Chargeback');assert.equal(h.status,'held');assert.match(h.reason,/Chargeback/)});
+
+test('if the best model is not available on the key, it falls back to the chat model',async()=>{
+ mail.x1=msg('x1','tx',{from:'cara@example.org',subject:'Hours?',text:'Do you ship on Saturdays?',date:NOON*1000+50});threads.tx=['x1'];
+ claudeScript.push(()=>({__status:404,json:{error:{message:'model: claude-opus-5-5 not found'}}}),reply('Hi Amy,\n\nThank you so much for reaching out! Orders ship with UPS on business days.\n\nThank you so much for choosing Glow Lab!'),OK);
+ const start=claudeCalls.length,before=sent.length;await inbox.run({t:NOON+1080});assert.equal(sent.length,before+1);
+ assert.equal(claudeCalls[start].model,'claude-opus-5-5');assert.equal(claudeCalls[start+1].model,'claude-sonnet-5-5');assert.equal(claudeCalls[start+2].model,'claude-sonnet-5-5')});
+
+test('preview writes and checks replies for recent buyer mail without sending or saving anything',async()=>{
+ const before={sent:sent.length,drafts:drafts.length,log:(await inbox.view()).replies.length,mods:modified.length};
+ claudeScript.push(reply('Hi Amy,\n\nPreview reply one.'),OK,reply('Hi Amy,\n\nPreview reply two.'),OK);
+ const r=await inbox.preview({count:2});assert.equal(r.previews.length,2);assert.equal(r.previews[0].result,'send');assert.match(r.previews[0].final,/Best,\nJonah\n--\nJonah Szeder/);
+ assert.equal(sent.length,before.sent);assert.equal(drafts.length,before.drafts);assert.equal(modified.length,before.mods);assert.equal((await inbox.view()).replies.length,before.log)});
+
+test('the live UPS check, re-sent packages and Jonah\'s product facts and allowed promises go to Claude',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-DAN0000001',{...(await s.get('orders','GLP-DAN0000001')),tracking:'1Z999AA10123456784',shipment:{carrier:'ups',tracking:'1Z999AA10123456784'}});
+  await s.put('manual_shipments','SHIP-T1',{id:'SHIP-T1',order_id:'GLP-DAN0000001',status:'open',reason:'resend',items:[{name:'KPV · 10 mg',quantity:1}],tracking:'1Z999AA10999999999',created:NOON-3600})});
+ const tracked=[];inbox._setTrack(async n=>{tracked.push(n);return{state:'delivered',status_text:'Delivered',delivered_date:'2026-12-01',delivered_time:'12:46 PM',delivered_location:'Front Door'}});
+ await call('/admin/inbox/settings',{facts:'Nasal sprays: the liquid base is normal 0.9% saline.',promises:'Broken vial: we ship a replacement right away.'},(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD})).headers['Set-Cookie'].split(';')[0]);
+ mail.u1=msg('u1','tu',{from:'Dan <dan@example.org>',subject:'Where is it?',text:'Where is my order?',date:NOON*1000+60});threads.tu=['u1'];
+ claudeScript.push(reply('Hey there Dan!\n\nI just checked and it was delivered December 1 at 12:46 PM at your front door.\n\nHave an incredible week!'),OK);
+ const start=claudeCalls.length;await inbox.run({t:NOON+1200});const sys=JSON.stringify(claudeCalls[start].system);
+ assert.deepEqual(tracked,['1Z999AA10123456784']);assert.match(sys,/live_ups_check/);assert.match(sys,/12:46 PM/);assert.match(sys,/Front Door/);
+ assert.match(sys,/sent_again/);assert.match(sys,/1Z999AA10999999999/);assert.match(sys,/0\.9% saline/);assert.match(sys,/Broken vial: we ship a replacement right away/);
+ assert.match(JSON.stringify(claudeCalls[start+1].system),/Broken vial: we ship a replacement/,'the final check knows the allowed promises too');
+ const v=await inbox.view();assert.match(v.facts,/saline/);assert.match(v.promises,/replacement/)});
+
+test('defaults: saline fact and the broken-vial promise are there before Jonah edits anything',async()=>{const n=await transaction(s=>s.get('integrations','inbox_settings'));const d=await transaction(async s=>{await s.remove('integrations','inbox_settings');return inbox.notes(s)});assert.match(d.facts,/0\.9% saline/);assert.match(d.promises,/replacement vial right away/);if(n)await transaction(s=>s.put('integrations','inbox_settings',n))});
