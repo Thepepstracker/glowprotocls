@@ -86,6 +86,7 @@ button:disabled{opacity:.45;cursor:default}
 .tag.new{background:#5b3fd6;color:#fff}
 .tag.pf{background:#1b1b1b;color:#c9a24b}
 .tag.shirt{background:#1f4fd8;color:#fff}.shirtline{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#e9efff;border:2px solid #1f4fd8;font-weight:800;color:#12308a}
+.noscan{background:#fdecec;border:3px solid #c62828;border-radius:12px;padding:10px 12px;margin:10px 0}.noscan h3{margin:0 0 6px;color:#8e1111;font-size:18px}.noscan table{width:100%;font-size:14px;border-collapse:collapse}.noscan td{padding:5px 6px;border-top:1px solid #f3c4c4;vertical-align:middle}.noscan .why{color:#8e1111}.noscan small{color:#6b2a2a}.nolink{color:#a3141a;font-weight:700}
 .shirts{background:#eef3ff;border:2px solid #1f4fd8;border-radius:12px;padding:10px 12px;margin:10px 0}.shirts summary{cursor:pointer;font-weight:800;color:#12308a}.shirts table{width:100%;margin-top:8px;font-size:14px}.shirts td{padding:4px 6px;border-top:1px solid #d5def7}.shirts .go2{color:#1a7f3c;font-weight:700}.shirts .mail{color:#b3261e;font-weight:700}
 .tag.lbl{background:#e2efe5;color:var(--ok)}
 .tag.nolbl{background:#f3e6e1;color:var(--warn)}
@@ -426,6 +427,7 @@ body:has(#now:not([hidden])){padding-bottom:150px}
     <button id="printLabels" title="Opens every label for orders you have not checked yet">Open all labels</button><button id="printSlips" title="Packing slips for every order not checked yet (4×6, same as labels)">🧾 Print slips</button><button id="bigscreen" class="mini" aria-pressed="false" title="Huge text for the packing table (B)">🖥️ Big screen</button>
     <button id="sound" class="mini" aria-pressed="true" title="Sounds for new orders and finished boxes">🔔 Sound on</button> <button id="autoprint" class="mini" aria-pressed="false" title="Turn on only on the computer next to the label printer">🖨️ Auto-print off</button><button id="notify" class="mini" title="Pop-up on this computer when a new order comes in, even when this tab is in the background">🛎️ Turn on order pop-ups</button><button id="testPing" class="mini" title="Show what a new-order alert looks like">Test alert</button>
   </div>
+  <div id="noscan"></div>
   <div id="buyAll"></div>
   <div id="shirts"></div>
   <div id="incoming"></div>
@@ -565,7 +567,7 @@ function setTick(o,key,on){var was=isDone(o),s=saved[o.id];if(!s||!sameFp(s.fp,o
 function syncPacked(o,on,secs){if(on)o.packed={at:Math.floor(Date.now()/1000),by:'you',fp:fp(o),seconds:secs?Math.round(secs):null};else delete o.packed;
   fetch(o.manual?'/api/admin/manual-shipment/packed':'/api/admin/order/packed',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:o.id,packed:!!on,fp:fp(o),seconds:secs||null})}).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(d){if(d&&d.packed)o.packed=d.packed;render();if(on&&d&&d.packed)toast('📦 Packed — '+((o.customer&&o.customer.name)||'the customer').split(' ')[0]+'\'s tracking page now says '+(o.status==='shipped'?'Packed and labeled':'Packed'))},function(){toast(on?'Saved on this computer — could not tell the store it is packed yet':'Could not clear packed in the store')})}
 function isDoneWith(o,s){var n=0;Object.keys(s.t).forEach(function(k){if(s.t[k])n++});return n>=units(o)}
-function hasLabel(o){return !!(o.shipment&&o.shipment.label_url)}
+function hasLabel(o){return !!(o.shipment&&(o.shipment.label_url||o.shipment.shippo_transaction_id))} // a Shippo purchase whose link never arrived still has a label: Send to printer reads it back (Andrea Carey, 15 Nov 2026)
 // What the customer's order page says right now. Packing a box updates it straight away.
 // Referral (friend link): who shared it and whether their 200 points went on. The store adds them by itself when the order is marked paid.
 function referLine(o){if(!o.referred_by)return '';var r=o.referrer||{},who=(r.name||r.email||'a customer'),first=String(who).split(' ')[0];
@@ -646,7 +648,7 @@ function render(){setTimeout(fitNowBar,0);computeGoFirst();
   var rs=restockRows().filter(function(x){return x.status==='out'||x.status==='now'}).length,nr=document.getElementById('nRestock');nr.textContent=rs;nr.className='n'+(rs?' red':'');
   document.getElementById('chips').style.display=(view==='pick'||view==='restock'||view==='stats'||view==='calls'||view==='ship'||view==='count')?'none':'';document.getElementById('shipPanel').hidden=view!=='ship';
   weekBanner();todayNums(todo,st);var nc=callList().filter(function(c){return !callDone(c)}).length,ncb=document.getElementById('nCalls');ncb.textContent=nc;
-  alerts();buyAllBox();shirtBox();incomingBox();
+  alerts();noScanBox();buyAllBox();shirtBox();incomingBox();
   var out=document.getElementById('out');
   if(view==='ship'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=shipList();return}
   if(view==='count'){document.getElementById('now').hidden=true;lastTarget='';if(!document.querySelector('#out .inv')||invDirty||!inv){invDirty=false;out.innerHTML=invView()}return}
@@ -1079,7 +1081,7 @@ function card(o){
   var notes=[o.staff_note,o.note,o.notes,o.customer_note].concat((o.staff_notes||[]).map(function(n){return n&&n.text?'📝 '+n.text+(n.author?' — '+n.author:''):''})).filter(function(v){return typeof v==='string'&&v.trim()});
   var n=tickCount(o),u=units(o),paidAt=o.paid||o.created||0;
   var tags=brand+(o.ships_with?'<span class="tag cust" title="Two Subscribe &amp; save packages for the same person, same address, same day. Pack them in one box with one label.">📦 SAME BOX AS '+esc(o.ships_with)+'</span>':'')+(o.member_priority===true&&!o.replacement?'<span class="tag pf" title="Skool member who picked Packed first">⭐ PACK FIRST</span>':'')+(done?'':goFirstTag(o))+shirtTag(o)+planTag(o)+custTag(o)+(isNew(o)?'<span class="tag new">NEW</span>':'')+(done?'<span class="tag done">'+(o.packed?'📦 PACKED'+(o.packed.by&&o.packed.by!=='you'?' BY '+esc(String(o.packed.by).toUpperCase()):'')+(o.packed.at?' · '+esc(new Date(o.packed.at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):''):'CHECKED')+'</span>':'')+(isSkipped(o)?'<span class="tag" style="background:#e9e4f7;color:#4b3a8a">SKIPPED</span>':'')+(blk?'<span class="tag red">WAITING ON STOCK</span>':'')+(o.hold&&o.hold.lines&&o.hold.lines.length?'<span class="tag held" title="Management → Ship &amp; stock → Waiting on">⏳ '+(heldAll(o)?'ON HOLD':'PART ON HOLD')+' · '+esc(heldNames(o).toUpperCase())+'</span>':'')+(o.replacement?'<span class="tag amber">REPLACEMENT</span>':'')+(o.manual?'<span class="tag manual">📮 '+esc(SN_REASONS[o.manual.reason]||'SHIPMENT').toUpperCase()+'</span>':'')+(o.referred_by?'<span class="tag refer">🤝 REFERRAL</span>':'')+(hasLabel(o)?'<span class="tag lbl">LABEL READY</span>':'<span class="tag nolbl">NO LABEL</span>')+(isLate(o)?'<span class="tag red">'+ago(paidAt).toUpperCase()+' WAITING</span>':'');
-  var ship=o.manual&&!hasLabel(o)?manualBuyBox(o):!hasLabel(o)&&canBuy(o)&&!heldAll(o)?buyBox(o):hasLabel(o)?'<div class="ship"><a class="lbtn" data-plabel="'+esc(o.id)+'" href="'+esc(o.shipment.label_url)+'" target="_blank" rel="noopener">🏷️ Print label</a><button class="mini" data-dl="'+esc(o.id)+'" title="Saves the label and packing slip to Downloads; the Mac helper prints both on the label printer">🖨️ Send to printer</button><span>'+esc(o.shipment.service||carrierName(o))+'</span>'+(o.tracking?'<span>'+trkLink(o.tracking)+'</span><button class="mini" data-copy="'+esc(o.tracking)+'">Copy tracking</button>':'')+'</div>':'';
+  var ship=o.manual&&!hasLabel(o)?manualBuyBox(o):!hasLabel(o)&&canBuy(o)&&!heldAll(o)?buyBox(o):hasLabel(o)?'<div class="ship">'+(o.shipment.label_url?'<a class="lbtn" data-plabel="'+esc(o.id)+'" href="'+esc(o.shipment.label_url)+'" target="_blank" rel="noopener">🏷️ Print label</a>':'<span class="nolink">⚠️ Label file not saved · tap Send to printer to get it from Shippo</span>')+'<button class="mini" data-dl="'+esc(o.id)+'" title="Saves the label and packing slip to Downloads; the Mac helper prints both on the label printer">🖨️ Send to printer</button><span>'+esc(o.shipment.service||carrierName(o))+'</span>'+(o.tracking?'<span>'+trkLink(o.tracking)+'</span><button class="mini" data-copy="'+esc(o.tracking)+'">Copy tracking</button>':'')+'</div>':'';
   if(o.manual&&hasLabel(o))ship=ship.slice(0,-6)+manualEmailBtn(o)+'</div>';
   return '<section class="order s-'+packState(o)+(done?' done':'')+(blk?' blocked':'')+(goFirstIds[o.id]&&!done?' gofirst':'')+'" data-id="'+esc(o.id)+'"><div class="oh"><div><span class="oid">'+esc(o.id)+'</span>'+statusTag(o)+speedTag(o)+tags+'<div class="who">'+esc(c.name)+'</div><div class="addr">'+esc([c.address,c.address2,c.city,(c.state||'')+' '+(c.zip||'')].filter(Boolean).join(', '))+'</div>'+(o.replacement||o.manual?'':'<div class="sees">👀 Customer sees: <b>'+esc(custSees(o))+'</b></div>')+''+referLine(o)+'</div><div class="small">'+(o.manual?'Made':'Paid')+' '+esc(when(paidAt))+' · '+ago(paidAt)+' ago<br>'+u+' item'+(u===1?'':'s')+' total</div></div>'
     +(o.replacement?'<div class="small">Why: '+esc(o.replacement)+'</div>':'')+(o.manual?'<div class="small">'+esc(manualWhy(o.manual))+'</div>':'')+'<ul class="items">'+rows+'</ul>'
@@ -1134,7 +1136,7 @@ function snKey(){var a=new Uint8Array(12);(window.crypto||window.msCrypto).getRa
 function manualWhy(m){return 'Why: '+(SN_REASONS[m.reason]||m.reason)+(m.order_id?' · for '+m.order_id:'')+(m.note?' · '+m.note:'')+(m.parcel?' · box '+m.parcel.length+'×'+m.parcel.width+'×'+m.parcel.height+' in, '+m.parcel.weight_lb+' lb':'')+(m.created_by?' · made by '+m.created_by:'')}
 function manualCards(list){var cut=nowS()-5*86400;return list.filter(function(m){return m.status!=='canceled'&&(m.created>cut||!m.tracking||!m.packed)}).map(manualCard)}
 function manualCard(m){return {id:m.id,manual:m,brand:'glow',is_test:false,customer:m.to,paid:m.created,created:m.created,status:m.tracking?'shipped':'paid',
-  items:(m.items&&m.items.length)?m.items:[{id:'note',name:m.note||'See note',quantity:1}],shipment:m.tracking?{label_url:m.label_url,service:m.service,label_created_at:m.label_created_at,carrier:m.carrier}:null,tracking:m.tracking||'',packed:m.packed||null}}
+  items:(m.items&&m.items.length)?m.items:[{id:'note',name:m.note||'See note',quantity:1}],shipment:m.tracking?{label_url:m.label_url,shippo_transaction_id:m.shippo_transaction_id,service:m.service,label_created_at:m.label_created_at,carrier:m.carrier}:null,tracking:m.tracking||'',packed:m.packed||null}}
 var snStops={};
 function manualBuyBox(o){var m=o.manual,def=svcChoice[o.id]||defaultService(o),ps=snStops[o.id];
   var opts=BUY_SERVICES.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===def?' selected':'')+'>'+esc(x[1])+'</option>'}).join('');
@@ -1269,7 +1271,7 @@ function fetchOrders(quiet){
   }).then(function(d){
     var before={};orders.forEach(function(o){before[o.id]=1});var hadData=lastLoad>0;
     all=d.orders||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
-    zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);orders=all.filter(needsPacking).concat(replacementCards(all)).concat(manualCards(manuals)).sort(function(a,b){return ((a.member_priority===true&&!a.replacement?0:1)-(b.member_priority===true&&!b.replacement?0:1))||((a.paid||a.created||0)-(b.paid||b.created||0))});
+    zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);setTimeout(noScanRefresh,1500);orders=all.filter(needsPacking).concat(replacementCards(all)).concat(manualCards(manuals)).sort(function(a,b){return ((a.member_priority===true&&!a.replacement?0:1)-(b.member_priority===true&&!b.replacement?0:1))||((a.paid||a.created||0)-(b.paid||b.created||0))});
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
     if(!hadData){orders.forEach(function(o){seen[o.id]=1});lsSet(SEEN,seen)}
@@ -1431,6 +1433,28 @@ function planTag(o){var x=planMap[o.id];if(!x||x.st==='now')return '';
 // Coming in, kept small (Jonah, 28 Nov 2026: "make it more simple and not as big"; "can you confirm the not on order things,
 // i think some of them are wrong"). "Short" now means: not enough on the shelf even after every delivery on order, and each
 // line says how many are on order, so a partly ordered item never reads as "not on order".
+// Never again (Jonah, 2 Dec 2026, after Andrea Carey's box sat for 17 days: "let's build a system so this doesn't happen again").
+// A box whose label is past the next business day at 6 PM Eastern, that UPS has still never scanned, shows in a red box at the
+// top of the page until UPS scans it. The page asks UPS (through Shippo) about likely candidates by itself, at most every
+// 30 minutes, so nobody has to open the Calls tab first.
+var NOSCAN_HOUR=18,noScanChecked=0,noScanBusy=false;
+function etParts(ts){var f=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',weekday:'short',hour:'2-digit',hour12:false});var o={};f.formatToParts(new Date(ts*1000)).forEach(function(p){o[p.type]=p.value});return o}
+// Seconds since epoch for 6 PM Eastern on the first weekday after the day the label was made.
+function noScanDeadline(labelTs){var p=etParts(labelTs),d=new Date(Date.UTC(+p.year,+p.month-1,+p.day,12));do{d=new Date(d.getTime()+86400000)}while(d.getUTCDay()===0||d.getUTCDay()===6);
+  var guess=Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),NOSCAN_HOUR+5)/1000);var h=+etParts(guess).hour;return guess-(h-NOSCAN_HOUR)*3600}
+function scanned(o){var t=o.track||{},dl=o.delivery||{};return !!(t.first_scan_at||dl.first_scan_at||dl.delivered||t.state==='in_transit'||t.state==='delivered')}
+function noScanCandidate(o){if(o.is_test===true||o.replacement||o.manual||o.legacy_import||o.status!=='shipped'||!hasLabel(o)||scanned(o))return false;
+  var sh=o.shipment||{};if(!sh.label_created_at||sh.label_created_at<nowS()-60*86400)return false;if(String(carrierName(o)).toUpperCase()==='USPS'&&o.packed)return false;return true}
+function noScanList(){var n=nowS();return all.filter(function(o){return noScanCandidate(o)&&n>noScanDeadline(o.shipment.label_created_at)}).sort(function(a,b){return a.shipment.label_created_at-b.shipment.label_created_at})}
+// Ask UPS about labels at least ~20 hours old that we have no scan for (the server reuses an answer for 2 hours).
+function noScanRefresh(){if(noScanBusy||Date.now()-noScanChecked<30*60000)return;var ids=all.filter(function(o){return noScanCandidate(o)&&(o.shipment.label_created_at||0)<nowS()-20*3600}).map(function(o){return o.id});
+  noScanChecked=Date.now();if(!ids.length)return;noScanBusy=true;var chunks=[];for(var i=0;i<ids.length&&i<100;i+=25)chunks.push(ids.slice(i,i+25));
+  chunks.reduce(function(p,c){return p.then(function(){return fetch('/api/admin/orders/track',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({ids:c})}).then(function(r){return r.ok?r.json():{}}).then(function(d){var tr=(d&&d.track)||{};Object.keys(tr).forEach(function(id){var o=all.find(function(x){return x.id===id});if(o&&tr[id]&&tr[id].state!=='error')o.track=tr[id]})})})},Promise.resolve()).catch(function(){}).then(function(){noScanBusy=false;stuckList=all.filter(isStuck);render()})}
+function noScanBox(){var el=document.getElementById('noscan');if(!el)return;var l=noScanList();if(!l.length){el.innerHTML='';return}
+  var age=function(o){var d=Math.floor((nowS()-o.shipment.label_created_at)/86400);return d<1?'today':d===1?'1 day ago':d+' days ago'};
+  el.innerHTML='<div class="noscan" role="alert"><h3>🚨 '+l.length+' box'+(l.length===1?'':'es')+' UPS has never scanned</h3><small>The label was made, but the box never reached UPS. Find each one: pack it and drop it off today, or call the customer.</small><table>'+
+    l.map(function(o){var c=o.customer||{},t=o.track||{};return '<tr><td><b>'+esc(c.name||o.id)+'</b><br><small>'+esc(o.id)+' · '+esc([c.city,c.state].filter(Boolean).join(', '))+'</small></td><td class="why">Label '+esc(age(o))+(o.shipment.label_url?'':' · <b>label never saved, never printed</b>')+'<br><small>'+esc(t.details||'UPS: label created, not received')+'</small></td><td><button class="mini" data-dl="'+esc(o.id)+'">🖨️ Reprint label + slip</button> <button class="mini" data-findorder="'+esc(o.id)+'">Find</button></td></tr>'}).join('')+'</table></div>'}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-findorder]');if(!b)return;var s=document.getElementById('search');if(s){s.value=b.dataset.findorder;query=b.dataset.findorder;chip='all';render();s.scrollIntoView({block:'center'})}});
 function incomingBox(){var el=document.getElementById('incoming');if(!el)return;if((view!=='todo'&&view!=='all')||!planSum){el.innerHTML='';return}
   var ships=((incoming&&incoming.shipments)||[]).filter(function(x){return x.status!=='received'}),tday=ships.filter(incToday);
   var short=Object.keys(planSum.short).map(function(k){return {k:k,n:planSum.short[k],o:planSum.onOrder[k]||0,name:pools[k].name}}).sort(function(a,b){return b.n-a.n});
@@ -1521,7 +1545,7 @@ window.glowPrint={label:function(id,slip){return sendToPrinter(id,null,{slip:sli
 function openLabels(){
   var list=orders.filter(function(o){return hasLabel(o)&&!isDone(o)&&!isSkipped(o)&&!isBlocked(o)});
   if(!list.length){toast('No unchecked orders have a label yet');return}
-  var opened=0,ids=[];list.forEach(function(o){var w=window.open(o.shipment.label_url,'_blank');if(w){try{w.opener=null}catch(e){}opened++;ids.push(o.id)}});logPrint(ids,'label','opened');
+  var opened=0,ids=[];list=list.filter(function(o){return o.shipment&&o.shipment.label_url});list.forEach(function(o){var w=window.open(o.shipment.label_url,'_blank');if(w){try{w.opener=null}catch(e){}opened++;ids.push(o.id)}});logPrint(ids,'label','opened');
   toast(opened<list.length?'Opened '+opened+' of '+list.length+' — allow pop-ups for this site to open them all':'Opened '+list.length+' label'+(list.length===1?'':'s'));
 }
 function setView(v){view=v;document.querySelectorAll('[data-view]').forEach(function(x){if(x.closest('.tabs'))x.setAttribute('aria-pressed',String(x.dataset.view===v))});render();window.scrollTo({top:0})}
@@ -1579,7 +1603,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='/'){e.preventDefault();document.getElementById('search').focus();return}
   var k=e.key.toLowerCase();
   if(k==='r'){justDone={};fetchOrders();toast('Refreshing…');return}
-  if(k==='l'){var o=currentOrder();if(o&&hasLabel(o)){window.open(o.shipment.label_url,'_blank','noopener');logPrint([o.id],'label','opened')}else toast(o?'This order has no label yet':'Nothing to pack');return}
+  if(k==='l'){var o=currentOrder();if(o&&hasLabel(o)&&!o.shipment.label_url){sendToPrinter(o.id,null);return}if(o&&hasLabel(o)){window.open(o.shipment.label_url,'_blank','noopener');logPrint([o.id],'label','opened')}else toast(o?'This order has no label yet':'Nothing to pack');return}
   if(k==='s'){var c=currentOrder();if(c){skipped[c.id]=Date.now();saveSkip();render();toast('Skipped '+c.id)}return}
   if(k==='b'){toggleBig();return}
   if(k==='p'){var po=currentOrder();if(po&&po.replacement){toast('Replacements have no packing slip');return}if(po)printSlips([po]);else toast('Nothing to pack');return}

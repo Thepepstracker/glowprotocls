@@ -143,6 +143,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  }
  const catalogImage=path.match(/^\/product-images\/([a-f0-9]{32})$/);
  if(catalogImage&&method==='GET'){const image=await transaction(s=>s.get('catalog_images',catalogImage[1]));if(!image)fail('Image not found.',404);return{status:200,headers:{'Cache-Control':'public, max-age=31536000, immutable'},body:{_binary:image.data,_type:image.mime}}}
+ {const bk=await require('./backup-pull.cjs').route(path,method,h,{transaction,now:clock});if(bk)return bk}
  const staffAuth=await staff.authRoute(path,body,h,method);if(staffAuth)return staffAuth;
  // Check every management route before early shipping/email/integration handlers.
  // The restricted role gets a small explicit allowlist; future endpoints default to denied.
@@ -278,10 +279,19 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // fp is the packing page's item fingerprint; if the order's items change later the page treats it as not packed.
  // Packing Check "Send to printer": the label PDF, fetched here (Shippo's file host blocks browser fetches), so the page can
  // save it as glow-label-<order>.pdf in Downloads, where the Mac helper prints it. Staff only; Shippo file hosts only.
- if(path==='/admin/order/label-pdf'&&method==='POST'){const{url,name}=await transaction(async s=>{await session(s,h);const id=text(body.id||'',50);const manual=/^SHIP-/.test(id)?await s.get('manual_shipments',id):null;const o=manual?null:await s.get('orders',id);if(!o&&!manual)fail('Order not found.',404);
-   const rn=Number(body.r||0);const src=manual?manual.label_url:rn?(o.replacements||[])[rn-1]?.label_url:(o.shipment?.label_url||o.shippo_label_url);if(!src)fail('This order has no label yet.',409);
+ if(path==='/admin/order/label-pdf'&&method==='POST'){const got=await transaction(async s=>{await session(s,h);const id=text(body.id||'',50);const manual=/^SHIP-/.test(id)?await s.get('manual_shipments',id):null;const o=manual?null:await s.get('orders',id);if(!o&&!manual)fail('Order not found.',404);
+   const rn=Number(body.r||0);let src=manual?manual.label_url:rn?(o.replacements||[])[rn-1]?.label_url:(o.shipment?.label_url||o.shippo_label_url);
+   // Bought in Shippo but the PDF link never reached the store: read it back from Shippo and keep it (2 Dec 2026, Andrea Carey).
+   const tx=manual?manual.shippo_transaction_id:rn?null:(o.shipment?.shippo_transaction_id||o.shippo_transaction_id);
+   if(!src&&tx)return{tx,manual:!!manual,name:'glow-label-'+id.replace(/[^A-Za-z0-9-]/g,'')+'.pdf',id};
+   if(!src)fail('This order has no label yet.',409);
    let u;try{u=new URL(src)}catch{fail('The saved label link is not valid.',409)}if(u.protocol!=='https:'||!(/(^|\.)goshippo\.com$/.test(u.hostname)||/^shippo-delivery[a-z0-9-]*\.s3[a-z0-9.-]*\.amazonaws\.com$/.test(u.hostname)))fail('The label is not on Shippo, so it was not fetched.',409);
    return{url:u.toString(),name:'glow-label-'+id.replace(/[^A-Za-z0-9-]/g,'')+(rn?'-R'+rn:'')+'.pdf'}});
+  let url=got.url;const name=got.name;
+  if(got.tx){let found;try{found=await shippo.labelUrlFor(got.tx)}catch(e){fail(e.message||'Shippo did not return the label.',409)}
+   let fu;try{fu=new URL(found.label_url)}catch{fail('Shippo returned a label link that is not valid.',409)}
+   if(fu.protocol!=='https:'||!(/(^|\.)goshippo\.com$/.test(fu.hostname)||/^shippo-delivery[a-z0-9-]*\.s3[a-z0-9.-]*\.amazonaws\.com$/.test(fu.hostname)))fail('The label is not on Shippo, so it was not fetched.',409);
+   url=fu.toString();await transaction(async s=>{if(got.manual){const m=await s.get('manual_shipments',got.id);if(m&&!m.label_url){m.label_url=url;await s.put('manual_shipments',m.id,m)}}else{const o=await s.get('orders',got.id);if(o&&o.shipment&&!o.shipment.label_url){o.shipment.label_url=url;o.label_url_recovered=clock();await s.put('orders',o.id,o)}}await audit(s,'label_link_recovered',got.id)})}
   let r;try{r=await fetch(url,{signal:AbortSignal.timeout(15000)})}catch(e){fail('Could not download the label from Shippo. Try again.',502)}
   if(!r.ok)fail('Shippo answered HTTP '+r.status+' for the label file.',502);const buf=Buffer.from(await r.arrayBuffer());
   if(buf.length>4*1024*1024)fail('The label file is unexpectedly large.',502);if(buf.subarray(0,5).toString()!=='%PDF-')fail('Shippo did not return a PDF.',502);
