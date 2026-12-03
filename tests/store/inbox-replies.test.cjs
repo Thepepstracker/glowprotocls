@@ -28,7 +28,7 @@ inbox._setFetch(async(url,opts={})=>{const u=String(url);const j=x=>({ok:true,st
  if(g==='/labels'&&opts.method==='POST')return j({id:'L1'});if(g==='/labels')return j({labels:[]});
  throw new Error('unexpected '+u)});
 const reply=(body,needs=false,reason='',extra={})=>()=>({stop_reason:'tool_use',content:[{type:'tool_use',id:'r1',name:'send_reply',input:{body,needs_jonah:needs,reason,...extra}}]});
-const verdict=v=>body=>{assert.equal(body.tool_choice?.name,'verdict','the final check is forced to answer');return{stop_reason:'tool_use',content:[{type:'tool_use',id:'v1',name:'verdict',input:v}]}};
+const verdict=v=>body=>{assert.equal(body.tool_choice,undefined,'no forced tool_choice (some models refuse it)');assert.deepEqual(body.tools.map(t=>t.name),['verdict']);return{stop_reason:'tool_use',content:[{type:'tool_use',id:'v1',name:'verdict',input:v}]}};
 const OK=verdict({ok:true});
 const decoded=raw=>{const i=raw.indexOf('\r\n\r\n'),head=raw.slice(0,i),rest=raw.slice(i+4);const bd=(head.match(/boundary="([^"]+)"/)||[])[1];
  if(!bd)return{head,body:Buffer.from(rest.replace(/\r\n/g,''),'base64').toString('utf8'),html:''};
@@ -101,7 +101,7 @@ test('helpers: quoted text, automatic senders, addresses',()=>{
  assert.equal(inbox.isAutomatic({payload:{headers:[{name:'From',value:'Pat <pat@example.org>'}]}}),false);
  assert.equal(inbox.cleanBody('Hi **Pat**,\n\nThanks!\n\nWarmly,\nJonah'),'Hi Pat,\n\nThanks!')});
 
-test('the final check reads the draft against the facts before it goes out',async()=>{const review=claudeCalls.find(b=>b.tool_choice?.name==='verdict');assert.match(JSON.stringify(review.system),/GLP-AMY0000001/);assert.match(review.messages[0].content,/THE DRAFT REPLY/)});
+test('the final check reads the draft against the facts before it goes out',async()=>{const review=claudeCalls.find(b=>b.tools?.[0]?.name==='verdict');assert.match(JSON.stringify(review.system),/GLP-AMY0000001/);assert.match(review.messages[0].content,/THE DRAFT REPLY/)});
 
 test('a thank-you with nothing to answer gets no email (logged as read)',async()=>{
  mail.k1=msg('k1','tk',{from:'amy.clark@example.org',subject:'Re: Klarna?',text:'Thank you so much!',date:NOON*1000+20});threads.tk=['k1'];
@@ -148,3 +148,9 @@ test('the live UPS check, re-sent packages and Jonah\'s product facts and allowe
  const v=await inbox.view();assert.match(v.facts,/saline/);assert.match(v.promises,/replacement/)});
 
 test('defaults: saline fact and the broken-vial promise are there before Jonah edits anything',async()=>{const n=await transaction(s=>s.get('integrations','inbox_settings'));const d=await transaction(async s=>{await s.remove('integrations','inbox_settings');return inbox.notes(s)});assert.match(d.facts,/0\.9% saline/);assert.match(d.promises,/replacement vial right away/);if(n)await transaction(s=>s.put('integrations','inbox_settings',n))});
+
+test('a final check that forgets to call verdict is asked once more; a 400 that is not about a missing model does not switch models',async()=>{
+ mail.r1=msg('r1','tr',{from:'dan@example.org',subject:'Box?',text:'Did my box ship?',date:NOON*1000+70});threads.tr=['r1'];
+ claudeScript.push(reply('Hey there Dan!\n\nYes, it shipped with UPS.\n\nHave an incredible week!'),()=>({stop_reason:'end_turn',content:[{type:'text',text:'Looks good.'}]}),OK);
+ const start=claudeCalls.length,before=sent.length;await inbox.run({t:NOON+1320});assert.equal(sent.length,before+1);assert.equal(claudeCalls.length,start+3);
+ assert.match(JSON.stringify(claudeCalls[start+2].messages[claudeCalls[start+2].messages.length-1]),/call the verdict tool/)});

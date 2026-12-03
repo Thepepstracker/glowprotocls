@@ -176,7 +176,7 @@ const TOOLS=[
 
 async function claudeOnce(m,system,messages,tools,extra){const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),60000);
  try{const r=await fetchImpl('https://api.anthropic.com/v1/messages',{method:'POST',signal:ctl.signal,headers:{'content-type':'application/json','x-api-key':String(process.env.ANTHROPIC_API_KEY||'').trim(),'anthropic-version':'2023-06-01'},body:JSON.stringify({model:m,max_tokens:1500,system,tools,messages,...extra})});
-  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error('Claude '+r.status+': '+String(j?.error?.message||'').slice(0,140)),{api:r.status,modelProblem:r.status===404||(r.status===400&&/model/i.test(String(j?.error?.message||'')))});return j}finally{clearTimeout(t)}}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error('Claude '+r.status+': '+String(j?.error?.message||'').slice(0,140)),{api:r.status,modelProblem:r.status===404||(r.status===400&&/model/i.test(String(j?.error?.message||''))&&/not found|does not exist|invalid model|unknown model|not available|no access/i.test(String(j?.error?.message||'')))});return j}finally{clearTimeout(t)}}
 async function claude(system,messages,tools=TOOLS,extra={}){const day=etDay(now());if(modelOff!==day){try{return await claudeOnce(model(),system,messages,tools,extra)}catch(e){if(!e.modelProblem||model()===fallbackModel())throw e;modelOff=day;console.error('Inbox model unavailable, using fallback.',{model:model()})}}
  return claudeOnce(fallbackModel(),system,messages,tools,extra)}
 function cleanBody(t){let b=String(t||'').replace(/\r/g,'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/^#+\s*/gm,'').replace(/\n{3,}/g,'\n\n').trim();
@@ -199,8 +199,11 @@ async function write({thread,customerName,orders,settings,email,facts,note}){
  throw new Error('Claude did not finish the reply.')}
 const VERDICT=[{name:'verdict',description:'Your decision on the draft.',input_schema:{type:'object',properties:{ok:{type:'boolean'},problems:{type:'array',items:{type:'string'}},fixed_body:{type:'string',description:'If ok is false: the full corrected email body (no sign-off or name).'},hold:{type:'boolean',description:'true only if it cannot be sent safely without Jonah.'},hold_reason:{type:'string'}},required:['ok']}}];
 async function review(draft){const facts=draft.sys[1].text;
- const j=await claude([{type:'text',text:REVIEW},{type:'text',text:facts}],[{role:'user',content:'THE CONVERSATION (oldest first):\n\n'+draft.convo+'\n\n=====\nTHE DRAFT REPLY:\n\n'+draft.body}],VERDICT,{tool_choice:{type:'tool',name:'verdict'}});
- const v=(j.content||[]).find(c=>c.type==='tool_use'&&c.name==='verdict')?.input;if(!v)throw new Error('The final check did not answer.');
+ // No forced tool_choice: some models refuse it (live 3 Dec: "tool_choice: type tool and any are not supported"). Ask again once instead.
+ const sys=[{type:'text',text:REVIEW+'\nAlways answer by calling the verdict tool.'},{type:'text',text:facts}],msgs=[{role:'user',content:'THE CONVERSATION (oldest first):\n\n'+draft.convo+'\n\n=====\nTHE DRAFT REPLY:\n\n'+draft.body+'\n\n=====\nCheck it, then call verdict.'}];let v=null;
+ for(let k=0;k<2&&!v;k++){const j=await claude(sys,msgs,VERDICT);v=(j.content||[]).find(c=>c.type==='tool_use'&&c.name==='verdict')?.input||null;
+  if(!v){msgs.push({role:'assistant',content:j.content&&j.content.length?j.content:[{type:'text',text:'.'}]},{role:'user',content:'Please call the verdict tool now.'})}}
+ if(!v)throw new Error('The final check did not answer.');
  const problems=(Array.isArray(v.problems)?v.problems:[]).map(x=>String(x).slice(0,200)).slice(0,8);
  if(v.hold===true)return{action:'hold',body:draft.body,problems,reason:String(v.hold_reason||problems[0]||'The final check held it for you.').slice(0,200)};
  if(v.ok===true)return{action:'send',body:draft.body,problems:[]};
