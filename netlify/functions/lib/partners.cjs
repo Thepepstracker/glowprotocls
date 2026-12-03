@@ -87,7 +87,8 @@ async function managerData(s,cache){
  const messages=(await s.list('partner_messages')).filter(m=>(m.program||'glow')==='glow').sort((a,b)=>b.created-a.created).slice(0,50);
  const counts={};for(const r of rows)counts[r.tier.key]=(counts[r.tier.key]||0)+1;
  const program={affiliates:rows.length,selling_30:rows.filter(r=>r.sales_30>0).length,sales_month:rows.reduce((n,r)=>n+r.sales_month,0),sales_month_cents:rows.reduce((n,r)=>n+r.sales_month_cents,0),commission_month_cents:rows.reduce((n,r)=>n+((byAff.get(r.goaffpro_id)||[]).filter(o=>nyMonth(o.created)===month).reduce((m,o)=>m+o.commission,0)),0),clicks_30:rows.reduce((n,r)=>n+r.clicks_30,0)};
- return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,messages}}
+ const applications=require('./affiliate-apply.cjs').listFor(await s.list('partner_applications'));
+ return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,applications,messages}}
 
 async function decide(body,actor){const id=str(body.goaffpro_id,40),decision=body.decision;if(!/^\d{1,20}$/.test(id))fail('Which sign-up?');if(!['approved','rejected'].includes(decision))fail('Choose approve or decline.');
  const cache=await refresh(false),a=(cache.affiliates||[]).find(x=>x.id===id);if(!a)fail('That sign-up is not in the list. Refresh and try again.',404);if(a.status!=='pending')fail(a.name+' is already '+a.status+' in GoAffPro.',409);
@@ -228,6 +229,8 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  if(method!=='POST')fail('Endpoint not found.',404);
  if(path==='/admin/partners/refresh'){const cache=await refresh(true);return transaction(s=>managerData(s,cache))}
  if(path==='/admin/partners/decide')return decide(body,actor);
+ // Applications from our own form on glowglps.com/affiliate.html (3 Dec 2026). See affiliate-apply.cjs.
+ if(path==='/admin/partners/application')return require('./affiliate-apply.cjs').decide(body,actor,{refresh,invite});
  if(path==='/admin/partners/invite'){await refresh(false);const r=await transaction(s=>invite(s,body,actor));if(r.job)await emails.safeDispatch(r.job);delete r.job;return r}
  if(path==='/admin/partners/revoke'){const id=str(body.goaffpro_id,40);return transaction(async s=>{const r=await revoke(s,id);await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'turned off app login',goaffpro_id:id});return r})}
  if(path==='/admin/partners/message')return transaction(s=>message(s,body,actor));
@@ -235,6 +238,7 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  fail('Endpoint not found.',404)}
 const ok=(body,cookie)=>({status:200,headers:cookie?{'Set-Cookie':cookie}:{},body});
 async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/'))return null;const ip=h['x-nf-client-connection-ip']||h['x-forwarded-for']||'local';
+ if(path==='/partner/apply'&&method==='POST')return ok(await require('./affiliate-apply.cjs').apply(body,h));
  if(path==='/partner/me'&&method==='GET'){const who=await transaction(s=>current(s,h));if(progOf(who.a)==='zader')return ok(await transaction(async s=>{const c=await current(s,h);return zaderDashboard(s,c.a)}));const cache=await refresh(false).catch(()=>({at:0,affiliates:[],orders:[],traffic:{},errors:{sync:'Your newest numbers could not be loaded just now.'}}));return ok(await transaction(async s=>{const c=await current(s,h);return dashboard(s,c.a,cache)}))}
  if(path==='/partner/status'&&method==='GET')return ok(await transaction(async s=>{const c=await current(s,h,true);return{signed_in:!!c,name:c?c.a.name:'',face_id:c?(c.a.passkeys||[]).length>0:false,program:programOf(h)}}));
  if(method!=='POST')fail('Endpoint not found.',404);
@@ -257,5 +261,5 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
   if(path==='/partner/passkey/finish')return passkeyFinish(s,a,body,h);
   if(path==='/partner/passkey/remove'){const id=String(body.id||''),mine=(a.passkeys||[]).some(p=>p.id===id);if(!mine)fail('That device is already turned off.',404);a.passkeys=a.passkeys.filter(p=>p.id!==id);await s.put('partner_accounts',a.id,a);await s.remove('partner_passkeys',hash(id));return{ok:true,passkeys:publicKeys(a)}}
   fail('Endpoint not found.',404)}))}
-const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete'];
+const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete'];
 module.exports={MANAGER_ROUTES,adminRoute,partnerRoute,zaderAdminRoute,zaderDashboard,zaderAppStatus,refresh,managerData,dashboard,cleanAffiliate,cleanOrder,tierOf,COOKIE,_setFetch:f=>{fetchHook=f}};
