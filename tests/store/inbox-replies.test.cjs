@@ -154,3 +154,7 @@ test('a final check that forgets to call verdict is asked once more; a 400 that 
  claudeScript.push(reply('Hey there Dan!\n\nYes, it shipped with UPS.\n\nHave an incredible week!'),()=>({stop_reason:'end_turn',content:[{type:'text',text:'Looks good.'}]}),OK);
  const start=claudeCalls.length,before=sent.length;await inbox.run({t:NOON+1320});assert.equal(sent.length,before+1);assert.equal(claudeCalls.length,start+3);
  assert.match(JSON.stringify(claudeCalls[start+2].messages[claudeCalls[start+2].messages.length-1]),/call the verdict tool/)});
+
+test('voice reads the room: light fun only when the customer is light; never for money, late or lost packages, or upset customers',()=>{
+ assert.match(inbox.VOICE,/READ THE ROOM/);assert.match(inbox.VOICE,/One man down unfortunately/);assert.match(inbox.VOICE,/fierce warrior/);
+ assert.match(inbox.VOICE,/worried, frustrated, upset[\s\S]{0,200}no jokes at all/);assert.doesNotMatch(inbox.VOICE,/small family business|little family business/)});
