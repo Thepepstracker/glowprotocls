@@ -409,8 +409,18 @@ body:has(#now:not([hidden])){padding-bottom:150px}
 .days span.now{position:static}
 /* Clean packing (Jonah, 4 Dec 2026: "clean it up, minimalistic and information when needed"). Default on, per computer.
    ⋯ More brings back every tool, tab and number. */
-body.clean #week,body.clean #todayNums,body.clean main>.tools:not(.tabs),body.clean .tabs,body.clean #chips,body.clean #labelhq,body.clean #shirts,body.clean #incoming,body.clean #goBar,body.clean #alerts,body.clean .keys,body.clean main>p.small,body.clean #left,body.clean #ticker,body.clean #today,body.clean #synced,body.clean .order .sees,body.clean .order .tag.lbl,body.clean .order .tag.nolbl,body.clean .order .tag.first,body.clean .order .pst{display:none!important}
+body.clean #week,body.clean #todayNums,body.clean main>.tools:not(.tabs)>:not(#search):not(#scanSlip),body.clean .tabs,body.clean #chips,body.clean #labelhq,body.clean #shirts,body.clean #incoming,body.clean #goBar,body.clean #alerts,body.clean .keys,body.clean main>p.small,body.clean #left,body.clean #ticker,body.clean #today,body.clean #synced,body.clean .order .sees,body.clean .order .tag.lbl,body.clean .order .tag.nolbl,body.clean .order .tag.first,body.clean .order .pst{display:none!important}
 .needs{margin:0 0 14px}
+/* Calm packing (Jonah, 4 Dec 2026: "less yelling at me and more packing check"): plain tags, no orange frames, and a
+   finished box folds into one quiet green line where it was instead of jumping away. */
+body.clean .order .tag{font-weight:600;letter-spacing:.02em;box-shadow:none}
+body.clean .tag.gofirst{background:#f1ede4;color:#6b5a3a}
+body.clean .order.gofirst{outline:none;background:#fff}
+body.clean .order small.amber{display:none}
+body.clean .order.done{padding-top:10px;padding-bottom:10px}
+body.clean .order.done>*:not(.oh):not(.foot),body.clean .order.done .oh .tag,body.clean .order.done .oh .addr,body.clean .order.done .oh .small,body.clean .order.done .oh .referline,body.clean .order.done .foot .btns button:not([data-reset]){display:none!important}
+body.clean .order.done .oh .who{display:inline;margin-left:8px}
+.needs .qbtn{background:#fffaeb;border:1px solid #f0b429;color:#7a5200;border-radius:20px;padding:4px 12px;font-weight:700}
 .needs .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 2px 12px;font-size:16px}
 .needs .line b{font-size:20px}
 .needs .line .ok{color:#1f7a3a}.needs .line .warn{color:#b42318}
@@ -542,11 +552,11 @@ var MIN_PER_ORDER=3;      // Jonah: one order takes under 3 minutes to pack.
 var AUTO_MS=60000;        // check for new orders every minute.
 var MADE_HERE=/^(glow (protocol|eyes|cpr)|cu-hair|recovery mist|glutathione serum)/i; // topicals made in-house: batch, not order.
 // ---------------------------------------------------------------------------
-var KEY='glp_packing_v1',SKIP='glp_packing_skip_v1',OUTK='glp_packing_out_v1',SEEN='glp_packing_seen_v1',SND='glp_packing_sound_v1',CALLK='glp_calls_v1';
+var KEY='glp_packing_v1',SKIP='glp_packing_skip_v1',OUTK='glp_packing_out_v2',SEEN='glp_packing_seen_v1',SND='glp_packing_sound_v1',CALLK='glp_calls_v1';
 var manuals=[],targetSince={},timerOrder=null,knownOrders=null,pingQueue=0,titleBase=document.title,titleTimer=null,orders=[],all=[],products=[],byId={},pools={},view='todo',chip='all',query='',justDone={},history=[],stuckList=[],lastTarget='',lastLoad=0,lastKey=0,firstSale=0;
 function ls(k,d){try{var v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}}
 function lsSet(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
-var saved=ls(KEY,{}),skipped=ls(SKIP,{}),outMarks=ls(OUTK,{}),seen=ls(SEEN,{}),soundOn=ls(SND,true);
+var saved=ls(KEY,{}),skipped=ls(SKIP,{}),outMarks=(function(m){var k,keep={};for(k in m)if(m[k]>Date.now()-86400000)keep[k]=m[k];return keep})(ls(OUTK,{})),seen=ls(SEEN,{}),soundOn=ls(SND,true);
 function save(s){lsSet(KEY,s)}function saveSkip(){lsSet(SKIP,skipped)}
 function isSkipped(o){return !!skipped[o.id]}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -584,7 +594,7 @@ function isDone(o){return units(o)>0&&tickCount(o)>=units(o)}
 function setTick(o,key,on){var was=isDone(o),s=saved[o.id];if(!s||!sameFp(s.fp,o))s={fp:fp(o),t:serverPacked(o)?allTicks(o):{}};if(on&&!s.start)s.start=Math.min(Date.now(),targetSince[o.id]||Date.now());s.t[key]=on;if(isDoneWith(o,s)){if(!s.at)s.at=Date.now()}else delete s.at;saved[o.id]=s;save(saved);
   var now=isDone(o);if(!o.replacement&&now&&!was)syncPacked(o,true,s.start?(s.at-s.start)/1000:null);else if(!o.replacement&&was&&!now&&o.packed)syncPacked(o,false)}
 function syncPacked(o,on,secs){if(on)o.packed={at:Math.floor(Date.now()/1000),by:'you',fp:fp(o),seconds:secs?Math.round(secs):null};else delete o.packed;
-  fetch(o.manual?'/api/admin/manual-shipment/packed':'/api/admin/order/packed',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:o.id,packed:!!on,fp:fp(o),seconds:secs||null})}).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(d){if(d&&d.packed)o.packed=d.packed;render();if(on&&d&&d.packed)toast('📦 Packed — '+((o.customer&&o.customer.name)||'the customer').split(' ')[0]+'\'s tracking page now says '+(o.status==='shipped'?'Packed and labeled':'Packed'))},function(){toast(on?'Saved on this computer — could not tell the store it is packed yet':'Could not clear packed in the store')})}
+  fetch(o.manual?'/api/admin/manual-shipment/packed':'/api/admin/order/packed',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:o.id,packed:!!on,fp:fp(o),seconds:secs||null})}).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(d){if(d&&d.packed)o.packed=d.packed;render();if(on&&d&&d.packed&&!clean)toast('📦 Packed — '+((o.customer&&o.customer.name)||'the customer').split(' ')[0]+'\'s tracking page now says '+(o.status==='shipped'?'Packed and labeled':'Packed'))},function(){toast(on?'Saved on this computer — could not tell the store it is packed yet':'Could not clear packed in the store')})}
 function isDoneWith(o,s){var n=0;Object.keys(s.t).forEach(function(k){if(s.t[k])n++});return n>=units(o)}
 function hasLabel(o){return !!(o.shipment&&(o.shipment.label_url||o.shipment.shippo_transaction_id))} // a Shippo purchase whose link never arrived still has a label: Send to printer reads it back (Andrea Carey, 15 Nov 2026)
 // What the customer's order page says right now. Packing a box updates it straight away.
@@ -639,7 +649,10 @@ function buildPools(){
   buildPlan();
 }
 function restockRows(){return Object.keys(pools).map(function(k){return pools[k]}).filter(function(x){return x.active&&(x.sold>0||x.need>0||outMarks[x.key])}).sort(function(a,b){var r={out:0,now:1,next:2,ok:3,idle:4};return (r[a.status]-r[b.status])||(a.daysLeft-b.daysLeft)})}
-function stockNote(i){var x=poolInfo(i.id);if(!x)return'';if(outMarks[x.key])return '<small class="red">⛔ Marked out of stock on this device — check with Jonah before packing</small>';
+// Jonah, 4 Dec 2026: "nothing is sold out". The store count is not trusted while packing: no short/low warnings and no box is
+// held back because the count says 0 or less. Only a mark made today on this device (⛔ Out) still holds a box back.
+var TRUST_SHELF=false;
+function stockNote(i){var x=poolInfo(i.id);if(!x)return'';if(outMarks[x.key])return '<small class="red">⛔ Marked out of stock on this device — check with Jonah before packing</small>';if(!TRUST_SHELF)return'';
   if(x.stock<0)return '<small class="red">⚠ Shelf is '+(-x.stock)+' short for all open boxes</small>';
   if(x.status==='now'||x.status==='out')return '<small class="amber">Running low: '+x.stock+' left in the store count</small>';return''}
 // ---- views ------------------------------------------------------------------
@@ -648,10 +661,15 @@ function chipOk(o){return chip==='all'?true:chip==='label'?hasLabel(o):chip==='n
 function inView(o){return view==='all'?true:view==='skipped'?isSkipped(o):view==='done'?isDone(o):(!isSkipped(o)&&(!isDone(o)||justDone[o.id]))}
 function visibleList(){if(view==='pick'||view==='restock'||view==='stats'||view==='calls')return[];if(chip==='stuck')return stuckList.filter(matches);var l=orders.filter(matches).filter(inView).filter(chipOk);
   // To check: label printed first (those can go out today), then label bought but not printed, then no label yet, then anything waiting on stock. Oldest first inside each.
-  if(view==='todo'){var rank=function(o){return isBlocked(o)?3:hasLabel(o)?((printLog[o.id]||{}).label?0:1):2};var gf=function(o){var f=goFirstIds[o.id];return f&&!isDone(o)?f.rank:1e6};l=l.slice().sort(function(a,b){return gf(a)-gf(b)||packFirst(a)-packFirst(b)||rank(a)-rank(b)||((a.paid||a.created||0)-(b.paid||b.created||0))})}return l}
+  if(view==='todo'){var rank=function(o){return isBlocked(o)?3:hasLabel(o)?((printLog[o.id]||{}).label?0:1):2};var gf=function(o){var f=goFirstIds[o.id];return f&&!isDone(o)?f.rank:1e6};l=l.slice().sort(function(a,b){return gf(a)-gf(b)||packFirst(a)-packFirst(b)||rank(a)-rank(b)||((a.paid||a.created||0)-(b.paid||b.created||0))});
+    // While you are ticking (Jonah, 4 Dec 2026: "stop the glitch that happens when you complete the order check"), boxes keep
+    // their places: a finished one folds where it is instead of jumping to the bottom and moving everything under your hand.
+    if(frozen()&&!query&&chip==='all'){var pos={};freezeIds.forEach(function(id,i){pos[id]=i});l=l.slice().sort(function(a,b){var pa=pos[a.id],pb=pos[b.id];return pa!=null&&pb!=null?pa-pb:pa!=null?-1:pb!=null?1:0})}
+    else if(!query&&chip==='all')freezeIds=l.map(function(o){return o.id})}return l}
+var freezeIds=[],freezeUntil=0;function frozen(){return Date.now()<freezeUntil}function freezeNow(){if(!frozen()){var v=visibleList();freezeIds=v.map(function(o){return o.id})}freezeUntil=Date.now()+90000}
 // Skool member "Packed first" perk (5 Nov 2026): these orders go to the top (unless they are waiting on stock), with a PACK FIRST tag.
 function packFirst(o){return o.member_priority===true&&!o.replacement&&!isBlocked(o)?0:1}
-function render(){setTimeout(fitNowBar,0);computeGoFirst();
+function render(){setTimeout(fitNowBar,0);if(!frozen())computeGoFirst();
   var stc=document.querySelector('[data-chip="stuck"]');if(stc){stc.hidden=!stuckList.length;stc.textContent='📦 Never scanned'+(stuckList.length?' ('+stuckList.length+')':'')}
   var npc=document.querySelector('[data-chip="unprinted"]');if(npc){var npn=orders.filter(function(o){return !isDone(o)&&notPrinted(o)}).length;npc.textContent='🖨️ Not printed yet'+(npn?' ('+npn+')':'')}
   var done=orders.filter(isDone).length,sk=orders.filter(isSkipped).length,todo=orders.filter(function(o){return !isSkipped(o)&&!isDone(o)&&!heldAll(o)});
@@ -690,9 +708,9 @@ function alerts(){
     a.push('<div class="alert red"><span class="ic">⛔</span><div><b>'+esc(x.name)+' is out.</b> '+n.length+' waiting order'+(n.length===1?'':'s')+' need'+(n.length===1?'s':'')+' it — they are moved to the bottom so they do not hold up the run.</div><div class="act"><button class="mini" data-unout="'+esc(k)+'">It\'s back</button></div></div>')});
   var over=Object.keys(pools).map(function(k){return pools[k]}).filter(function(x){return x.need>0&&x.stock<0&&!outMarks[x.key]});
   // One short line instead of a red box per item (Jonah, 28 Nov 2026: "make it more simple and not as big").
-  if(over.length){over.sort(function(x,y){return x.stock-y.stock});a.push('<div class="alert red"><span class="ic">⚠️</span><div><b>'+over.length+' item'+(over.length===1?'':'s')+' short on the shelf:</b> '+over.slice(0,4).map(function(x){return esc(x.name)+' ('+(-x.stock)+')'}).join(' · ')+(over.length>4?' and '+(over.length-4)+' more':'')+'</div><div class="act"><button class="mini" data-view-go="1">See boxes</button></div></div>')}
+  if(!TRUST_SHELF)over=[];if(over.length){over.sort(function(x,y){return x.stock-y.stock});a.push('<div class="alert red"><span class="ic">⚠️</span><div><b>'+over.length+' item'+(over.length===1?'':'s')+' short on the shelf:</b> '+over.slice(0,4).map(function(x){return esc(x.name)+' ('+(-x.stock)+')'}).join(' · ')+(over.length>4?' and '+(over.length-4)+' more':'')+'</div><div class="act"><button class="mini" data-view-go="1">See boxes</button></div></div>')}
   var low=restockRows().filter(function(x){return (x.status==='now'||x.status==='out')&&!outMarks[x.key]&&x.stock>=0});
-  if(low.length)a.push('<div class="alert amber"><span class="ic">📦</span><div><b>Order today:</b> '+low.slice(0,6).map(function(x){return esc(x.name)+' ('+x.stock+' left'+(x.rate>0?', ~'+Math.max(0,Math.floor(x.daysLeft))+' days':'')+')'}).join(' · ')+(low.length>6?' and '+(low.length-6)+' more':'')+'</div><div class="act"><button class="mini" data-view="restock">See restock</button></div></div>');
+  if(TRUST_SHELF&&low.length)a.push('<div class="alert amber"><span class="ic">📦</span><div><b>Order today:</b> '+low.slice(0,6).map(function(x){return esc(x.name)+' ('+x.stock+' left'+(x.rate>0?', ~'+Math.max(0,Math.floor(x.daysLeft))+' days':'')+')'}).join(' · ')+(low.length>6?' and '+(low.length-6)+' more':'')+'</div><div class="act"><button class="mini" data-view="restock">See restock</button></div></div>');
   var late=orders.filter(function(o){return isLate(o)&&!isSkipped(o)});
   if(late.length)a.push('<div class="alert blue"><span class="ic">⏰</span><div><b>'+late.length+' paid order'+(late.length===1?' has':'s have')+' waited over 2 days</b> with no label: '+late.slice(0,5).map(function(o){return esc((o.customer&&o.customer.name)||o.id)}).join(', ')+(late.length>5?'…':'')+'</div><div class="act"><button class="mini" data-chip="late">Show them</button></div></div>');
   box.innerHTML=a.join('');
@@ -711,10 +729,10 @@ function markTarget(list){
   now.hidden=false;if(!targetSince[x.o.id])targetSince[x.o.id]=(saved[x.o.id]&&saved[x.o.id].start)||Date.now();timerOrder=x.o.id;tickTimer();
   var v=x.v;document.getElementById('nowWhat').textContent=v.name;
   document.getElementById('nowSub').textContent=(v.kind==='bundle'?'Vial '+(v.pos+1)+' of '+v.of+' in '+x.item.name+(v.sets>1?' (set '+(v.set+1)+' of '+v.sets+')':''):v.kind==='kit'?'Vial '+(v.pos+1)+' of '+v.of+' in the kit'+(v.sets>1?' (kit '+(v.set+1)+' of '+v.sets+')':''):'Vial '+(x.unit+1)+' of '+x.n)+' · '+x.o.id+' · '+((x.o.customer&&x.o.customer.name)||'')+(hasLabel(x.o)?' · label ready (L)':'');
-  var pi=poolInfo(x.item.id);document.getElementById('nowWarn').textContent=pi&&pi.stock<0?'Shelf is '+(-pi.stock)+' short for all open boxes':'';
+  var pi=poolInfo(x.item.id);document.getElementById('nowWarn').textContent=TRUST_SHELF&&pi&&pi.stock<0?'Shelf is '+(-pi.stock)+' short for all open boxes':'';
 }
 function currentOrder(){var x=target(visibleList());return x?x.o:null}
-function tickTarget(){var x=target(visibleList());if(!x)return;setTick(x.o,x.k,true);history.push({id:x.o.id,k:x.k});if(isDone(x.o)){justDone[x.o.id]=1;if(query===x.o.id){query='';var sb=document.getElementById('search');if(sb)sb.value=''}celebrate(x.o)}buildPools();render()}
+function tickTarget(){var x=target(visibleList());if(!x)return;freezeNow();setTick(x.o,x.k,true);history.push({id:x.o.id,k:x.k});if(isDone(x.o)){justDone[x.o.id]=1;if(query===x.o.id){query='';var sb=document.getElementById('search');if(sb)sb.value=''}celebrate(x.o)}buildPools();render()}
 function undo(){var h=history.pop();if(!h)return;var o=orders.find(function(z){return z.id===h.id});if(!o)return;setTick(o,h.k,false);delete justDone[o.id];buildPools();render()}
 var actx=null;function ding(){if(!soundOn)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var t=actx.currentTime;[880,1320].forEach(function(f,i){var o=actx.createOscillator(),g=actx.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(0.0001,t+i*.12);g.gain.exponentialRampToValueAtTime(.18,t+i*.12+.02);g.gain.exponentialRampToValueAtTime(.0001,t+i*.12+.35);o.connect(g);g.connect(actx.destination);o.start(t+i*.12);o.stop(t+i*.12+.4)})}catch(e){}}
 function chaChing(){if(!soundOn)return;try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var t=actx.currentTime;
@@ -909,7 +927,7 @@ function printSlips(list){
 }
 function toast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('show')},2600)}
 function celebrate(o){
-  ding();
+  ding();if(clean)return;
   var c=document.getElementById('cheer');c.innerHTML='Order complete! 🎉<small>'+esc(o.id)+' · '+esc((o.customer&&o.customer.name)||'')+' · '+units(o)+' in the bag'+(hasLabel(o)?' · stick the label on':'')+'</small>';
   c.classList.add('show');setTimeout(function(){c.classList.remove('show')},1600);
   if(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches)return;
@@ -1596,14 +1614,14 @@ function openLabels(){
   var opened=0,ids=[];list=list.filter(function(o){return o.shipment&&o.shipment.label_url});list.forEach(function(o){var w=window.open(o.shipment.label_url,'_blank');if(w){try{w.opener=null}catch(e){}opened++;ids.push(o.id)}});logPrint(ids,'label','opened');
   toast(opened<list.length?'Opened '+opened+' of '+list.length+' — allow pop-ups for this site to open them all':'Opened '+list.length+' label'+(list.length===1?'':'s'));
 }
-function setView(v){view=v;document.querySelectorAll('[data-view]').forEach(function(x){if(x.closest('.tabs'))x.setAttribute('aria-pressed',String(x.dataset.view===v))});render();window.scrollTo({top:0})}
+function setView(v){view=v;freezeUntil=0;document.querySelectorAll('[data-view]').forEach(function(x){if(x.closest('.tabs'))x.setAttribute('aria-pressed',String(x.dataset.view===v))});render();window.scrollTo({top:0})}
 function setChip(c){chip=c;document.querySelectorAll('[data-chip]').forEach(function(x){if(x.closest('.chips'))x.setAttribute('aria-pressed',String(x.dataset.chip===c))});if(view!=='todo'&&view!=='all')setView('todo');else render()}
 function markOut(k,on){if(on)outMarks[k]=Date.now();else delete outMarks[k];lsSet(OUTK,outMarks);buildPools();render();toast(on?'Marked out — orders that need it are moved to the bottom':'Back in stock')}
 document.addEventListener('input',function(e){var t=e.target;if(t&&t.dataset&&t.dataset.lognotes&&logOpen[t.dataset.lognotes]){logOpen[t.dataset.lognotes].notes=t.value;lastKey=Date.now()}});
 document.addEventListener('change',function(e){var t=e.target;if(t&&t.matches&&t.matches('select[data-svc]')){svcChoice[t.dataset.svc]=t.value;if(priceStops[t.dataset.svc]&&priceStops[t.dataset.svc].svc!==t.value){delete priceStops[t.dataset.svc];render()}}});
 document.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;lastKey=Date.now();
-  if(b.dataset.o){var o=orders.find(function(x){return x.id===b.dataset.o});if(!o)return;var on=b.getAttribute('aria-pressed')!=='true';var was=isDone(o);setTick(o,b.dataset.k,on);if(on)history.push({id:o.id,k:b.dataset.k});if(isDone(o)){justDone[o.id]=1;if(!was)celebrate(o)}b.blur();buildPools();render();return}
+  if(b.dataset.o){var o=orders.find(function(x){return x.id===b.dataset.o});if(!o)return;var on=b.getAttribute('aria-pressed')!=='true';var was=isDone(o);freezeNow();setTick(o,b.dataset.k,on);if(on)history.push({id:o.id,k:b.dataset.k});if(isDone(o)){justDone[o.id]=1;if(!was)celebrate(o)}b.blur();buildPools();render();return}
   if(b.dataset.buyall){buyAll();return}
   if(b.dataset.buyretry){buyAll(true);return}
   if(b.dataset.buyalldismiss){buyAllLast=null;render();return}
@@ -1657,7 +1675,7 @@ document.addEventListener('keydown',function(e){
   if(k==='p'){var po=currentOrder();if(po&&po.replacement){toast('Replacements have no packing slip');return}if(po)printSlips([po]);else toast('Nothing to pack');return}
   var tabs=['todo','done','skipped','all','pick','restock','stats','calls','ship'];if(/^[1-9]$/.test(e.key)){setView(tabs[Number(e.key)-1])}
 });
-document.getElementById('search').addEventListener('input',function(e){query=e.target.value.trim();render()});
+document.getElementById('search').addEventListener('input',function(e){query=e.target.value.trim();freezeUntil=0;render()});
 document.addEventListener('click',function(e){var g=e.target.closest&&e.target.closest('[data-view-go]');if(g){setView('go');return}});
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-bafind]');if(!a)return;e.preventDefault();var id=a.dataset.bafind,sb=document.getElementById('search');if(sb)sb.value=id;query=id;if(view!=='todo'&&view!=='all')setView('todo');else render();window.scrollTo({top:0})});
 document.getElementById('autoprint').addEventListener('click',function(){if(!autoPrint){if(!confirm('Turn on auto-print on THIS computer?\n\nEvery label that has not been printed yet prints here with its packing slip, one at a time. Turn it on only on the computer next to the label printer.'))return;}autoPrint=!autoPrint;lsSet(APK,autoPrint);syncAutoPrint();toast(autoPrint?'Auto-print is ON here. New labels print by themselves.':'Auto-print is off.')});
@@ -1692,7 +1710,7 @@ function goBoard(){var list=orders.filter(function(o){return !o.replacement&&!o.
     // sets wait for Monday's labels, "so that should reduce what can go out"). It takes no shelf stock meanwhile.
     if(o.hold&&o.hold.lines&&o.hold.lines.length){cant.push({o:o,waits:w,why:'Waiting on '+w.filter(function(x){return x.why!=='marked out of stock'}).map(function(x){return x.q+'× '+x.name+(x.due?' (due '+dueText(x.due)+')':'')}).join(', ')+', so the box waits'});return}
     var need=boxNeeds(o),ks=Object.keys(need),short=[];if(isBlocked(o))short=blockedItems(o).map(function(i){return String(i.name||'').split(' · ')[0]+' (marked out)'});
-    if(goShelf)ks.forEach(function(k){if((left[k]||0)<need[k])short.push((pools[k]&&pools[k].name||k)+' — need '+need[k]+', shelf has '+(left[k]||0))});
+    if(goShelf&&TRUST_SHELF)ks.forEach(function(k){if((left[k]||0)<need[k])short.push((pools[k]&&pools[k].name||k)+' — need '+need[k]+', shelf has '+(left[k]||0))});
     var b=boxCheckOk(o);if(!short.length){ks.forEach(function(k){left[k]=(left[k]||0)-need[k]});can.push({o:o,waits:w,b:b,need:need});return}
     cant.push({o:o,waits:w,b:b,short:short})});
   return {ready:ready,can:can,cant:cant}}
@@ -1876,10 +1894,10 @@ function scanOpen(){scanClose();var ov=document.createElement('div');ov.classNam
 // One line of status, then only what needs a person (one question, answer buttons), then the boxes. The label run fixes
 // what it can by itself (another carrier, the cheapest label up to $19.99) and lists it under "Fixed by itself".
 // A new question pops up on this computer with a sound (and on staff phones, from the server).
-var CLEANK='glp_clean_v1',clean=ls(CLEANK,true),qs={questions:[],fixed:[],answered:[]},qSeen=ls('glp_q_seen_v1',{}),qBusy={},apNoK='glp_ap_notprinter_v1';
+var qOpen=false,CLEANK='glp_clean_v1',clean=ls(CLEANK,true),qs={questions:[],fixed:[],answered:[]},qSeen=ls('glp_q_seen_v1',{}),qBusy={},apNoK='glp_ap_notprinter_v1';
 function applyClean(){document.body.classList.toggle('clean',!!clean);if(clean&&(view!=='todo'||chip!=='all')){view='todo';chip='all';document.querySelectorAll('[data-view]').forEach(function(x){if(x.closest('.tabs'))x.setAttribute('aria-pressed',String(x.dataset.view==='todo'))});document.querySelectorAll('[data-chip]').forEach(function(x){if(x.closest('.chips'))x.setAttribute('aria-pressed',String(x.dataset.chip==='all'))})}}
-function fetchQuestions(){return fetch('/api/admin/packing/questions',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;qs=d;var fresh=(d.questions||[]).filter(function(q){return !qSeen[q.id]});
-  if(fresh.length&&lastLoad){ding();try{if('Notification' in window&&Notification.permission==='granted'){var n=new Notification('❓ Packing needs you'+(fresh.length>1?' ('+fresh.length+')':''),{body:fresh.slice(0,3).map(function(q){return q.title+': '+q.body}).join('\n').slice(0,200),tag:'packing-q'});n.onclick=function(){window.focus();n.close()}}}catch(e){}}
+function fetchQuestions(){return fetch('/api/admin/packing/questions',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;qs=d;var fresh=(d.questions||[]).filter(function(q){return !qSeen[q.id]}),loud=fresh.filter(function(q){return q.kind!=='never_scanned'});
+  if(loud.length&&lastLoad){ding();try{if('Notification' in window&&Notification.permission==='granted'){var n=new Notification('❓ Packing needs you'+(fresh.length>1?' ('+fresh.length+')':''),{body:fresh.slice(0,3).map(function(q){return q.title+': '+q.body}).join('\n').slice(0,200),tag:'packing-q'});n.onclick=function(){window.focus();n.close()}}}catch(e){}}
   fresh.forEach(function(q){qSeen[q.id]=Date.now()});var keep={},cut=Date.now()-14*86400000;Object.keys(qSeen).forEach(function(k){if(qSeen[k]>cut)keep[k]=qSeen[k]});qSeen=keep;lsSet('glp_q_seen_v1',qSeen);needsBox()},function(){})}
 function answerQ(id,key,b){if(qBusy[id])return;qBusy[id]=1;if(b)b.disabled=true;
   fetch('/api/admin/packing/answer',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:id,key:key})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})})
@@ -1893,7 +1911,10 @@ function needsBox(){var el=document.getElementById('needs');if(!el)return;if(!la
   var list=(qs.questions||[]).slice();
   // A question only this computer can answer: labels not printed and auto-print is off here.
   var local=unp&&!autoPrint&&!(ls(apNoK,0)>Date.now()-86400000);
-  if(list.length||local){h+='<h2>❓ Needs you'+(list.length+(local?1:0)>1?' · '+(list.length+(local?1:0)):'')+'</h2>';
+  // Folded to one button until you open it (Jonah, 4 Dec 2026: "less yelling at me"). The printer question stays open.
+  var nq=list.length;if(nq&&!qOpen){h=h.replace('<button type="button" class="mini more"','<button type="button" class="qbtn" id="qToggle">❓ '+nq+' need'+(nq===1?'s':'')+' you</button><button type="button" class="mini more"');list=[]}
+  else if(nq)h=h.replace('<button type="button" class="mini more"','<button type="button" class="mini" id="qToggle">Hide questions</button><button type="button" class="mini more"');
+  if(list.length||local){h+=list.length?'<h2>❓ Needs you'+(list.length>1?' · '+list.length:'')+'</h2>':'';
     if(local)h+='<div class="q local"><div><h3>🖨️ '+unp+' label'+(unp===1?' is':'s are')+' not printed</h3><p>Is this the computer by the label printer? Then they print here by themselves, with their packing slips, one at a time.</p></div><div class="a"><button type="button" class="go" data-apyes="1">Yes — print them here</button><button type="button" data-apno="1">No</button></div></div>';
     list.forEach(function(q){h+='<div class="q"><div><h3>'+esc(q.title)+(q.order_id?' <span class="small">'+esc(q.order_id)+'</span>':'')+'</h3><p>'+esc(q.body)+'</p></div><div class="a">'+(q.options||[]).map(function(o){return o.href?'<a href="'+esc(o.href)+'" target="_blank" rel="noopener">'+esc(o.label)+' ↗</a>':'<button type="button" class="'+esc(o.style||'')+'" data-qa="'+esc(q.id)+'" data-qk="'+esc(o.key)+'"'+(qBusy[q.id]?' disabled':'')+'>'+esc(o.label)+'</button>'}).join('')+'</div></div>'})}
   var fx=qs.fixed||[],an=qs.answered||[];
@@ -1901,6 +1922,7 @@ function needsBox(){var el=document.getElementById('needs');if(!el)return;if(!la
   el.innerHTML=h}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button');if(!b)return;
   if(b.dataset.qa){answerQ(b.dataset.qa,b.dataset.qk,b);return}
+  if(b.id==='qToggle'){qOpen=!qOpen;needsBox();return}
   if(b.id==='cleanToggle'){clean=!clean;lsSet(CLEANK,clean);applyClean();render();window.scrollTo({top:0});return}
   if(b.dataset.apyes){autoPrint=true;lsSet(APK,true);syncAutoPrint();toast('Auto-print is ON here. Unprinted labels print one at a time.');needsBox();autoPrintNew();return}
   if(b.dataset.apno){lsSet(apNoK,Date.now());needsBox();return}});

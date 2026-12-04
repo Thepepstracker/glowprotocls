@@ -51,6 +51,8 @@ function wanted(orders,dl,manuals=[]){
  for(const o of orders){if(!isLive(o)||o.status!=='shipped')continue;const sh=o.shipment||{},d=o.delivery||{},t=o.track||{},made=sh.label_created_at||0;
   if(!made||now()<=noScanDeadline(made)||made<now()-NOSCAN_UNTIL)continue;
   if(manuals.some(m=>m.order_id===o.id&&m.status!=='canceled'&&(m.label_url||m.tracking)&&(m.created||0)>=made))continue;
+  // Not packed yet and its label is under 7 days old: it is still on the packing list, so pack it; don't ask where it is.
+  if(!o.packed&&made>now()-7*86400)continue;
   if(/usps/i.test(String(sh.carrier||sh.carrier_name||sh.service||''))&&o.packed)continue;if(d.first_scan_at||d.delivered||t.first_scan_at||['in_transit','delivered','out_for_delivery'].includes(t.state)||['in_transit','delivered','out_for_delivery'].includes(d.state))continue;
   const c=o.customer||{};out.push({kind:'never_scanned',order_id:o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:'Label made '+days(made)+' day'+(days(made)===1?'':'s')+' ago and '+(sh.carrier_name||'UPS')+' never got the box. Where is it?',options:[{key:'here',label:'It’s here — ships today',style:'go'},{key:'dropped',label:'Already dropped off'},{key:'lost',label:'Can’t find it — new label',style:'warn'}],key:'never_scanned:'+o.id+':'+(o.label_gen||1)})}
  return out}
@@ -68,7 +70,8 @@ async function scan({notify=true}={}){
    if(q&&q.status==='answered'&&(q.until||0)>now())continue;
    const n={id,...w,status:'open',created:now(),notified:0};await s.put('packing_questions',id,n);out.push(n)}
   return out});
- if(notify&&fresh.length)await announce(fresh);
+ // "UPS never got the box" waits quietly on Packing Check; only questions that stop a label are announced (4 Dec 2026).
+ const loud=fresh.filter(q=>q.kind!=='never_scanned');if(notify&&loud.length)await announce(loud);
  return{open:want.length,new:fresh.length}}
 
 async function announce(qs){

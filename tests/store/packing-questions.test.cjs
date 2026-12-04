@@ -24,7 +24,8 @@ const fake={buy:async(id,{servicelevel,override})=>{calls.push(id+':'+servicelev
 Object.assign(shippoMod,{buy:fake.buy,retry:fake.retry});
 
 test('setup',async()=>{await transaction(async s=>{for(const o of [order('GLP-PR00000001'),order('GLP-NONE000001'),order('GLP-BIG0000001'),
-  order('GLP-LOST000001',{status:'shipped',tracking:'1ZLOST',shipment:{tracking:'1ZLOST',label_created_at:T-4*86400}}),
+  order('GLP-LOST000001',{status:'shipped',tracking:'1ZLOST',shipment:{tracking:'1ZLOST',label_created_at:T-4*86400},packed:{at:T-4*86400}}),
+  order('GLP-UNPK000001',{status:'shipped',tracking:'1ZUNPK',shipment:{tracking:'1ZUNPK',label_created_at:T-4*86400}}),
   order('GLP-SCAN000001',{status:'shipped',tracking:'1ZSCAN',shipment:{tracking:'1ZSCAN',label_created_at:T-4*86400},delivery:{first_scan_at:T-3*86400}}),
   order('GLP-NEW0000001',{status:'shipped',tracking:'1ZNEW',shipment:{tracking:'1ZNEW',label_created_at:T-3600}})])await s.put('orders',o.id,o)})});
 
@@ -40,8 +41,8 @@ test('what it could not fix becomes one question each, announced once',async()=>
  const r=await pq.scan();const v=await pq.view(),kinds=v.questions.map(q=>q.kind+':'+q.order_id).sort();
  assert.deepEqual(kinds,['never_scanned:GLP-LOST000001','no_carrier:GLP-NONE000001','over20:GLP-BIG0000001']);
  assert.match(v.questions.find(q=>q.kind==='over20').body,/\$21\.50/);
- assert.equal(pushed.length,1);assert.match(pushed[0].title,/Packing needs you \(3\)/);
- await pq.scan();assert.equal(pushed.length,1,'not announced twice');
+ const qp=()=>pushed.filter(m=>m.tag==='packing-q');assert.equal(qp().length,1);assert.match(qp()[0].title,/Packing needs you \(2\)/,"the never-scanned one waits quietly");
+ await pq.scan();assert.equal(qp().length,1,'not announced twice');
  assert.ok(v.fixed.some(f=>f.id==='GLP-PR00000001'),'the fix shows under "Fixed by itself"')});
 
 test('answers: Buy it buys over $20; Hold adds DO NOT SHIP; Already dropped off snoozes',async()=>{
@@ -61,8 +62,8 @@ test('a stale "needs a look" from a carrier refusal is no longer stopped: the ru
  const {todo,stopped}=ld.sort([order('GLP-OLD0000001',{shippo_needs_review:true,shippo_status:'needs_review',shippo_message:REFUSE})]);assert.equal(todo.length,1);assert.equal(stopped.length,0);
  const s2=ld.sort([order('GLP-OLD0000002',{shippo_needs_review:true,shippo_status:'needs_review',shippo_message:'A label purchase may have reached Shippo. Nothing more is bought until it is checked.'})]);assert.equal(s2.stopped.length,1,'a maybe-bought label still waits for a person')});
 
-test('never scanned follows the red box: not a box already resent by hand, not a packed USPS box; a voided label is asked about',()=>{
+test('never scanned follows the red box: not a box already resent by hand, not a packed USPS box, not a box still waiting to be packed; a voided label is asked about',()=>{
  const old=T-5*86400,sh=(x={})=>({status:'shipped',tracking:'1Z',shipment:{tracking:'1Z',label_created_at:old,...x}});
- const orders=[order('GLP-RESENT00001',sh()),order('GLP-USPSPK00001',{...sh({carrier:'usps'}),packed:{at:old}}),order('GLP-UPSLOST0001',sh()),order('GLP-VOIDED00001',{label_refund:{status:'QUEUED'},label_gen:2,shippo_transaction_id:'tx_old'})];
+ const orders=[order('GLP-RESENT00001',sh()),order('GLP-USPSPK00001',{...sh({carrier:'usps'}),packed:{at:old}}),order('GLP-UPSLOST0001',{...sh(),packed:{at:old}}),order('GLP-NOTPACKED01',sh()),order('GLP-VOIDED00001',{label_refund:{status:'QUEUED'},label_gen:2,shippo_transaction_id:'tx_old'})];
  const w=pq.wanted(orders,null,[{id:'SHIP-1',order_id:'GLP-RESENT00001',status:'label',tracking:'1ZNEW',created:old+3600}]);
  assert.deepEqual(w.map(q=>q.kind+':'+q.order_id).sort(),['never_scanned:GLP-UPSLOST0001','voided:GLP-VOIDED00001'])});
