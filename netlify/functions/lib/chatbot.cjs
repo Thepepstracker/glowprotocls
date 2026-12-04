@@ -57,7 +57,11 @@ ORDERS AND PRIVACY
   2. They don't have the number: ask for the email they ordered with and use send_order_code. A 6-digit code goes to that email. Ask them to check their inbox (and spam folder) and type the code here, then use check_order_code. Never skip the code.
 - Only share what the tools return. Never guess, and never say whether an email or order exists unless a tool shows it.
 - Never ask for or accept card numbers, bank details, passwords or codes in chat. Payments happen on the order page or invoice, never in this chat.
-- You cannot change, cancel, refund, re-ship or discount orders, and you cannot promise any of that. For those, wrong or missing items, damaged vials, payment problems, wholesale, affiliates or anything you can't answer: offer to hand it to the team. Ask for their name, email and the question, then call hand_off. After hand_off, tell them Heather or Jonah will reply by email.
+- Two things you CAN do yourself, only for an order you can see (the shopper is signed in, or check_order_code worked for that email):
+  1. A missing, broken, cracked, leaking or wrong item from an order that shipped: use ship_replacement (product ids from find_products; for a wrong item, send the right one). No photos needed. Then tell them kindly it's done: what we're sending, the day it ships and the tracking link from the result.
+  2. Adding products to an order that hasn't been packed: use add_to_order. Then give the new total and the payment link from the result. For a paid order, say the link is for the difference, it needs to be paid within the hour to go in the same box, and if not, the order ships as it was and nothing is charged.
+  Never say something was sent or added unless the result says ok. If it says needs_jonah, nothing was done: say you're sorry, and offer to hand it to the team.
+- Otherwise you cannot change, cancel, refund or discount orders, and you cannot promise any of that. For those, payment problems, wholesale, affiliates or anything you can't answer: offer to hand it to the team. Ask for their name, email and the question, then call hand_off. After hand_off, tell them Heather or Jonah will reply by email.
 
 SHOPPING HELP
 - Help people find products by name, size and price. If something is sold out, say so and say they can tap "Notify me" on the product page.
@@ -85,6 +89,7 @@ function facts(settings,t=now()){
   '- Subscribe & save: choose items to come every month at a discount; shown in the bag.',
   '- Gift lists: anyone can make a wish list and share it; friends buy from it and it ships to the list owner (glowglps.com/store-next/registry).',
   '- Certificates of analysis: glowglps.com/coa.html. FAQ: glowglps.com/faq.html. Email: support@glowglps.com.',
+  '- Skool community "Glow with Heather Peptides": join at https://www.skool.com/glow-lab-inner-circle-2611 . Levels: Standard (free), Premium ($10 a month or $100 a year) and VIP ($49 a month). Joining and upgrading happen on Skool itself.',
   bfOn?'- BLACK FRIDAY SALE is on until '+when(bf.end_at)+': Black Friday catalog items have special prices and most other items are 30% off. The prices find_products returns already include the sale. Codes can\'t be added on top of sale prices.':'- No store-wide sale is running right now.'].join('\n')}
 
 function system(settings,customer){return [{type:'text',text:RULES+'\n\nTHE SITE\'S FAQ (use it for policy answers)\n'+faqText(),cache_control:{type:'ephemeral'}},{type:'text',text:facts(settings)+'\n'+(customer?'- This shopper is SIGNED IN as '+first(customer.name)+'. Greet them by first name once, and use my_account for their orders and points.':'- This shopper is not signed in.')}]}
@@ -97,6 +102,8 @@ const TOOLS=[
  {name:'send_order_code',description:'For a shopper who is not signed in and does not have their order number: emails a 6-digit code to the email they ordered with. Always answers the same way, whether or not that email has orders.',input_schema:{type:'object',properties:{email:{type:'string'}},required:['email']}},
  {name:'check_order_code',description:'Checks the 6-digit code the shopper typed (from send_order_code) and, if right, returns their recent orders with status and tracking.',input_schema:{type:'object',properties:{email:{type:'string'},code:{type:'string'}},required:['email','code']}},
  {name:'suggest_addons',description:'Products other customers bought together with the given products (from real orders). Use to offer a gentle add-on.',input_schema:{type:'object',properties:{product_ids:{type:'array',items:{type:'integer'},maxItems:4}},required:['product_ids']}},
+ {name:'ship_replacement',description:'Ship a replacement box now for items missing, broken, cracked, leaking or wrong in one of this shopper\'s shipped orders. Only for a signed-in shopper or an email that passed check_order_code. Returns tracking and ship day, or needs_jonah.',input_schema:{type:'object',properties:{email:{type:'string',description:'The order email (not needed when signed in)'},order_number:{type:'string'},items:{type:'array',maxItems:3,items:{type:'object',properties:{product_id:{type:'integer'},quantity:{type:'integer'}},required:['product_id','quantity']}},why:{type:'string'}},required:['order_number','items','why']}},
+ {name:'add_to_order',description:'Add products to one of this shopper\'s orders that has not been packed yet. Only for a signed-in shopper or an email that passed check_order_code. Returns the new total and a payment link, or needs_jonah.',input_schema:{type:'object',properties:{email:{type:'string',description:'The order email (not needed when signed in)'},order_number:{type:'string'},items:{type:'array',maxItems:5,items:{type:'object',properties:{product_id:{type:'integer'},quantity:{type:'integer'}},required:['product_id','quantity']}}},required:['order_number','items']}},
  {name:'hand_off',description:'Send the shopper\'s question to Heather and Jonah, who reply by email. Use when you can\'t help or the shopper wants a person. Needs their name, email and the question in their words.',input_schema:{type:'object',properties:{name:{type:'string'},email:{type:'string'},question:{type:'string'}},required:['name','email','question']}}];
 
 // ---------- tools ----------
@@ -132,6 +139,10 @@ function orderView(o){const sh=o.shipment||{},d=o.delivery||{},t=o.track||{},st=
  return out}
 async function rate(kind,key,limit,seconds){return transaction(async s=>{const k=hash('chat:'+kind+':'+key),old=await s.get('customer_limits',k),r=old?.until>now()?old:{count:0,until:now()+seconds};if(r.count>=limit)return false;r.count++;await s.put('customer_limits',k,r);return true})}
 
+// Whose orders may the chat change? The signed-in shopper's, or an email whose code was checked in this chat (30 minutes).
+async function verifiedEmail(ctx,given){if(ctx.customer&&ctx.customer.email)return String(ctx.customer.email).trim().toLowerCase();
+ const email=String(given||'').trim().toLowerCase();if(!ctx.cid||!isEmail(email))return '';
+ const c=await transaction(s=>s.get('chat_codes',hash('chat-code:'+ctx.cid+':'+email)));return c&&c.verified_until>now()?email:''}
 async function runTool(name,input,ctx){input=input&&typeof input==='object'?input:{};
  if(name==='find_products'){const list=await transaction(shopProducts);const hits=search(list,String(input.query||'').slice(0,80));ctx.seen.push(...hits);
   return hits.length?{products:hits.map(p=>({id:p.id,name:p.name,...(p.size?{size:p.size}:{}),price:money(p.price),...(p.regular?{was:money(p.regular)}:{}),in_stock:p.in_stock,page:'https://glowglps.com'+p.url,...(p.beauty?{type:p.beauty.kind+' (cosmetic, for external use only)',about:p.beauty.description,key_ingredients:p.beauty.ingredients}:{})}))}:{products:[],note:'Nothing matched. Try another word, or browse glowglps.com/store-next/.'}}
@@ -165,6 +176,9 @@ async function runTool(name,input,ctx){input=input&&typeof input==='object'?inpu
  if(name==='suggest_addons'){const ids=(Array.isArray(input.product_ids)?input.product_ids:[]).map(Number).filter(Number.isSafeInteger).slice(0,4);if(!ids.length)return{products:[]};
   const rel=await transaction(s=>require('./shop-extras.cjs').related(s,{ids,brand:'glow',limit:3})),list=await transaction(shopProducts),byId=new Map(list.map(p=>[p.id,p]));
   const out=rel.map(r=>byId.get(r.id)).filter(p=>p&&p.in_stock).map(p=>({id:p.id,name:p.name,price:money(p.price),why:'often bought together'}));ctx.seen.push(...out.map(x=>byId.get(x.id)));return{products:out}}
+ if(name==='ship_replacement'||name==='add_to_order'){const email=await verifiedEmail(ctx,input.email);
+  if(!email)return{ok:false,error:'First the shopper must sign in, or get an email code (send_order_code, then check_order_code) for the email on the order.'};
+  ctx.done=ctx.done||[];return require('./inbox-replies.cjs').runAction(name,input,{email,dry:false,done:ctx.done,source:'chat'})}
  if(name==='hand_off'){const nm=String(input.name||'').trim().slice(0,80),email=String(input.email||'').trim().toLowerCase().slice(0,200),q=String(input.question||'').trim().slice(0,1500);
   if(!nm||!isEmail(email)||!q)return{error:'I need the shopper\'s name, a valid email and their question.'};
   if(ctx.handoff)return{ok:true,already:true,ticket:ctx.handoff.id};

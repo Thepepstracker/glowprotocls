@@ -87,6 +87,10 @@ async function tick(){
   try{await require('./label-deadline.cjs').run()}catch(e){console.error('Label deadline failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Packing questions (4 Dec 2026): what the label run could not fix by itself becomes one question with answer buttons.
   try{await require('./packing-questions.cjs').scan()}catch(e){console.error('Packing questions failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // Customer fixes (4 Dec 2026): add-ons paid on Stripe are recorded; unpaid ones come back off after the hour. Always runs.
+  try{await require('./customer-actions.cjs').sweep()}catch(e){console.error('Add-on sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // 8 PM Eastern: one summary email of the day's buyer emails, fixes and what still needs Jonah.
+  try{await require('./inbox-replies.cjs').summary()}catch(e){console.error('Inbox summary failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Supplies (4 Dec 2026): read Amazon's order emails from Heather's Gmail every 30 minutes once it is connected.
   try{await require('./supplies.cjs').sync()}catch(e){console.error('Supplies sync failed.',{message:String(e&&e.message||e).slice(0,160)})}
   const plan=await transaction(async s=>{const rec=shape(await s.get('integrations','autopilot')),lease=await s.get('integrations','autopilot-lease');if(lease&&lease.until>now()&&lease.holder!==ID)return null;

@@ -110,6 +110,17 @@ test('order lookup by email: a 6-digit code goes to that email; only the right c
  bot._setCode(()=>'111222');await ask('abcdefabcdef42',{email:'pat@example.org'},'send_order_code');
  r=await ask('abcdefabcdef42',{email:'pat@example.org',code:'111222'},'check_order_code');assert.equal(r.found,true,'a new code starts fresh')});
 
+// Fix it + tell them in the chat too (4 Dec 2026): only for an email whose code was checked in this same chat, or a signed-in shopper.
+test('chat replacement and add-on: only after the email code in the same chat',async()=>{
+ const act=require('../../netlify/functions/lib/customer-actions.cjs'),calls=[];const old=act.shipReplacement;act.shipReplacement=async x=>{calls.push(x);return{ok:true,order_id:x.order_id,tracking:'1ZTEST',ships:'today',items:['1 × X']}};
+ try{const ask=(cid,input,name)=>{let res;script=[use(name,input),body=>{res=lastResult(body);return say('ok')()}];return call('/chat',{cid,messages:[{role:'user',content:'a vial was broken'}]},null,{ip:43}).then(()=>res)};
+  let r=await ask('abcdefabcdef77',{email:'pat@example.org',order_number:'GLP-0123456789',items:[{product_id:1,quantity:1}],why:'cracked'},'ship_replacement');
+  assert.equal(r.ok,false);assert.match(r.error,/sign in, or get an email code/);assert.equal(calls.length,0);
+  r=await ask('abcdefabcdef42',{email:'pat@example.org',order_number:'GLP-0123456789',items:[{product_id:1,quantity:1}],why:'cracked'},'ship_replacement');
+  assert.equal(r.ok,true);assert.equal(calls.length,1);assert.equal(calls[0].email,'pat@example.org');assert.equal(calls[0].source,'chat')}
+ finally{act.shipReplacement=old}
+ assert.match(bot.RULES,/ship_replacement/);assert.ok(bot.TOOLS.some(t=>t.name==='add_to_order'))});
+
 test('suggest_addons answers with in-stock products only, and the voice rules are in the prompt',async()=>{let res;
  script=[use('suggest_addons',{product_ids:[P.id]}),body=>{res=lastResult(body);return say('ok')()}];await call('/chat',{cid:'abcdefabcdef51',messages:[{role:'user',content:'what goes with this'}]},null,{ip:51});
  assert.ok(Array.isArray(res.products));for(const p of res.products)assert.ok(p.id&&p.name&&p.price);

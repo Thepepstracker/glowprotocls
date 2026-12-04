@@ -56,6 +56,13 @@ function checkoutCustomer(input){const body={customer:input},customer={};for(con
 async function setStock(s,p,stock,{allowShort=false}={}){if(allowShort){if(!Number.isSafeInteger(stock)||stock<-100000||stock>10000000)fail('Enter a valid whole number.')}else int(stock);{const before=Number(p.stock)||0;if(before!==stock)await inventory.logMove(s,p,before,stock)}const members=p.stock_pool?(await s.list('products')).filter(x=>x.stock_pool===p.stock_pool&&x.id!==p.id):[];for(const x of [...members,p]){x.stock=stock;await s.put('products',x.id,x)}}
 // A line takes stock from its draws: a bundle draws from the products inside it, anything else from itself (units per item).
 async function moveStock(s,line,sign){for(const d of lineDraws(line)){const p=await s.get('products',d.id);if(!p)fail('A product on this order is missing. Review inventory first.',409);await setStock(s,p,p.stock+sign*line.quantity*d.qty,{allowShort:true})}}
+// What goes in a replacement box, taken from stock (the Packing page, and the automatic replacements from buyer emails and
+// the website chat, 4 Dec 2026). Changing the list first puts the old items back.
+async function replacementItems(s,id,n,items){const o=await s.get('orders',id);if(!o)fail('Order not found.',404);const r=(o.replacements||[]).find(x=>x.n===n);if(!r)fail('Replacement not found.',404);if(!Array.isArray(items)||!items.length||items.length>20)fail('List what goes in the replacement box.');
+  const lines=[];for(const it of items){const p=await s.get('products',int(it.id));const q=int(it.quantity);if(!p)fail('Product not found.');if(!(q>=1&&q<=20))fail('Quantity must be 1 to 20.');lines.push({id:p.id,name:p.name,quantity:q,units:Number.isInteger(p.units)?p.units:1,...(isBundle(p)?{draws:p.components.map(c=>({id:c.id,qty:c.qty}))}:{})})}
+  for(const l of (r.items||[]))if(r.stock_taken)await moveStock(s,l,1);
+  for(const l of lines){for(const d of lineDraws(l)){const p=await s.get('products',d.id);if(!p||p.stock<l.quantity*d.qty)fail('Not enough stock for '+(p?p.name:'a product')+' ('+(p?p.stock:0)+' left).',409)}await moveStock(s,l,-1)}
+  r.items=lines;r.stock_taken=true;await s.put('orders',id,o);await audit(s,'replacement_items',id);return{ok:true,items:lines.map(l=>({id:l.id,name:l.name,quantity:l.quantity}))}}
 // Sell when out (Jonah, 28 Nov 2026: "make everything available to order"; "Order now · ships when restocked", everything). With
 // settings.sell_when_out on, a product with no stock left still shows and sells; it is marked ships_later so the shop says
 // "ships when restocked", and its store count goes below 0 (that is how many are owed). Off: sold out as before.
@@ -280,11 +287,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
   let refund=null;if(m0.shippo_transaction_id){try{refund=await shippo.voidLabel(m0.shippo_transaction_id)}catch(e){fail('Shippo would not void the label ('+e.message+'). Nothing was canceled.',409)}}
   await transaction(async s=>{const m=await s.get('manual_shipments',id);if(m.stock_taken)for(const l of m.items)await moveStock(s,l,1);m.status='canceled';m.stock_taken=false;m.canceled_at=clock();if(refund)m.label_refund={status:refund.status,object_id:refund.object_id,at:clock()};await s.put('manual_shipments',id,m);await audit(s,'manual_shipment_canceled',id)});
   return{status:200,headers:{},body:{ok:true,refund:refund?refund.status:null}}}
- if(path==='/admin/order/replacement-items'&&method==='POST'){const result=await transaction(async s=>{await session(s,h);const id=text(body.id||'',50),n=int(body.n);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);const r=(o.replacements||[]).find(x=>x.n===n);if(!r)fail('Replacement not found.',404);if(!Array.isArray(body.items)||!body.items.length||body.items.length>20)fail('List what goes in the replacement box.');
-  const lines=[];for(const it of body.items){const p=await s.get('products',int(it.id));const q=int(it.quantity);if(!p)fail('Product not found.');if(!(q>=1&&q<=20))fail('Quantity must be 1 to 20.');lines.push({id:p.id,name:p.name,quantity:q,units:Number.isInteger(p.units)?p.units:1,...(isBundle(p)?{draws:p.components.map(c=>({id:c.id,qty:c.qty}))}:{})})}
-  for(const l of (r.items||[]))if(r.stock_taken)await moveStock(s,l,1);
-  for(const l of lines){for(const d of lineDraws(l)){const p=await s.get('products',d.id);if(!p||p.stock<l.quantity*d.qty)fail('Not enough stock for '+(p?p.name:'a product')+' ('+(p?p.stock:0)+' left).',409)}await moveStock(s,l,-1)}
-  r.items=lines;r.stock_taken=true;await s.put('orders',id,o);await audit(s,'replacement_items',id);return{ok:true,items:lines.map(l=>({id:l.id,name:l.name,quantity:l.quantity}))}});return{status:200,headers:{},body:result}}
+ if(path==='/admin/order/replacement-items'&&method==='POST'){const result=await transaction(async s=>{await session(s,h);return replacementItems(s,text(body.id||'',50),int(body.n),body.items)});return{status:200,headers:{},body:result}}
  // Packing Check: mark an order packed (or un-packed) so every device and Management see the same thing.
  // fp is the packing page's item fingerprint; if the order's items change later the page treats it as not packed.
  // Packing Check "Send to printer": the label PDF, fetched here (Shippo's file host blocks browser fetches), so the page can
@@ -944,7 +947,7 @@ async function payFirstRelease(s,o){await accounts.release(s,o);for(const line o
 const tokenHash=v=>hash(String(v||''));
 // Subscribe & save auto-pay: the saved card was charged in Stripe for exactly this order. Marks it paid the same way a paid Stripe invoice does.
 async function subscriptionChargePaid(s,o,pi){o.payment_reference=pi.id;o.autopay={...(o.autopay||{}),status:'paid',payment_intent:pi.id,amount:pi.amount_received,paid_at:clock()};await markPaid(s,o,{by:'stripe_autopay',source:'stripe_autopay'});await s.put('orders',o.id,o);return emails.queueUpdate(s,o)}
-module.exports={handle,quote,shipmentPayload,publicOrder,stripeInvoicePaid,reminderToken,checkoutCustomer,subscriptionOrder,subscriptionChargePaid,subscriptionQuote,subscriptionFirstOrder,subscriptionCheckoutPaid,subscriptionRelease,payFirstPaid,payFirstRelease,tokenHash};
+module.exports={handle,replacementItems,setStock,quote,shipmentPayload,publicOrder,stripeInvoicePaid,reminderToken,checkoutCustomer,subscriptionOrder,subscriptionChargePaid,subscriptionQuote,subscriptionFirstOrder,subscriptionCheckoutPaid,subscriptionRelease,payFirstPaid,payFirstRelease,tokenHash};
 
 
 

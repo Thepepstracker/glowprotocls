@@ -8,7 +8,8 @@ const inbox=require('../../netlify/functions/lib/inbox-replies.cjs');
 const oldFetch=global.fetch;global.fetch=async u=>{throw new Error('unexpected fetch '+u)};
 after(()=>{global.fetch=oldFetch;fs.rmSync(tmp,{recursive:true,force:true})});
 const call=(p,b,cookie)=>handle({path:p,method:b?'POST':'GET',headers:{'x-store-request':'1','x-forwarded-for':'10.0.0.9',...(cookie?{cookie}:{})},body:b||{}});
-const NOON=Math.floor(Date.UTC(2026,11,3,17,0,0)/1000); // 12 PM Eastern
+// 12 PM Eastern today (a fixed date broke the "today" counts once that day had passed).
+const NOON=(()=>{const [y,m,d]=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}).split('-').map(Number);return Math.floor(Date.UTC(y,m-1,d,17,0,0)/1000)})();
 const b64=t=>Buffer.from(t,'utf8').toString('base64url');
 function msg(id,thread,{from,subject='Klarna?',text,date=NOON*1000,headers=[],labels=['INBOX']}){return{id,threadId:thread,internalDate:String(date),labelIds:labels,payload:{mimeType:'text/plain',headers:[{name:'From',value:from},{name:'Subject',value:subject},{name:'Message-ID',value:'<'+id+'@mail.example>'},...headers],body:{data:b64(text)}}}}
 // Fake Gmail + Claude
@@ -158,3 +159,33 @@ test('a final check that forgets to call verdict is asked once more; a 400 that 
 test('voice reads the room: light fun only when the customer is light; never for money, late or lost packages, or upset customers',()=>{
  assert.match(inbox.VOICE,/READ THE ROOM/);assert.match(inbox.VOICE,/One man down unfortunately/);assert.match(inbox.VOICE,/fierce warrior/);
  assert.match(inbox.VOICE,/worried, frustrated, upset[\s\S]{0,200}no jokes at all/);assert.doesNotMatch(inbox.VOICE,/small family business|little family business/)});
+
+// Fix it + tell them (4 Dec 2026): a cracked vial gets a replacement box by itself, and the reply says so with the tracking.
+test('a cracked vial: it ships the replacement itself, the final check sees what was done, and a refused fix flags Jonah',async()=>{
+ const shippo=require('../../netlify/functions/lib/shippo.cjs');const bought=[];
+ shippo.replacement=async(id,{note,key})=>{bought.push({id,note,key});return transaction(async s=>{const o=await s.get('orders',id);const r={order_id:id,n:1,note,tracking:'1Z3G52C30299999999',label_url:'x',label_cost_cents:1582,service:'UPS 2nd Day Air',created:Math.floor(Date.now()/1000)};o.replacements=[r];await s.put('orders',id,o);return{...r,status:'label_bought'}})};
+ await transaction(async s=>{await s.put('products',51,{id:51,name:'GHK-Cu · 50 mg',stock:4,price:4500,active:true,brand:'glow'});
+  await s.put('orders','GLP-CAR0000001',{id:'GLP-CAR0000001',created:NOON-9*86400,status:'shipped',is_test:false,brand:'glow',total:9000,customer:{name:'Carla Diaz',email:'carla@example.org'},items:[{id:51,name:'GHK-Cu · 50 mg',quantity:2,price:4500,amount:9000}],tracking:'1ZCARLA',shipment:{tracking:'1ZCARLA',label_created_at:NOON-8*86400},delivery:{delivered:true}})});
+ mail.c1=msg('c1','tc1',{from:'Carla Diaz <carla@example.org>',subject:'Cracked',text:'One of my GHK-Cu vials came cracked :(',date:NOON*1000+40});threads.tc1=['c1'];
+ const tool=(name,input)=>()=>({stop_reason:'tool_use',content:[{type:'tool_use',id:'a1',name,input}]});
+ let reviewSaw='';
+ claudeScript.push(tool('ship_replacement',{order_number:'GLP-CAR0000001',items:[{product_id:51,quantity:1}],why:'1 GHK-Cu vial arrived cracked'}),
+  body=>{const last=JSON.stringify(body.messages[body.messages.length-1]);assert.match(last,/1Z3G52C30299999999/,'Claude gets the real tracking back');return reply('Hi Carla,\n\nI am so sorry one GHK-Cu vial arrived cracked. A replacement vial ships today, here is the tracking: https://www.ups.com/track?loc=en_US&tracknum=1Z3G52C30299999999\n\nThanks for your patience!')()},
+  body=>{reviewSaw=body.messages[0].content;return OK(body)});
+ await inbox.run({t:NOON+900});
+ assert.equal(bought.length,1);assert.match(reviewSaw,/ACTIONS ALREADY DONE[\s\S]*1Z3G52C30299999999/);
+ const o=await transaction(s=>s.get('orders','GLP-CAR0000001'));assert.equal(o.replacements[0].auto.source,'email');
+ assert.equal((await transaction(s=>s.get('products',51))).stock,3);
+ let v=(await inbox.view()).replies.find(r=>r.to==='carla@example.org');assert.equal(v.status,'sent');assert.equal(v.needs_jonah,false);assert.match(v.actions[0].said,/Replacement shipped for GLP-CAR0000001/);
+ // A second order from her that never shipped: the tool refuses, nothing is bought, and Jonah is flagged even if the draft forgot to.
+ await transaction(async s=>{await s.put('orders','GLP-CAR0000002',{id:'GLP-CAR0000002',created:NOON-3600,status:'paid',paid:NOON-3600,is_test:false,brand:'glow',total:4500,customer:{name:'Carla Diaz',email:'carla@example.org'},items:[{id:51,name:'GHK-Cu · 50 mg',quantity:1,price:4500,amount:4500}]})});
+ mail.c2=msg('c2','tc2',{from:'carla@example.org',subject:'Missing',text:'My new order is missing the vial',date:NOON*1000+50});threads.tc2=['c2'];
+ claudeScript.push(tool('ship_replacement',{order_number:'GLP-CAR0000002',items:[{product_id:51,quantity:1}],why:'missing'}),
+  reply('Hi Carla,\n\nI\'m looking into this personally and will get back to you today.\n\nThanks for your patience!'),OK);
+ await inbox.run({t:NOON+1000});assert.equal(bought.length,1,'nothing bought for an order that has not shipped');
+ v=(await inbox.view()).replies.find(r=>r.subject==='Re: Missing');assert.equal(v.needs_jonah,true);assert.match(v.reason,/has not shipped/)});
+
+test('preview never ships anything; the voice knows what it can fix and the Skool link',async()=>{
+ assert.match(inbox.VOICE,/WHAT YOU FIX YOURSELF/);assert.match(inbox.VOICE,/ship_replacement/);assert.match(inbox.VOICE,/add_to_order/);
+ const cb=require('../../netlify/functions/lib/chatbot.cjs');assert.match(cb.facts({}),/skool\.com\/glow-lab-inner-circle-2611/);
+ assert.deepEqual(inbox.ACTION_TOOLS.map(t=>t.name),['ship_replacement','add_to_order'])});
