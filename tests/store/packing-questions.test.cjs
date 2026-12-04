@@ -60,3 +60,9 @@ test('Shippo billing: one question for all of them, not one per order',()=>{cons
 test('a stale "needs a look" from a carrier refusal is no longer stopped: the run tries another carrier',()=>{
  const {todo,stopped}=ld.sort([order('GLP-OLD0000001',{shippo_needs_review:true,shippo_status:'needs_review',shippo_message:REFUSE})]);assert.equal(todo.length,1);assert.equal(stopped.length,0);
  const s2=ld.sort([order('GLP-OLD0000002',{shippo_needs_review:true,shippo_status:'needs_review',shippo_message:'A label purchase may have reached Shippo. Nothing more is bought until it is checked.'})]);assert.equal(s2.stopped.length,1,'a maybe-bought label still waits for a person')});
+
+test('never scanned follows the red box: not a box already resent by hand, not a packed USPS box; a voided label is asked about',()=>{
+ const old=T-5*86400,sh=(x={})=>({status:'shipped',tracking:'1Z',shipment:{tracking:'1Z',label_created_at:old,...x}});
+ const orders=[order('GLP-RESENT00001',sh()),order('GLP-USPSPK00001',{...sh({carrier:'usps'}),packed:{at:old}}),order('GLP-UPSLOST0001',sh()),order('GLP-VOIDED00001',{label_refund:{status:'QUEUED'},label_gen:2})];
+ const w=pq.wanted(orders,null,[{id:'SHIP-1',order_id:'GLP-RESENT00001',status:'label',tracking:'1ZNEW',created:old+3600}]);
+ assert.deepEqual(w.map(q=>q.kind+':'+q.order_id).sort(),['never_scanned:GLP-UPSLOST0001','voided:GLP-VOIDED00001'])});

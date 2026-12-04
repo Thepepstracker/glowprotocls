@@ -12,12 +12,17 @@
 //   no_label      the label run could not buy it          → Try again · Hold
 //   shippo_check  Shippo may already have a label         → I checked, go ahead · Hold
 //   billing       Shippo refused for billing (one card)   → I fixed it, try now
+//   voided        old label voided, no label now          → Buy new label · Hold
 //   never_scanned label made, UPS never got the box       → It's here, ships today · Already dropped off · Can't find it (new label)
 // "Hold" adds a DO NOT SHIP staff note, which the label run already respects (a later "OK TO SHIP" note clears it).
 const {transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
 const bad=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
-const NOSCAN_AFTER=36*3600,NOSCAN_UNTIL=30*86400;
+const NOSCAN_UNTIL=30*86400;
+// 6 PM Eastern on the first weekday after the day the label was made (the page's red "never scanned" box uses the same).
+function etParts(ts){const o={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',hour12:false}).formatToParts(new Date(ts*1000)).forEach(p=>o[p.type]=p.value);return o}
+function noScanDeadline(ts){const p=etParts(ts);let d=new Date(Date.UTC(+p.year,+p.month-1,+p.day,12));do{d=new Date(d.getTime()+86400000)}while(d.getUTCDay()===0||d.getUTCDay()===6);
+ const guess=Math.floor(Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),23)/1000);return guess-((+etParts(guess).hour%24)-18)*3600}
 const first=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p.at(-1)[0].toUpperCase()+'.':p[0]||'Customer'};
 const where=c=>[c?.city,c?.state].filter(Boolean).join(', ');
 const money=c=>'$'+(c/100).toFixed(2);
@@ -25,7 +30,7 @@ const isLive=o=>o&&o.is_test===false&&!o.legacy_import&&!o.replacement&&!o.manua
 const days=t=>Math.max(1,Math.round((now()-t)/86400));
 
 // Every question that should be open right now, from the label run and the orders themselves.
-function wanted(orders,dl){
+function wanted(orders,dl,manuals=[]){
  const out=[],by=new Map(orders.map(o=>[o.id,o])),ld=require('./label-deadline.cjs');
  const {todo,stopped}=ld.sort(orders);
  const today=dl&&dl.date===ld._et().date?dl:null;
@@ -38,17 +43,23 @@ function wanted(orders,dl){
  if(billing.length)out.push({kind:'billing',order_id:'',name:'',title:'Shippo won’t buy labels: billing',body:billing.length+' label'+(billing.length===1?'':'s')+' waiting ('+billing.slice(0,4).map(o=>first(o.customer?.name)).join(', ')+(billing.length>4?'…':'')+'). Fix the card in Shippo → Settings → Billing. They buy by themselves after.',options:[{key:'shippo',label:'Open Shippo',href:'https://apps.goshippo.com/settings/billing'},{key:'retry',label:'I fixed it — try now',style:'go'}],key:'billing:'+(today?.date||'')});
  for(const r of stopped){if(!/^Needs a look in Shippo first/.test(r.why))continue;const c=r.o.customer||{};
   out.push({kind:'shippo_check',order_id:r.o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:r.why.replace(/^Needs a look in Shippo first: ?/,'').slice(0,180)+' Look in Shippo for '+r.o.id+' first.',options:[{key:'retry',label:'Checked — go ahead',style:'go'},{key:'hold',label:'Hold it'}],key:'shippo_check:'+r.o.id})}
- // Labels UPS never received: a day and a half after the label, no scan, not delivered.
+ // A voided label is never bought again by itself (so a void can't loop): ask once (Carrie Woolever, 4 Dec 2026).
+ for(const r of stopped){if(!/^Its label was voided/.test(r.why))continue;const c=r.o.customer||{};
+  out.push({kind:'voided',order_id:r.o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:'Its old label was voided and it has no label now. Buy a new one?',options:[{key:'buynew',label:'Buy new label',style:'go'},{key:'hold',label:'Hold it'}],key:'voided:'+r.o.id+':'+(r.o.label_gen||2)})}
+ // Labels UPS never received: past 6 PM Eastern the next weekday after the label, no scan, not delivered. Same rules as the
+ // red box on Packing Check: a box already sent again by hand, or a packed USPS box (USPS often never scans), is not asked about.
  for(const o of orders){if(!isLive(o)||o.status!=='shipped')continue;const sh=o.shipment||{},d=o.delivery||{},t=o.track||{},made=sh.label_created_at||0;
-  if(!made||made>now()-NOSCAN_AFTER||made<now()-NOSCAN_UNTIL)continue;if(d.first_scan_at||d.delivered||t.first_scan_at||['in_transit','delivered','out_for_delivery'].includes(t.state)||['in_transit','delivered','out_for_delivery'].includes(d.state))continue;
+  if(!made||now()<=noScanDeadline(made)||made<now()-NOSCAN_UNTIL)continue;
+  if(manuals.some(m=>m.order_id===o.id&&m.status!=='canceled'&&(m.label_url||m.tracking)&&(m.created||0)>=made))continue;
+  if(/usps/i.test(String(sh.carrier||sh.carrier_name||sh.service||''))&&o.packed)continue;if(d.first_scan_at||d.delivered||t.first_scan_at||['in_transit','delivered','out_for_delivery'].includes(t.state)||['in_transit','delivered','out_for_delivery'].includes(d.state))continue;
   const c=o.customer||{};out.push({kind:'never_scanned',order_id:o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:'Label made '+days(made)+' day'+(days(made)===1?'':'s')+' ago and '+(sh.carrier_name||'UPS')+' never got the box. Where is it?',options:[{key:'here',label:'It’s here — ships today',style:'go'},{key:'dropped',label:'Already dropped off'},{key:'lost',label:'Can’t find it — new label',style:'warn'}],key:'never_scanned:'+o.id+':'+(o.label_gen||1)})}
  return out}
 
 // Sync the stored questions with what is true now. New ones are announced once. Answered ones stay answered (snoozed)
 // until their "until"; one that is no longer true closes by itself.
 async function scan({notify=true}={}){
- const {orders,dl}=await transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline')}));
- const want=wanted(orders,dl);
+ const {orders,dl,manuals}=await transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline'),manuals:await s.list('manual_shipments')}));
+ const want=wanted(orders,dl,manuals);
  const fresh=await transaction(async s=>{const have=await s.list('packing_questions'),keys=new Set(want.map(w=>w.key)),out=[];
   for(const q of have){if(q.status==='open'&&!keys.has(q.key)){q.status='gone';q.closed_at=now();await s.put('packing_questions',q.id,q)}
    if(q.status!=='open'&&(q.closed_at||q.answered_at||0)<now()-14*86400)await s.remove('packing_questions',q.id)}
@@ -83,6 +94,8 @@ async function answer(id,key,who,h={}){
  else if(key==='retry'&&q.kind==='billing'){const r=await ld.run({force:true});said=r.bought?'Bought '+r.bought+' label'+(r.bought===1?'':'s')+'.':'Still not bought: '+(r.left?'Shippo is still refusing.':'nothing waiting.');if(!r.bought&&r.left)bad(said,409)}
  else if(key==='retry'){await transaction(async s=>{const x=await s.get('integrations','label_deadline');if(x?.gaveup)delete x.gaveup[q.order_id];if(x?.failed)delete x.failed[q.order_id];if(x)await s.put('integrations','label_deadline',x)});
   const o=await transaction(s=>s.get('orders',q.order_id));const r=await ld.buyOne(o,shippo);if(!r.ok)bad('Still no label: '+r.why,409);said='Label bought ('+(ld.NAME[r.svc]||r.svc)+'). It prints by itself.'}
+ else if(key==='buynew'&&q.kind==='voided'){const o=await transaction(s=>s.get('orders',q.order_id)),svc=ld.defaultService(o),r=await shippo.buy(q.order_id,{manual:true,servicelevel:svc});
+  if(r.status!=='synced')bad('Not bought: '+(r.status==='price_check'?(ld.NAME[svc]||svc)+' is $'+((r.cents||0)/100).toFixed(2)+', over the price check. Buy it on its card.':(r.message||r.status)),409);said='New '+(ld.NAME[svc]||svc)+' label bought. It prints by itself.'}
  else if(key==='here'){said='OK. Pack it and drop it off today. Asking again tomorrow if UPS still has not scanned it.';until=now()+30*3600}
  else if(key==='dropped'){said='OK. Asking again in 3 days if UPS still has not scanned it.';until=now()+3*86400}
  else if(key==='lost'){ // Void the old label (Shippo refunds it) and buy a new one at the shipping rule's service.
