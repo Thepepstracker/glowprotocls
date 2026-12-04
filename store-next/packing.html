@@ -1582,9 +1582,12 @@ function sendToPrinter(cardId,b,opts){opts=opts||{};var m=String(cardId).match(/
 var APK='glp_autoprint_v1',APD='glp_autoprint_done_v1',autoPrint=!!ls(APK,false),printedIds=ls(APD,{}),apBusy=false;
 function markPrinted(id){printedIds[id]=Date.now();var keep={},cut=Date.now()-21*86400000;Object.keys(printedIds).forEach(function(k){if(printedIds[k]>cut)keep[k]=printedIds[k]});printedIds=keep;lsSet(APD,printedIds)}
 function syncAutoPrint(){var b=document.getElementById('autoprint');if(!b)return;b.setAttribute('aria-pressed',String(autoPrint));b.textContent=autoPrint?'🖨️ Auto-print ON':'🖨️ Auto-print off'}
-// Also the replacement boxes the buyer emails and the chat sent by themselves (4 Dec 2026): their label prints too.
-function autoPrintNew(){if(!autoPrint||apBusy||!printLogLoaded)return;var next=orders.find(function(o){return o.is_test===false&&(o.replacement?!!o.auto:o.status==='shipped')&&hasLabel(o)&&!isDone(o)&&!printedIds[o.id]&&!(printLog[o.id]&&printLog[o.id].label)});if(!next)return;apBusy=true;markPrinted(next.id);
-  sendToPrinter(next.id,null,{}).catch(function(){}).then(function(){setTimeout(function(){apBusy=false;autoPrintNew()},4000)})}
+// Replacement boxes the buyer emails and the chat sent by themselves (4 Dec 2026) print through the Mac helper's print
+// feed; this page prints one only as a back-up, if it is still not printed 10 minutes after it was bought.
+function autoPrintNew(){if(!autoPrint||apBusy||!printLogLoaded)return;var next=orders.find(function(o){return o.is_test===false&&(o.replacement?!!o.auto&&(o.created||0)<nowS()-600:o.status==='shipped')&&hasLabel(o)&&!isDone(o)&&!printedIds[o.id]&&!(printLog[o.id]&&printLog[o.id].label)});if(!next)return;apBusy=true;
+  // A replacement may have just printed through the Mac helper: read the print log fresh first.
+  (next.replacement?fetchPrintLog():Promise.resolve()).then(function(){if(printLog[next.id]&&printLog[next.id].label){apBusy=false;render();return}markPrinted(next.id);
+  return sendToPrinter(next.id,null,{}).catch(function(){}).then(function(){setTimeout(function(){apBusy=false;autoPrintNew()},4000)})})}
 // For Claude's scheduled jobs: window.glowPrint.label(id) / .slip(id).
 window.glowPrint={label:function(id,slip){return sendToPrinter(id,null,{slip:slip!==false})},slip:sendSlip};
 function openLabels(){

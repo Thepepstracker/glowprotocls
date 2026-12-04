@@ -82,7 +82,13 @@ async function shipReplacement({email,order_id,items,why='',source='email',dry=f
  const n=r.n;let stockNote='';
  try{await require('./inventory.cjs').run({path:'/admin/manual-shipment/auto-replacement'},()=>transaction(async s=>{await require('./store-core.cjs').replacementItems(s,o.id,n,lines.map(l=>({id:l.id,quantity:l.quantity})))}))}
  catch(e){stockNote=' Items were NOT taken from stock: '+String(e.message).slice(0,100)}
- await transaction(async s=>{const x=await s.get('orders',o.id);const rep=(x.replacements||[]).find(y=>y.n===n);if(rep){rep.auto={source,why:String(why||'').slice(0,200),at:now()};if(!rep.items||!rep.items.length)rep.items=lines.map(l=>({...l,units:1}));await s.put('orders',o.id,x)}});
+ // The label goes straight to the label printer (print-feed.cjs → the Mac helper). The chat also emails the tracking;
+ // an email customer gets it in the reply itself.
+ let mailId=null;
+ await transaction(async s=>{const x=await s.get('orders',o.id);const rep=(x.replacements||[]).find(y=>y.n===n);if(rep){rep.auto={source,why:String(why||'').slice(0,200),at:now()};if(!rep.items||!rep.items.length)rep.items=lines.map(l=>({...l,units:1}));await s.put('orders',o.id,x);
+   await require('./print-feed.cjs').add(s,{card:o.id+'-R'+n,order_id:o.id,label_url:rep.label_url||r.label_url,source,why});
+   if(source==='chat'){try{const em=require('./store-email.cjs'),c=x.customer||{};mailId=await em.queueManualTracking(s,{id:'REP-'+o.id.replace(/^[A-Z]+-/,'')+'-R'+n,brand:x.brand||'glow',reason:/broke|crack|leak|damag|cap|seal/i.test(why)?'damaged':/wrong/i.test(why)?'wrong':'missing',to:{name:c.name,email:c.email,address:c.address,address2:c.address2,city:c.city,state:c.state,zip:c.zip},service:r.service||'UPS',tracking:r.tracking,carrier:'ups',order_id:o.id,items:lines.map(l=>({name:l.name,quantity:l.quantity}))})}catch(e){console.error('Replacement tracking email failed.',{message:String(e.message).slice(0,120)})}}}});
+ if(mailId){try{await require('./store-email.cjs').safeDispatch(mailId)}catch{}}
  const out={ok:true,order_id:o.id,items:names,service:r.service||'UPS',tracking:r.tracking,tracking_link:upsLink(r.tracking),ships:shipsWhen(),label_cost:money(r.label_cost_cents)};
  await log({kind:'replacement',ok:true,source,email:lower(email),order_id:o.id,why:String(why||'').slice(0,200),items:names,tracking:r.tracking,label_cents:r.label_cost_cents||0,note:stockNote.trim()});
  if(stockNote)out.staff_note=stockNote.trim();return out}

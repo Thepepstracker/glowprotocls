@@ -93,3 +93,28 @@ test('add-on refused once the order has its label, or for a sold-out product',as
 test('points and level by email',async()=>{await transaction(async s=>{await s.put('customers','c1',{id:'c1',email:'denise@example.org',name:'Denise Ray',verified:true});await s.put('rewards_wallets','c1',{customer_id:'c1',balance:340,reserved:40})});
  const f=await transaction(s=>act.accountFacts(s,'Denise@example.org'));assert.equal(f.has_account,true);assert.equal(f.points_available,300);assert.equal(f.points_worth,'$15.00');
  const none=await transaction(s=>act.accountFacts(s,'nobody@example.org'));assert.equal(none.has_account,false)});
+
+// The label goes straight to the printer through the Mac helper (print feed), printed once, then shows as printed.
+test('print feed: the replacement label waits for the Mac helper, prints once, and shows as printed',async()=>{
+ const feed=require('../../netlify/functions/lib/print-feed.cjs');const {handle}=require('../../netlify/functions/lib/store-core.cjs');
+ feed._setFetch(async u=>{assert.match(String(u),/^https:\/\/x\.goshippo\.com\//);return{ok:true,arrayBuffer:async()=>Buffer.from('%PDF-1.4 label')}});
+ await transaction(async s=>{const o=await s.get('orders','GLP-DEN0000001');o.replacements[0].label_url='https://x.goshippo.com/label.pdf';await s.put('orders',o.id,o);await s.remove('print_feed','GLP-DEN0000001-R1').catch(()=>{});
+  await feed.add(s,{card:'GLP-DEN0000001-R1',order_id:'GLP-DEN0000001',label_url:'https://x.goshippo.com/label.pdf',source:'email',why:'cracked'})});
+ let j=await feed.jobs();assert.equal(j.length,1);assert.equal(j[0].id,'GLP-DEN0000001-R1');assert.equal(Buffer.from(j[0].pdf,'base64').toString().slice(0,5),'%PDF-');
+ assert.equal((await feed.jobs()).length,0,'not sent twice while the helper is printing it');
+ await feed.done('GLP-DEN0000001-R1',true,'request id is YXWL_CTP800BD-1700');
+ const pl=await transaction(s=>s.get('print_log','GLP-DEN0000001-R1'));assert.equal(pl.label.via,'printer');
+ assert.equal((await transaction(s=>s.get('print_feed','GLP-DEN0000001-R1'))).status,'printed');
+ // A label already printed from Packing Check is never sent to the helper.
+ await transaction(async s=>{await feed.add(s,{card:'GLP-DEN0000006-R1',order_id:'GLP-DEN0000006',label_url:'https://x.goshippo.com/b.pdf'});await s.put('print_log','GLP-DEN0000006-R1',{id:'GLP-DEN0000006-R1',label:{at:T},updated:T})});
+ assert.equal((await feed.jobs()).length,0);
+ // The feed only answers the Order Bell key.
+ await assert.rejects(handle({path:'/print-feed',method:'POST',headers:{'x-store-request':'1'},body:{k:'ob1_wrong'}}),e=>e.status===404)});
+
+test('new replacements are queued for the printer by themselves',async()=>{
+ const em=require('../../netlify/functions/lib/store-email.cjs'),old=em.queueManualTracking,mails=[];em.queueManualTracking=async(s,m)=>{mails.push(m);return null};try{
+ await transaction(async s=>{await s.put('orders','GLP-DEN0000011',base('GLP-DEN0000011',shipped({customer:{name:'Dot',email:'dot@example.org'}})))});
+ const r=await act.shipReplacement({email:'dot@example.org',order_id:'GLP-DEN0000011',items:[{product_id:1,quantity:1}],why:'cap came off',source:'chat'});assert.equal(r.ok,true);
+ const f=await transaction(s=>s.get('print_feed','GLP-DEN0000011-R1'));assert.equal(f.status,'waiting');assert.equal(f.source,'chat');assert.match(f.label_url,/label\.pdf/);
+ assert.equal(mails.length,1,'the chat customer is emailed the tracking');assert.equal(mails[0].to.email,'dot@example.org');assert.equal(mails[0].tracking,r.tracking);assert.equal(mails[0].reason,'damaged')}
+ finally{em.queueManualTracking=old}});
