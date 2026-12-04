@@ -86,6 +86,7 @@ button:disabled{opacity:.45;cursor:default}
 .tag.new{background:#5b3fd6;color:#fff}
 .tag.pf{background:#1b1b1b;color:#c9a24b}
 .tag.shirt{background:#1f4fd8;color:#fff}.shirtline{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#e9efff;border:2px solid #1f4fd8;font-weight:800;color:#12308a}
+.labelhq{margin:8px 0}.lneed{background:#fff;border:2px solid #1f2a44;border-radius:12px;padding:10px 12px;margin:10px 0}.lneed h3{margin:0 0 4px;font-size:18px}.lneed .st{font-size:14px;margin-bottom:6px}.lneed .st.ok{color:#1b5e20}.lneed .st.bad{color:#8e1111;font-weight:700}.lneed table{width:100%;font-size:14px;border-collapse:collapse}.lneed td{padding:5px 6px;border-top:1px solid #e3e6ee;vertical-align:middle}.lneed .why{color:#8e1111;font-weight:600}.lneed details{margin-top:6px;font-size:14px}.labok{background:#eef8ee;border:2px solid #2e7d32;border-radius:12px;padding:8px 12px;margin:10px 0;color:#1b5e20;font-weight:600}
 .noscan{background:#fdecec;border:3px solid #c62828;border-radius:12px;padding:10px 12px;margin:10px 0}.noscan h3{margin:0 0 6px;color:#8e1111;font-size:18px}.noscan table{width:100%;font-size:14px;border-collapse:collapse}.noscan td{padding:5px 6px;border-top:1px solid #f3c4c4;vertical-align:middle}.noscan .why{color:#8e1111}.noscan small{color:#6b2a2a}.nolink{color:#a3141a;font-weight:700}
 .shirts{background:#eef3ff;border:2px solid #1f4fd8;border-radius:12px;padding:10px 12px;margin:10px 0}.shirts summary{cursor:pointer;font-weight:800;color:#12308a}.shirts table{width:100%;margin-top:8px;font-size:14px}.shirts td{padding:4px 6px;border-top:1px solid #d5def7}.shirts .go2{color:#1a7f3c;font-weight:700}.shirts .mail{color:#b3261e;font-weight:700}
 .tag.lbl{background:#e2efe5;color:var(--ok)}
@@ -427,8 +428,7 @@ body:has(#now:not([hidden])){padding-bottom:150px}
     <button id="printLabels" title="Opens every label for orders you have not checked yet">Open all labels</button><button id="printSlips" title="Packing slips for every order not checked yet (4×6, same as labels)">🧾 Print slips</button><button id="bigscreen" class="mini" aria-pressed="false" title="Huge text for the packing table (B)">🖥️ Big screen</button>
     <button id="sound" class="mini" aria-pressed="true" title="Sounds for new orders and finished boxes">🔔 Sound on</button> <button id="autoprint" class="mini" aria-pressed="false" title="Turn on only on the computer next to the label printer">🖨️ Auto-print off</button><button id="notify" class="mini" title="Pop-up on this computer when a new order comes in, even when this tab is in the background">🛎️ Turn on order pop-ups</button><button id="testPing" class="mini" title="Show what a new-order alert looks like">Test alert</button>
   </div>
-  <div id="noscan"></div>
-  <div id="buyAll"></div>
+  <section id="labelhq" class="labelhq"><div id="labelneed"></div><div id="buyAll"></div><div id="noscan"></div></section>
   <div id="shirts"></div>
   <div id="incoming"></div>
   <div id="goBar"></div>
@@ -648,7 +648,7 @@ function render(){setTimeout(fitNowBar,0);computeGoFirst();
   var rs=restockRows().filter(function(x){return x.status==='out'||x.status==='now'}).length,nr=document.getElementById('nRestock');nr.textContent=rs;nr.className='n'+(rs?' red':'');
   document.getElementById('chips').style.display=(view==='pick'||view==='restock'||view==='stats'||view==='calls'||view==='ship'||view==='count')?'none':'';document.getElementById('shipPanel').hidden=view!=='ship';
   weekBanner();todayNums(todo,st);var nc=callList().filter(function(c){return !callDone(c)}).length,ncb=document.getElementById('nCalls');ncb.textContent=nc;
-  alerts();noScanBox();buyAllBox();shirtBox();incomingBox();
+  alerts();labelNeedBox();noScanBox();buyAllBox();shirtBox();incomingBox();
   var out=document.getElementById('out');
   if(view==='ship'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=shipList();return}
   if(view==='count'){document.getElementById('now').hidden=true;lastTarget='';if(!document.querySelector('#out .inv')||invDirty||!inv){invDirty=false;out.innerHTML=invView()}return}
@@ -1275,7 +1275,7 @@ function fetchOrders(quiet){
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
     if(!hadData){orders.forEach(function(o){seen[o.id]=1});lsSet(SEEN,seen)}
-    lastLoad=Date.now();buildPools();buildShirts();snProducts();render();checkScans();fetchIncoming();fetchWaiting();syncKeeps();fetchGoShelf();
+    lastLoad=Date.now();buildPools();buildShirts();snProducts();render();checkScans();fetchIncoming();fetchWaiting();syncKeeps();fetchGoShelf();fetchShirtLives();fetchDeadline();
     fetchPrintLog().then(function(){render();detectNew();autoPrintNew()});
     var loadedIds=orders.map(function(o){return o.id});setTimeout(function(){loadedIds.forEach(function(id){seen[id]=1});var s2={};orders.forEach(function(o){if(seen[o.id])s2[o.id]=1});seen=s2;lsSet(SEEN,seen)},60000);
   }).catch(function(e){if(e!==0&&!quiet)out.innerHTML='<div class="msg">Could not load orders. Check your connection and tap Refresh orders.</div>'});
@@ -1302,7 +1302,6 @@ var priceStops={}; // order id → {text} after the $15 price check stopped a bu
 function buyLabel(id,b,override){var o=orders.find(function(x){return x.id===id});if(!o)return;var sel=document.querySelector('select[data-svc="'+id+'"]'),svc=override&&priceStops[id]&&priceStops[id].svc?priceStops[id].svc:(sel?sel.value:defaultService(o));
   var name=(BUY_SERVICES.find(function(x){return x[0]===svc})||[svc,svc])[1],blk=blockedItems(o),c=o.customer||{};
   if(override){var ps=priceStops[id];if(!confirm('ADMIN OVERRIDE\n\n'+(ps?ps.text:'This label is over the $15.99 price check.')+'\n\nBuy the '+name+' label for '+(c.name||id)+' anyway?'))return}
-  else if(goCantIds[id]&&!confirm('⛔ '+(c.name||id)+'’s box can’t go out today ('+goCantIds[id]+').\n\nA label bought now may go to waste. Buy one anyway?'))return;
   else if(!confirm('Buy a '+name+' label for '+(c.name||id)+' ('+[c.city,c.state].filter(Boolean).join(', ')+')?'+(blk.length?'\n\n⚠️ Still waiting on: '+blk.map(function(i){return i.name}).join(', '):'')+'\n\nThe label and packing slip print right after.'))return;
   b.disabled=true;b.textContent='Buying…';var t0=Date.now(),early=sendSlipWait(id,name);
   fetch('/api'+(o.shippo_needs_review||o.shippo_status==='needs_review'?'/admin/shippo/retry':'/admin/shippo/buy'),{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify(override?{id:id,servicelevel:svc,override:true}:{id:id,servicelevel:svc})})
@@ -1335,17 +1334,14 @@ function buyAllNeeds(o){
   if(o.balance_due_cents>0||o.refund_due_cents>0)return 'Balance or refund due: settle it first';
   if(o.shipstation_needs_review)return 'Changed after it went to ShipStation: confirm the review in Management';
   if(o.shippo_needs_review||o.shippo_status==='needs_review')return 'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,140):'');
-  if(heldAll(o))return 'Everything in it is on hold';
-  if(o.hold&&o.hold.lines&&o.hold.lines.length)return 'Part of it is on hold';
-  var blk=blockedItems(o);if(blk.length)return 'Waiting on '+blk.map(function(i){return i.name}).join(', ');
-  if(goCantIds[o.id])return 'Can’t go out today ('+goCantIds[o.id]+'): no label until it can';
+  // Out of stock / on hold / short on the shelf no longer stop a label (Jonah, 4 Dec 2026: "we need to let that go").
   var p=baPrice(o);if(p&&p.cents>BA_CAP&&!BA_NEXT[p.svc])return dollars(p.cents)+' '+(p.svc?svcName(p.svc):'')+' — $16 or more and nothing cheaper to try';
   return '';
 }
 // Try again (Jonah, 24 Nov 2026: "for ones that weren't bought in the last batch, a button to click to buy all"):
 // an order Shippo refused (billing issue, no rate, a hiccup) can go round again. Not ones on hold, waiting on stock,
 // owing money, or stopped by the $16 price rule: those still need a person.
-function baRetryable(o,why){if(o.balance_due_cents>0||o.refund_due_cents>0||o.shipstation_needs_review||heldAll(o)||(o.hold&&o.hold.lines&&o.hold.lines.length)||blockedItems(o).length||priceStops[o.id]||goCantIds[o.id])return false;
+function baRetryable(o,why){if(o.balance_due_cents>0||o.refund_due_cents>0||o.shipstation_needs_review||priceStops[o.id])return false;
   if(/\$16 or more/.test(why||''))return false;
   return !!(o.shippo_needs_review||o.shippo_status==='needs_review'||/not bought/i.test(why||''))}
 function buyAllLists(){var ready=[],needs=[],retry=[],failed=buyAllLast?buyAllLast.failed:[];
@@ -1360,8 +1356,21 @@ function buyAllLists(){var ready=[],needs=[],retry=[],failed=buyAllLast?buyAllLa
 // Thu 26 Nov 8:00 PM – Fri 27 Nov 3:00 AM Eastern, the same hours as the Monday evening live.
 var SHIRT={gift:'FREE SHIRT',per:15,lives:[{name:'Monday midnight live',from:Date.UTC(2026,10,23,5)/1000,to:Date.UTC(2026,10,23,11)/1000},{name:'Monday evening live',from:Date.UTC(2026,10,24,1)/1000,to:Date.UTC(2026,10,24,8)/1000},{name:'Thursday night live',from:Date.UTC(2026,10,27,1)/1000,to:Date.UTC(2026,10,27,8)/1000},{name:'Friday night live',from:Date.UTC(2026,10,28,2)/1000,to:Date.UTC(2026,10,28,5,31)/1000}]}; // Friday: Live log 9:00 PM – 12:31 AM ET (28 Nov)
 var shirtMap={},shirtList=[];
+// Every live from the Live log gets shirts automatically (Jonah, 3 Dec 2026: "make sure the shirts are applied every time
+// during live"). Heather's Start live / End live sets the window; a live that is still running counts up to now. The four lives
+// above were typed in by hand and stay as they were. The log takes over from the Wednesday 2 Dec live (Jonah picked it; the
+// 6- and 7-minute logs on 28 and 30 Nov were skipped). Logs under 15 minutes are treated as mis-clicks.
+SHIRT.autoFrom=Date.UTC(2026,11,2,5)/1000;SHIRT.minMinutes=15;SHIRT.auto=[];
+function liveName(L){var d=new Date(L.started_at*1000),o={timeZone:'America/New_York'},h=Number(d.toLocaleString('en-US',Object.assign({hour:'numeric',hourCycle:'h23'},o)));
+  return d.toLocaleDateString('en-US',Object.assign({weekday:'long'},o))+' '+(h<5?'midnight':h<17?'day':h<20?'evening':'night')+' live · '+d.toLocaleDateString('en-US',Object.assign({month:'short',day:'numeric'},o))+', '+d.toLocaleTimeString('en-US',Object.assign({hour:'numeric',minute:'2-digit'},o))}
+function shirtLives(){return SHIRT.lives.concat(SHIRT.auto)}
+function fetchShirtLives(){return fetch('/api/admin/live',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;
+  var t=Math.floor(Date.now()/1000),list=(d.lives||[]).slice();if(d.active&&!list.some(function(x){return x.id===d.active.id}))list.push(d.active);
+  SHIRT.auto=list.filter(function(L){return L&&L.started_at>=SHIRT.autoFrom&&(!L.ended_at||L.ended_at-L.started_at>=SHIRT.minMinutes*60)}).sort(function(a,b){return a.started_at-b.started_at})
+   .map(function(L){return{name:liveName(L),from:L.started_at,to:L.ended_at||Math.min(t+60,L.started_at+8*3600),id:L.id}});
+  buildShirts();render()},function(){})}
 function buildShirts(){shirtMap={};shirtList=[];var who=function(o){var c=o.customer||{};return String(c.email||c.name||o.id).toLowerCase().trim()};
-  SHIRT.lives.forEach(function(L){var seen={},n=0;
+  shirtLives().forEach(function(L){var seen={},n=0;
     all.filter(function(o){return o.is_test!==true&&o.paid&&(o.status==='paid'||o.status==='shipped')&&o.created>=L.from&&o.created<L.to}).sort(function(a,b){return a.created-b.created}).forEach(function(o){
       var w=who(o);if(n>=SHIRT.per||seen[w])return;seen[w]=1;n++;shirtMap[o.id]={live:L.name,rank:n};shirtList.push(o)})})}
 
@@ -1452,9 +1461,23 @@ function noScanList(){var n=nowS();return all.filter(function(o){return noScanCa
 function noScanRefresh(){if(noScanBusy||Date.now()-noScanChecked<30*60000)return;var ids=all.filter(function(o){return noScanCandidate(o)&&(o.shipment.label_created_at||0)<nowS()-20*3600}).map(function(o){return o.id});
   noScanChecked=Date.now();if(!ids.length)return;noScanBusy=true;var chunks=[];for(var i=0;i<ids.length&&i<100;i+=25)chunks.push(ids.slice(i,i+25));
   chunks.reduce(function(p,c){return p.then(function(){return fetch('/api/admin/orders/track',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({ids:c})}).then(function(r){return r.ok?r.json():{}}).then(function(d){var tr=(d&&d.track)||{};Object.keys(tr).forEach(function(id){var o=all.find(function(x){return x.id===id});if(o&&tr[id]&&tr[id].state!=='error')o.track=tr[id]})})})},Promise.resolve()).catch(function(){}).then(function(){noScanBusy=false;stuckList=all.filter(isStuck);render()})}
-function noScanBox(){var el=document.getElementById('noscan');if(!el)return;var l=noScanList();if(!l.length){el.innerHTML='';return}
+// Labels to buy + the 4 PM guarantee (Jonah, 3 Dec 2026: "100% guarantee that all labels are bought before 4pm every single
+// day"). The store buys them itself 1:00–3:55 PM Eastern (label-deadline.cjs); this shows what still needs one and why.
+var deadline=null,deadlineBusy=false;
+function fetchDeadline(){return fetch('/api/admin/label-deadline',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d){deadline=d;labelNeedBox()}},function(){})}
+function hhmm(m){var h=Math.floor(m/60),mm=m%60;return (h%12||12)+(mm?':'+(mm<10?'0':'')+mm:'')+' '+(h<12?'AM':'PM')}
+function labelNeedBox(){var el=document.getElementById('labelneed');if(!el)return;var d=deadline;if(!d){el.innerHTML='';return}
+  var st=d.state||{},need=d.need||[],stop=d.stopped||[],m=d.minute,bought=(st.bought||[]).length,ago=function(t){var h=Math.floor((nowS()-t)/3600);return h<1?'paid just now':h<24?'paid '+h+' h ago':'paid '+Math.floor(h/24)+' day'+(Math.floor(h/24)===1?'':'s')+' ago'};
+  var line=m<d.opens?'⏰ The store buys these itself from '+hhmm(d.opens)+'. Every paid order has a label by '+hhmm(d.deadline)+'.':m<d.deadline?'⏰ Buying automatically every 5 minutes until '+hhmm(d.deadline)+(bought?' · '+bought+' bought today':''):need.length?'⛔ '+hhmm(d.deadline)+' passed and '+need.length+' still need a label. Fix the reason below, then tap Buy them now.':'✅ '+hhmm(d.deadline)+' check done'+(bought?' · '+bought+' bought by the store today':'')+'. Every paid order has a label.';
+  var cls=m>=d.deadline&&need.length?'bad':!need.length?'ok':'';
+  var rows=need.map(function(r){return '<tr><td><b>'+esc(r.name||r.id)+'</b><br><small>'+esc(r.id)+' · '+esc(r.state)+'</small></td><td><small>'+esc(ago(r.paid))+' · '+esc(svcName(r.svc))+'</small>'+(r.why?'<br><span class="why">'+esc(r.why)+'</span>':'')+'</td></tr>'}).join('');
+  el.innerHTML='<div class="lneed"><h3>🏷️ Labels to buy · '+need.length+'</h3><div class="st '+cls+'">'+esc(line)+'</div>'+(need.length?'<table>'+rows+'</table><p><button class="primary" data-deadline-run="1"'+(deadlineBusy?' disabled':'')+'>'+(deadlineBusy?'Buying…':'🏷️ Buy them now')+'</button> <small>Same rules as 4 PM: over $16 → UPS Ground → USPS Priority. Labels + slips print as they land.</small></p>':'')+
+   (stop.length?'<details><summary>⏸️ Stopped on purpose · '+stop.length+' (no label until you clear it)</summary><table>'+stop.map(function(r){return '<tr><td><b>'+esc(r.name||r.id)+'</b><br><small>'+esc(r.id)+'</small></td><td>'+esc(r.why)+'</td></tr>'}).join('')+'</table></details>':'')+'</div>'}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-deadline-run]');if(!b||deadlineBusy)return;deadlineBusy=true;labelNeedBox();
+  fetch('/api/admin/label-deadline',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({run:true})}).then(function(r){return r.json()}).then(function(d){toast('Bought '+(d.bought||0)+' label'+(d.bought===1?'':'s')+(d.left?' · '+d.left+' still need you':''))},function(){toast('The store did not answer. Try again.')}).then(function(){deadlineBusy=false;return fetchOrders(true)}).then(function(){fetchDeadline()})});
+function noScanBox(){var el=document.getElementById('noscan');if(!el)return;var l=noScanList();if(!l.length){el.innerHTML='<div class="labok">📦 Labels not moving: none. Every label older than a day has a UPS scan.</div>';return}
   var age=function(o){var d=Math.floor((nowS()-o.shipment.label_created_at)/86400);return d<1?'today':d===1?'1 day ago':d+' days ago'};
-  el.innerHTML='<div class="noscan" role="alert"><h3>🚨 '+l.length+' box'+(l.length===1?'':'es')+' UPS has never scanned</h3><small>The label was made, but the box never reached UPS. Find each one: pack it and drop it off today, or call the customer.</small><table>'+
+  el.innerHTML='<div class="noscan" role="alert"><h3>📦 Labels not moving · 🚨 '+l.length+' box'+(l.length===1?'':'es')+' UPS has never scanned</h3><small>The label was made, but the box never reached UPS. Find each one: pack it and drop it off today, or call the customer.</small><table>'+
     l.map(function(o){var c=o.customer||{},t=o.track||{};return '<tr><td><b>'+esc(c.name||o.id)+'</b><br><small>'+esc(o.id)+' · '+esc([c.city,c.state].filter(Boolean).join(', '))+'</small></td><td class="why">Label '+esc(age(o))+(o.shipment.label_url?'':' · <b>label never saved, never printed</b>')+'<br><small>'+esc(t.details||'UPS: label created, not received')+'</small></td><td><button class="mini" data-dl="'+esc(o.id)+'">🖨️ Reprint label + slip</button> <button class="mini" data-findorder="'+esc(o.id)+'">Find</button></td></tr>'}).join('')+'</table></div>'}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-findorder]');if(!b)return;var s=document.getElementById('search');if(s){s.value=b.dataset.findorder;query=b.dataset.findorder;chip='all';render();s.scrollIntoView({block:'center'})}});
 function incomingBox(){var el=document.getElementById('incoming');if(!el)return;if((view!=='todo'&&view!=='all')||!planSum){el.innerHTML='';return}
@@ -1472,7 +1495,7 @@ function shirtTag(o){var x=shirtMap[o.id];return x?'<span class="tag shirt" titl
 function shirtLine(o){var x=shirtMap[o.id];return x?'<div class="shirtline">👕 Put a free shirt in this box · '+esc(x.live)+' #'+x.rank+' of '+SHIRT.per+'</div>':''}
 function shirtBox(){var el=document.getElementById('shirts');if(!el)return;if((view!=='todo'&&view!=='all')||!shirtList.length){el.innerHTML='';return}
   var inQ={};orders.forEach(function(o){inQ[o.id]=1});var pack=shirtList.filter(function(o){return inQ[o.id]}),mail=shirtList.filter(function(o){return !inQ[o.id]});
-  var rows=SHIRT.lives.map(function(L){return '<tr><td colspan="4"><b>'+esc(L.name)+'</b></td></tr>'+shirtList.filter(function(o){return shirtMap[o.id].live===L.name}).map(function(o){var x=shirtMap[o.id],c=o.customer||{};
+  var rows=shirtLives().filter(function(L){return shirtList.some(function(o){return shirtMap[o.id].live===L.name})}).map(function(L){return '<tr><td colspan="4"><b>'+esc(L.name)+'</b></td></tr>'+shirtList.filter(function(o){return shirtMap[o.id].live===L.name}).map(function(o){var x=shirtMap[o.id],c=o.customer||{};
     return '<tr><td>#'+x.rank+'</td><td>'+esc(c.name||'')+'</td><td>'+esc(o.id)+'<br><span class="small">ordered '+esc(new Date(o.created*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}))+'</span></td><td>'+(inQ[o.id]?'<span class="go2">In the box (on this list)</span>':'<span class="mail">Already shipped · mail it</span>')+'</td></tr>'}).join('')}).join('');
   el.innerHTML='<details class="shirts"><summary>👕 Free shirts · first '+SHIRT.per+' from each live · '+pack.length+' go in boxes here · '+mail.length+' already shipped, mail separately</summary><table><tbody>'+rows+'</tbody></table></details>'}
 function buyAllBox(){var el=document.getElementById('buyAll');if(!el)return;

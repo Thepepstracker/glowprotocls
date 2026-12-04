@@ -117,7 +117,7 @@ test('confirm paid: verified with Stripe, order paid once (source stripe_checkou
  assert.equal((await transaction(s=>s.get('orders',firstOrder))).status,'order_received');
  sessions.get(sid).amount_total=8074;pay(sid);r=(await call('/account/subscriptions/confirm',{id:firstSub},A.cookie)).body;assert.equal(r.status,'active');
  const o=await transaction(s=>s.get('orders',firstOrder)),x=await transaction(s=>s.get('subscriptions',firstSub));
- assert.equal(o.status,'paid');assert.equal(o.payment_verification_source,'stripe_checkout');assert.equal(o.payment_reference,'pi_first_'+sid);assert.equal(o.points_earned,Math.floor(8074/100)*2,'Tier 3 = 2× (Alice is 1× normally)');
+ assert.equal(o.status,'paid');assert.equal(o.payment_verification_source,'stripe_checkout');assert.equal(o.payment_reference,'pi_first_'+sid);assert.equal(o.points_earned,Math.floor(8074/100),'first box: her normal 1× now (3 Dec 2026)');assert.equal(o.points_held,Math.floor(8074/100),'Tier 3 = 2×: the other half waits for the 2nd box');
  assert.equal(x.status,'active');assert.equal(x.card.last4,'4242');assert.equal(x.payment_method,'pm_1');assert.equal(x.next_ship_date,subs.addInterval(subs.todayET(),'1m'));assert.equal(x.deliveries,1);
  const paidMails=sent.filter(m=>/payment received/.test(m.subject)).length,ledger=(await transaction(s=>s.list('rewards_ledger'))).filter(e=>e.order_id===firstOrder).length;
  assert(sent.some(m=>m.subject==='You’re subscribed: 15% off every Glow Lab package'));

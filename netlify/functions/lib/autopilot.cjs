@@ -81,6 +81,10 @@ async function tick(){
  try{
   // Waiting on: hold new orders that have a product we are waiting on. Always runs (no switch); only the emails have one.
   try{await require('./waiting-on.cjs').sweep()}catch(e){console.error('Waiting-on sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // Pay first (3 Dec 2026): settle paid checkouts whose customer never came back; give back stock for expired ones. Always runs.
+  try{await require('./pay-first.cjs').sweep()}catch(e){console.error('Pay-first sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // 4 PM label guarantee (3 Dec 2026): 1:00–3:55 PM Eastern, every paid order gets a label. Always runs; no switch.
+  try{await require('./label-deadline.cjs').run()}catch(e){console.error('Label deadline failed.',{message:String(e&&e.message||e).slice(0,160)})}
   const plan=await transaction(async s=>{const rec=shape(await s.get('integrations','autopilot')),lease=await s.get('integrations','autopilot-lease');if(lease&&lease.until>now()&&lease.holder!==ID)return null;
    const due=Object.keys(TASKS).filter(k=>rec.tasks[k].on&&(rec.tasks[k].last_run||0)+TASKS[k].every<=now()+5);if(!due.length)return[];await s.put('integrations','autopilot-lease',{id:'autopilot-lease',holder:ID,until:now()+120});return due});
   if(!plan||!plan.length)return;

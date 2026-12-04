@@ -10,7 +10,7 @@ const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
 const bad=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
 const money=c=>'$'+(Math.round(c)/100).toFixed(2);
-const METHOD_NAME={venmo:'Venmo',zelle:'Zelle',cashapp:'Cash App',cash_app:'Cash App',bitcoin:'Bitcoin',card_invoice:'card',card_checkout:'card',card_autopay:'card'};
+const METHOD_NAME={venmo:'Venmo',zelle:'Zelle',cashapp:'Cash App',cash_app:'Cash App',bitcoin:'Bitcoin',card_invoice:'card',card_checkout:'card',card_autopay:'card',card_now:'card'};
 function firstName(o){const raw=String(o?.customer?.name||'').trim();let n=raw.split(/\s+/)[0]||'';if(!/\s/.test(raw)&&n.includes('-'))n=n.split('-')[0];if(!n)return 'there';return n===n.toUpperCase()||n===n.toLowerCase()?n.charAt(0).toUpperCase()+n.slice(1).toLowerCase():n}
 // Where the money came from. A Stripe payment we can refund on Stripe: a Checkout or autopay payment intent, a pi_ reference,
 // or a Stripe invoice (its payment intent is looked up at refund time).

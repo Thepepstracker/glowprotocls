@@ -30,8 +30,21 @@ function doubleOn(settings,ts){return (settings?.double_points?.windows||[]).som
 // normal one (level × double points). Never the two multiplied together.
 // Skool member 2× perk (5 Nov 2026), saved on the order when it was placed: the level part becomes max(level, 2), still never
 // multiplied with the level or a subscription tier. member_extra = the points the perk added on this order.
-async function earnFor(s,id,o){const base=Math.floor(productCents(o)/100),t=(await levels.levelOf(s,id)).tier,dbl=doubleOn(await s.get('settings','main'),o.created||now())?2:1,mm=Number(o.member?.points_multiplier)||0,plain=t.multiplier*dbl,normal=Math.max(t.multiplier,mm)*dbl,sub=Number(o.subscription_points_multiplier)||0,m=Math.max(normal,sub),points=Math.floor(base*m);return{points,tier:t.id,multiplier:m,double:dbl===2,subscription:sub>normal?sub:0,member:mm>t.multiplier&&normal>sub?mm:0,member_extra:Math.max(0,points-Math.floor(base*Math.max(plain,sub)))}}
+async function earnFor(s,id,o){const base=Math.floor(productCents(o)/100),t=(await levels.levelOf(s,id)).tier,dbl=doubleOn(await s.get('settings','main'),o.created||now())?2:1,mm=Number(o.member?.points_multiplier)||0,plain=t.multiplier*dbl,normal=Math.max(t.multiplier,mm)*dbl,sub=Number(o.subscription_points_multiplier)||0,m=Math.max(normal,sub),points=Math.floor(base*m);return{points,normal_points:Math.floor(base*normal),normal_multiplier:normal,tier:t.id,multiplier:m,double:dbl===2,subscription:sub>normal?sub:0,member:mm>t.multiplier&&normal>sub?mm:0,member_extra:Math.max(0,points-Math.floor(base*Math.max(plain,sub)))}}
 function earnNote(e){const lv=TIERS.find(t=>t.id===e.tier);const why=e.subscription?['Subscribe & save ×'+e.subscription]:[e.member?'Skool member ×'+e.member:e.tier!=='blue'?lv.name+' level ×'+lv.multiplier:'',e.double?'double points ×2':''].filter(Boolean);return '1 point per whole dollar of products after all discounts'+(why.length?' · '+why.join(' · '):'')}
+// Limits so no one games Glow Points (Jonah, 3 Dec 2026: "lets get a limit on points … they will not be smarter than us").
+// 1) Points can pay for up to 35% of the products on an order (after discounts), never the whole thing.
+const REDEEM_PCT=35;function redeemCap(productCents){return Math.floor(Math.floor(Math.max(0,Number(productCents)||0)*REDEEM_PCT/100)/5)}
+// 2) The extra Subscribe & save points on a subscription's FIRST box are held, and added when its 2nd box is paid.
+//    Cancel before the 2nd box and the extra never lands (Judy Hartman started and canceled 4 subscriptions in 2 weeks,
+//    each time keeping ×3–×4 points). Her level's normal points are given right away, as on any order.
+const subFirst=o=>!!o?.subscription_id&&(o.subscription_first===true||Number(o.subscription_delivery)===1);
+function earnSplit(e,o){const held=e.subscription&&subFirst(o)?Math.max(0,e.points-e.normal_points):0;
+ return{points:e.points-held,held,multiplier:held?e.normal_multiplier:e.multiplier,note:held?earnNote({...e,subscription:0})+' · '+held+' Subscribe & save bonus points are added when your 2nd box is paid':earnNote(e)}}
+async function releaseHeld(s,id,o){if(!o?.subscription_id||subFirst(o)||!id)return 0;let n=0;
+ for(const f of await s.list('orders')){if(f.subscription_id!==o.subscription_id||f.id===o.id||!subFirst(f)||!(f.points_held>0)||f.points_held_released||f.customer_id!==id||!['paid','shipped'].includes(f.status))continue;
+  if(await event(s,id,'sub-held:'+f.id,'earned',f.points_held,0,f.id,'Subscribe & save bonus points from your first box, added now that your 2nd box ('+o.id+') is paid')){f.points_earned=(f.points_earned||0)+f.points_held;f.points_held_released=now();await s.put('orders',f.id,f);n+=f.points_held}}
+ return n}
 function referralCode(id){return hash('friend:'+id).slice(0,10)}
 async function signupBonus(s,a){if(!a?.verified)return;const from=await bonusesOn(s);if(from===null||(a.created||0)<from)return;await event(s,a.id,'signup-bonus','signup_bonus',SIGNUP_BONUS,0,null,'Welcome bonus for creating your Glow account')}
 // Why a referred order does NOT earn the referrer their bonus, in plain words (null = it qualifies). Same checks, same order as before.
@@ -59,8 +72,8 @@ async function claimGuestOrders(s,a){if(!a?.verified)return 0;let n=0;for(const 
  if(o.is_test!==false||o.customer_id||!o.paid||!['paid','shipped'].includes(o.status)||o.refund_due_cents)continue;
  const b=brands.orderBrand(o);if(!b?.rewards)continue;
  let addr;try{addr=email(o.customer?.email||'')}catch{continue}if(hash(addr)!==a.id)continue;
- const e=await earnFor(s,a.id,o);o.customer_id=a.id;o.points_earned=e.points;o.points_tier=e.tier;o.points_multiplier=e.multiplier;o.points_claimed_at=now();await s.put('orders',o.id,o);
- if(o.points_earned)await event(s,a.id,'earn:'+o.id,'earned',o.points_earned,0,o.id,'Claimed after creating an account: '+earnNote(e));n++}return n}
+ const e=await earnFor(s,a.id,o),sp=earnSplit(e,o);o.customer_id=a.id;o.points_earned=sp.points;o.points_held=sp.held;o.points_tier=e.tier;o.points_multiplier=sp.multiplier;o.points_claimed_at=now();await s.put('orders',o.id,o);
+ if(o.points_earned)await event(s,a.id,'earn:'+o.id,'earned',o.points_earned,0,o.id,'Claimed after creating an account: '+sp.note);await releaseHeld(s,a.id,o);n++}return n}
 // Where the box is, for the truck on the account page (Jonah, 18 Nov 2026). No tracking number or address here.
 function trip(o){if(!['paid','shipped'].includes(o.status))return null;const sh=o.shipment||{},d=o.delivery||{},t=o.track||{},st=d.state||t.state||'';
  const carrier=sh.carrier==='usps'||/usps/i.test(String(sh.service||sh.carrier_name||''))?'usps':'ups';
@@ -108,7 +121,7 @@ async function authRoute(path,body,h,method){
 async function reserve(s,o){if(o.is_test!==false||!o.customer_id||!o.points_redeemed)return;const w=await wallet(s,o.customer_id);if(w.balance-w.reserved<o.points_redeemed)fail('Your available points changed. Review the order again.',409);await event(s,o.customer_id,'reserve:'+o.id+(o.reservation_version?':'+o.reservation_version:''),'reserved',0,o.points_redeemed,o.id,'Points held for this unpaid order')}
 async function release(s,o){if(o.is_test!==false||!o.customer_id||!o.points_redeemed)return;if(await s.get('rewards_ledger',o.customer_id+':spend:'+o.id+payKey(o)))return;await event(s,o.customer_id,'release:'+o.id+(o.reservation_version?':'+o.reservation_version:''),'released',0,-o.points_redeemed,o.id,'Unpaid order canceled or expired')}
 const payKey=o=>o.payment_version?':'+o.payment_version:'';
-async function paid(s,o){await require('./gift-registry.cjs').thank(s,o,event,payKey(o));if(o.is_test!==false||!o.customer_id)return;const a=await s.get('customers',o.customer_id);if(!a?.verified)return;if(o.points_redeemed)await event(s,a.id,'spend:'+o.id+payKey(o),'redeemed',-o.points_redeemed,-o.points_redeemed,o.id,'Points redeemed after verified payment');const e=await earnFor(s,a.id,o);o.points_earned=e.points;o.points_tier=e.tier;o.points_multiplier=e.multiplier;if(o.member)o.member.extra_points=e.member_extra;await event(s,a.id,'earn:'+o.id+payKey(o),'earned',o.points_earned,0,o.id,earnNote(e))}
+async function paid(s,o){await require('./gift-registry.cjs').thank(s,o,event,payKey(o));if(o.is_test!==false||!o.customer_id)return;const a=await s.get('customers',o.customer_id);if(!a?.verified)return;if(o.points_redeemed)await event(s,a.id,'spend:'+o.id+payKey(o),'redeemed',-o.points_redeemed,-o.points_redeemed,o.id,'Points redeemed after verified payment');const e=await earnFor(s,a.id,o),sp=earnSplit(e,o);o.points_earned=sp.points;o.points_held=sp.held;o.points_tier=e.tier;o.points_multiplier=sp.multiplier;if(o.member)o.member.extra_points=e.member_extra;await event(s,a.id,'earn:'+o.id+payKey(o),'earned',o.points_earned,0,o.id,sp.note);await releaseHeld(s,a.id,o)}
 // Staff marked an order paid by mistake: take back exactly what that payment gave, and hold redeemed points again.
 async function unpaid(s,o){const v=payKey(o);await require('./gift-registry.cjs').unthank(s,o,event,v,'Payment was marked by mistake; gift thank-you points removed until it is paid');
  if(o.is_test===false&&o.customer_id){
@@ -162,5 +175,5 @@ async function checkoutAccount(s,address,name,o,brandId){let addr;try{addr=email
  if(!a){a={id,email:addr,name:String(name||'').trim().slice(0,150),created:now(),verified:false,auth_version:0,password:null,created_at_checkout:o.id};await s.put('customers',id,a)}
  if(a.verified||!emails.configuration().ready||(a.last_setup_email||0)>now()-300)return null;const held=await s.get('rewards_imports',id);if(held?.held)return null;
  const link=await issueSetup(s,id);a=await s.get('customers',id);a.last_setup_email=now();await s.put('customers',id,a);return emails.queueSetup(s,link,false,brandId,o)}
-module.exports={forBrand,newSession,rate,BONUS_FROM,earnFor,lifetimePoints,tierFor,doubleOn,referralWhy,referralPaid,referralCode,TIERS,SIGNUP_BONUS,REFERRAL_BONUS,claimGuestOrders,passwordHash,passwordMatches,email,hash,session,authRoute,cookie,accountData,issueSetup,wallet,publicWallet,event,reserve,release,paid,unpaid,undoReferral,canceledPaid,previewImport,importBatch,reconcileBatch,adminData,claimMigration,checkoutAccount};
+module.exports={REDEEM_PCT,redeemCap,subFirst,releaseHeld,forBrand,newSession,rate,BONUS_FROM,earnFor,lifetimePoints,tierFor,doubleOn,referralWhy,referralPaid,referralCode,TIERS,SIGNUP_BONUS,REFERRAL_BONUS,claimGuestOrders,passwordHash,passwordMatches,email,hash,session,authRoute,cookie,accountData,issueSetup,wallet,publicWallet,event,reserve,release,paid,unpaid,undoReferral,canceledPaid,previewImport,importBatch,reconcileBatch,adminData,claimMigration,checkoutAccount};
 

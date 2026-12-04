@@ -100,7 +100,7 @@ async function paidFromStripe(invoiceId,applyPaid){const inv=await stripe('/invo
   const job=await applyPaid(s,o,{by:'stripe',source:'stripe_invoice'});return{status:'paid',order_id:id,job}})}
 
 // What the checkout page may know: is auto-invoicing live, and can it text.
-const publicFlags=settings=>({auto_invoice:settings?.auto_invoice===true&&!!stripeKey(),invoice_text:settings?.auto_invoice===true&&!!stripeKey()&&!!twilio()});
+const publicFlags=settings=>({pay_now:!!stripeKey()&&settings?.pay_now!==false,auto_invoice:settings?.auto_invoice===true&&!!stripeKey(),invoice_text:settings?.auto_invoice===true&&!!stripeKey()&&!!twilio()});
 // Void the Stripe invoice of every canceled or expired order (marked void_pending by release() in store-core).
 // If Stripe says it was already paid, the order is flagged for staff review instead (money came in for a closed order).
 async function voidPending(limit=10){if(!stripeKey())return{status:'not_configured',voided:0};

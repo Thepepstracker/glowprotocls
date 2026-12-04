@@ -30,7 +30,9 @@ test('200 points take $10 off the first box; Stripe is asked for the lower amoun
  assert.equal((await wallet()).reserved,200);assert.equal(x.consent.amount_cents,before.total_cents,'what they agreed to per delivery is the full box price');assert.equal(x.consent.first_charge_cents,o.total);
  // Paid on Stripe: the points are spent, the subscription starts.
  paidAmount=o.total;const st=await subs.settleFirst(x.id);assert.equal(st.status,'active');const w=await wallet(),c=await transaction(s=>s.get('orders',o.id));
- assert.ok(c.points_earned>0,'the box still earns points (on what was paid for products)');assert.equal(c.points_earned,Math.floor(Math.floor((c.subtotal-c.discount)/100)*c.subscription_points_multiplier));
+ assert.ok(c.points_earned>0,'the box still earns points (on what was paid for products)');
+ // 3 Dec 2026: the first box earns the normal level points now; the extra Subscribe & save points wait for the 2nd box.
+ const whole=Math.floor((c.subtotal-c.discount)/100);assert.equal(c.points_earned,whole);assert.equal(c.points_held,Math.floor(whole*c.subscription_points_multiplier)-whole);assert.ok(c.points_held>0);
  assert.equal(w.balance,600-200+c.points_earned);assert.equal(w.reserved,0);bal=w.balance;
 });
 test('limits: not more than you have, not more than the products, and at least $0.50 left; bad numbers refused',async()=>{

@@ -116,3 +116,12 @@ test('$15 price check: replacement labels too, unless overridden',async()=>{cons
 
 test('$15.99 price check (23 Nov 2026): $15.99 is bought, $16.00 is stopped',async()=>{let st=fakeShippo({rates:[{...rate,amount:'15.99'}]});let o=await fixture();let r=await shippo.buy(o.id,{manual:true});assert.equal(r.status,'synced');st.restore&&st.restore();
  st=fakeShippo({rates:[{...rate,object_id:'rate_16',amount:'16.00'}]});o=await fixture();r=await shippo.buy(o.id,{manual:true});assert.equal(r.status,'price_check');assert.equal(r.cents,1600);st.restore&&st.restore()});
+test('after a void, a staff click buys a new label (Carrie Woolever, 4 Dec 2026); the automatic buyers still never do',async()=>{
+ const core=require('../../netlify/functions/lib/store-core.cjs');const call=(p,body,h={})=>core.handle({path:p,method:'POST',headers:{'x-store-request':'1',...h},body});
+ const cookie=(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD})).headers['Set-Cookie'].split(';')[0];
+ const o=await fixture({status:'shipped',shippo_transaction_id:'tx_void2',tracking:'1ZVOID2',shipment:{tracking:'1ZVOID2',label_url:'https://x.example/l.pdf'}});
+ await transaction(s=>s.put('outbox','shippo-'+o.id,{id:'shippo-'+o.id,provider:'shippo',order_id:o.id,status:'synced',purchase_started:true,attempts:1}));
+ const st=fakeShippo();const inner=global.fetch;global.fetch=async(url,opt)=>{if(String(url).endsWith('/refunds/'))return{ok:true,status:200,json:async()=>({object_id:'rf_v2',status:'PENDING'})};return inner(url,opt)};
+ await call('/admin/shippo/void-label',{id:o.id,confirm:o.id},{cookie});
+ assert.equal((await shippo.buy(o.id,{manual:true,auto:true})).status,'blocked','the 4 PM run does not rebuy a voided label');await shippo.pending(50);assert.equal((await order(o.id)).status,'paid','the automatic worker skipped it');
+ const st2=fakeShippo();global.fetch=(f=>async(url,opt)=>f(url,opt))(global.fetch);const r=await shippo.buy(o.id,{manual:true});assert.equal(r.status,'synced');const after=await order(o.id);assert.equal(after.status,'shipped');assert.notEqual(after.tracking,'1ZVOID2');assert.notEqual(after.shippo_transaction_id,'tx_void2');assert.equal(st2.buys,1)});
