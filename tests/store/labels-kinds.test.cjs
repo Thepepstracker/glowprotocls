@@ -4,7 +4,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const lab=require('../../netlify/functions/lib/labels.cjs');
 test('every kind has its stickers placed exactly once per sticker, and every label belongs to a kind with an image and thumbnail',()=>{
- const L=lab.lib();assert.deepEqual(Object.keys(L.kinds).sort(),['big','box','nasal','serum','vial','vial15']);
+ const L=lab.lib();assert.deepEqual(Object.keys(L.kinds).sort(),['big','box','nasal','serum','square','vial','vial15']);
  assert.equal(L.kinds.nasal.cm.length,10);assert.equal(L.kinds.big.cm.length,30);for(const m of [...L.kinds.nasal.cm,...L.kinds.big.cm])assert.equal(m.length,6);
  const n=L.labels.filter(l=>l.kind==='nasal');assert.equal(n.length,17,'15 sprays + Glutathione 1,500 mg (24 Nov 2026) + Rose Recovery Mist 60 mL (25 Nov 2026, same 4 × 2 in sticker)');assert.ok(n.some(l=>l.id==='nasal-rose-recovery-mist-60-ml'));assert.ok(n.some(l=>l.id==='nasal-glutathione-1500-mg'));assert.deepEqual(L.labels.filter(l=>l.kind==='big').map(l=>l.id),['big-bac-water-30-ml','big-glow-lab-brand'],'BAC Water 30 mL and the Glow Lab brand label (13 Nov)');
  for(const l of L.labels)assert.ok(Array.isArray(l.img)&&l.thumb&&l.thumb[1]>0,l.id);
@@ -59,3 +59,13 @@ test('vial15: OL1067WG 60 per sheet, GLP-3R 20 mg, builds a PDF and never mixes 
  const p=lab.plan([{id:'glp-3r-20-mg-ol1067',count:60}],{kind:'vial15'});assert.equal(p.length,1);assert.equal(p[0].filter(Boolean).length,60);
  assert.throws(()=>lab.plan([{id:'glp-3r-20-mg-ol1067',count:1}],{kind:'vial'}),/different sheets/);
  const pdf=await lab.pdf(p,'GLP-3R 20 mg','vial15');assert.ok(Buffer.isBuffer(pdf)||pdf instanceof Uint8Array);assert.ok(pdf.length>300000)});
+
+// Square box labels (Jonah, 4 Dec 2026: "add the square labels for the boxes from mom's messages … to the vial area to print").
+// Heather's Canva sheet (PLS299, 2 × 2 in, 12 per sheet): our sheet is placed exactly where hers is, on a clean 3 × 4 grid.
+test('square box labels: 12 per sheet, 3 across, same grid as Heather’s Canva sheet',()=>{const L=lab.lib(),K=L.kinds.square;
+ assert.equal(K.cols,3);assert.equal(K.rows,4);assert.equal(K.cm.length,12);
+ const xs=[...new Set(K.cm.map(m=>m[4]))],ys=[...new Set(K.cm.map(m=>m[5]))];assert.equal(xs.length,3,'every column lines up');assert.equal(ys.length,4,'every row lines up');
+ for(const m of K.cm){assert.equal(m[0],121.5);assert.equal(m[3],121.5);assert.ok(m[4]>0&&m[4]+121.5<612&&m[5]>0&&m[5]+121.5<792)}
+ const sq=L.labels.filter(l=>l.kind==='square');assert.equal(sq.length,1);
+ const p=lab.plan([{id:sq[0].id,count:12}],{kind:'square'});assert.equal(p.length,1);assert.equal(p[0].filter(Boolean).length,12);
+ const pdf=lab.pdf(p,'square','square');assert.ok(pdf.length>100000)});

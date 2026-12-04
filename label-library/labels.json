@@ -5196,6 +5196,24 @@
    ],
    "kind": "vial15",
    "product_id": 129
+  },
+  {
+   "id": "glow-lab-square-box-label",
+   "name": "Glow Lab Protocols square",
+   "strength": "2 \u00d7 2 in",
+   "kind": "square",
+   "cs": "rgb",
+   "w": 753,
+   "h": 753,
+   "img": [
+    "img-21.bin",
+    0,
+    150786
+   ],
+   "thumb": [
+    5372908,
+    8460
+   ]
   }
  ],
  "sheets": [
@@ -6312,6 +6330,113 @@
     ]
    ],
    "tip": "Each one starts at 12 (10 vials + 2 spare). Same HP placement as the mini and box labels; art prints at 96% so a little drift never cuts an edge."
+  },
+  "square": {
+   "name": "Square box labels",
+   "cols": 3,
+   "rows": 4,
+   "sheet": "PLS299 \u00b7 2 \u00d7 2 in squares \u00b7 12 per sheet (3 \u00d7 4) \u00b7 Heather's Canva design",
+   "start_count": 12,
+   "aspect": "1/1",
+   "cm": [
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     56.25413,
+     614.26227
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     245.25412,
+     614.26227
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     434.25413,
+     614.26227
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     56.25413,
+     428.24585
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     245.25412,
+     428.24585
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     434.25413,
+     428.24585
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     56.25413,
+     242.24584
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     245.25412,
+     242.24584
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     434.25413,
+     242.24584
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     56.25413,
+     56.24587
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     245.25412,
+     56.24587
+    ],
+    [
+     121.5,
+     0,
+     0,
+     121.5,
+     434.25413,
+     56.24587
+    ]
+   ],
+   "tip": "Heather's Glow Lab Protocols square, placed exactly where her Canva sheet puts it."
   }
  }
 }

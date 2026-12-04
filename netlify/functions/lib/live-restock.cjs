@@ -77,7 +77,7 @@ async function pickLive(s,active){const L=await active(s);if(L)return L;
 async function route(s,path,body,method,who,{active,now}){
  if(path==='/admin/live/restock'&&method==='GET'){const L=await pickLive(s,active);if(!L)return{live:null,rows:[],carts:{ERP:[],JKL:[]},no_supplier:[],log:[],at:now};
   const orders=s.listLite?await s.listLite('orders'):await s.list('orders');
-  return plan({orders,products:await s.list('products'),incoming:await s.get('integrations','incoming'),received:await s.get('integrations','incoming_received'),live:L,now})}
+  return plan({orders,products:await s.list('products'),incoming:require('./incoming.cjs').view(await s.get('integrations','incoming'),await s.get('integrations','incoming_received')),received:await s.get('integrations','incoming_received'),live:L,now})}
  if(path==='/admin/live/restock/log'&&method==='POST'){const L=await pickLive(s,active);if(!L)bad('There is no live to log this on.',404);
   const supplier=str(body&&body.supplier,10).toUpperCase();if(!SUPPLIERS.includes(supplier))bad('Supplier must be ERP or JKL.');
   const items=Array.isArray(body&&body.items)?body.items:bad('Send the items that are in the cart.');if(items.length>80)bad('Too many items.');

@@ -77,7 +77,7 @@ async function route(s,path,body,method,actor,setStock){
   const inc=await s.get('integrations','incoming'),byRef=new Map(((inc&&inc.shipments)||[]).map(x=>[x.ref,x]));
   const products=await s.list('products'),byId=new Map(products.map(p=>[p.id,p]));
   const rows=new Map();
-  for(const [ref,r] of Object.entries(done.refs)){
+  for(const [ref,r] of Object.entries(done.refs)){if(r&&r.summary)continue; // a split order's close-out repeats its boxes
    const who=str(r.supplier,40)||str(byRef.get(r.supplier_ref||ref)&&byRef.get(r.supplier_ref||ref).supplier,40)||'Unknown';
    for(const l of [...(r.lines||[]),...(r.extra||[])]){
     const pid=l.product_id,qty=Number(l.got)||0;if(pid==null||qty<1)continue;
@@ -94,13 +94,19 @@ async function route(s,path,body,method,actor,setStock){
  if(path==='/admin/inventory/receive'&&method==='POST'){const manual=body.manual===true,checked=Array.isArray(body.counted);let ref=manual?'box-'+now()+'-'+Math.random().toString(36).slice(2,6):String(body.ref||'').trim().slice(0,60);if(!ref)fail('Which delivery?');
   const inc=await s.get('integrations','incoming'),sh=manual?null:inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!manual&&!sh)fail('That delivery is not in the incoming list. Refresh.',404);
   const done=(await s.get('integrations','incoming_received'))||{refs:{}};if(done.refs[ref])fail('This delivery was already added to stock on '+new Date(done.refs[ref].at*1000).toLocaleDateString('en-US',{timeZone:'America/New_York'})+'.',409);
+  // One box of a bigger order (4 Dec 2026): counts only this box; the rest stays open for the next box. close:true ends the order.
+  const incoming=require('./incoming.cjs'),boxMode=!manual&&!!(body.box&&typeof body.box==='object'),closeOnly=!manual&&body.close===true&&!checked;
+  const boxes=sh?incoming.boxesOf(done,ref):[];
+  if(boxMode&&!checked)fail('Count what is in this box.');
+  if(closeOnly){if(!boxes.length)fail('Nothing was checked in from this order yet.');closeSplit(s,done,sh,boxes,actor,body.note);await s.put('integrations','incoming_received',done);sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc);return{ok:true,ref,closed:true,added:[],short:done.refs[ref].short,over:[],not_added:[]}}
+  if(!boxMode&&boxes.length)fail('Boxes from this order were already checked in. Check in the next box, or close the order.',409);
   const byId=new Map((await s.list('products')).map(p=>[p.id,p])),note=String(body.note||'').replace(/\s+/g,' ').trim().slice(0,300),staff=actor&&actor!=='owner'?await s.get('staff',actor):null,by_name=staff&&staff.name||'Owner';
   const plan=[],lines=[],extra=[],not_added=[];
   if(checked){if(body.counted.length!==sh.lines.length)fail('Count every item on the list (use 0 if it did not come).');const seen=new Set();
    for(const c of body.counted){const i=Number(c&&c.line);if(!Number.isInteger(i)||i<0||i>=sh.lines.length||seen.has(i))fail('The list changed while you were counting. Refresh and count again.',409);seen.add(i);
     const got=Number(c.got);if(!Number.isInteger(got)||got<0||got>100000)fail('Counts must be whole numbers, 0 or more.');const l=sh.lines[i];let pid=l.product_id;
     if(pid==null&&c.product_id!=null&&c.product_id!==''){pid=Number(c.product_id);if(!byId.has(pid))fail('Pick '+l.name+' from the product list again.')}
-    lines.push({name:l.name,product_id:pid,product:pid!=null&&byId.get(pid)?byId.get(pid).name:'',expected:l.qty,got});if(got>0){if(pid==null)not_added.push(l.name+' ×'+got);else plan.push({pid,qty:got})}}}
+    lines.push({line:i,name:l.name,product_id:pid,product:pid!=null&&byId.get(pid)?byId.get(pid).name:'',expected:l.qty,got});if(got>0){if(pid==null)not_added.push(l.name+' ×'+got);else plan.push({pid,qty:got})}}}
   else if(!manual){for(const l of sh.lines){lines.push({name:l.name,product_id:l.product_id,product:l.product_id!=null&&byId.get(l.product_id)?byId.get(l.product_id).name:'',expected:l.qty,got:l.qty});if(l.product_id!=null)plan.push({pid:l.product_id,qty:l.qty})}
    if(!plan.length)fail('None of the items in this delivery are matched to a product.')}
   const ex=Array.isArray(body.extra)?body.extra:[];if(ex.length>40)fail('Too many extra items.');
@@ -115,8 +121,21 @@ async function route(s,path,body,method,actor,setStock){
   // copied onto the receipt here or it is lost. Receiving only — none of this is shown to a customer.
   const supplier=str(manual?body.supplier:sh&&sh.supplier,40);
   for(const l of lines)l.supplier=supplier;for(const e of extra)e.supplier=supplier;
+  if(boxMode){ // this box only: what is "missing" here is still to come in another box
+   const before=incoming.receivedByLine(sh,boxes);for(const l of lines)l.expected=Math.max(0,sh.lines[l.line].qty-before[l.line]);
+   const n=boxes.length+1,bx={n,name:str(body.box.name,40)||'Box '+n,tracking:str(body.box.tracking,60),carrier:str(body.box.carrier,30)};const key=ref+'#'+n;
+   done.refs[key]={at:now(),by:actor,by_name,checked:true,manual:false,parent:ref,box:bx,supplier,supplier_ref:sh.ref,ordered_on:sh.ordered_on||'',carrier:bx.carrier||sh.carrier||'',tracking:bx.tracking,delivered_on:sh.delivered_on||'',lines:lines.filter(l=>l.got>0||l.expected>0),extra,not_added,short:[],over:[],note,added};
+   const all=[...boxes,{key,...done.refs[key]}],left=incoming.receivedByLine(sh,all).map((g,i)=>sh.lines[i].qty-g);let closed=false;
+   if(body.last===true||left.every(x=>x<=0)){closeSplit(s,done,sh,all,actor,'');sh.status='received';sh.received_at=now();closed=true}
+   await s.put('integrations','incoming_received',done);await s.put('integrations','incoming',inc);
+   return{ok:true,ref,box:bx,added,short:closed?done.refs[ref].short:[],over:[],not_added,closed,left:sh.lines.map((l,i)=>({name:l.name,qty:Math.max(0,left[i])})).filter(x=>x.qty>0)}}
   done.refs[ref]={at:now(),by:actor,by_name,checked:checked||manual,manual,supplier,supplier_ref:sh?sh.ref:'',ordered_on:sh?sh.ordered_on||'':'',carrier:sh?sh.carrier||'':'',tracking:sh?sh.tracking||'':'',delivered_on:sh?sh.delivered_on||'':'',lines,extra,not_added,short,over,note,added};await s.put('integrations','incoming_received',done);
   if(sh){sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc)}
   return{ok:true,ref,added,short,over,not_added,unmatched:sh&&!checked?sh.lines.filter(l=>l.product_id==null).map(l=>l.name+' ×'+l.qty):[]}}
  return null}
+// A split order is done: one close-out record (summary:true, nothing added) with ordered vs got per item across its boxes.
+function closeSplit(s,done,sh,boxes,actor,note){const incoming=require('./incoming.cjs'),got=incoming.receivedByLine(sh,boxes);
+ const lines=sh.lines.map((l,i)=>({line:i,name:l.name,product_id:l.product_id,product:'',expected:l.qty,got:got[i]}));
+ done.refs[sh.ref]={at:now(),by:actor,by_name:'',checked:true,manual:false,summary:true,split:true,boxes:boxes.map(b=>b.key),supplier:str(sh.supplier,40),supplier_ref:sh.ref,ordered_on:sh.ordered_on||'',carrier:sh.carrier||'',tracking:sh.tracking||'',delivered_on:sh.delivered_on||'',
+  lines,extra:[],not_added:[],short:lines.filter(l=>l.got<l.expected).map(l=>({name:l.name,missing:l.expected-l.got})),over:lines.filter(l=>l.got>l.expected).map(l=>({name:l.name,extra:l.got-l.expected})),note:str(note,300)||'Checked in as '+boxes.length+' box'+(boxes.length===1?'':'es'),added:[]}}
 module.exports={run,current,logMove,route,overview,waiting,reasonOf};

@@ -28,6 +28,17 @@ function clean(b,products,now){
   if(!lines.length)fail('Shipment '+(i+1)+' has no items.');
   return{ref:str(x.ref,60),supplier:str(x.supplier,40),status,eta:day(x.eta),carrier:str(x.carrier,30),tracking:str(x.tracking,60),note:str(x.note,200),ordered_on:day(x.ordered_on),delivered_on:day(x.delivered_on),lines}});
  return{source:str(b.source,80)||'Supplier ERP',checked_at:Number.isFinite(Number(b.checked_at))?Math.floor(Number(b.checked_at)):now,saved_at:now,shipments}}
+// One supplier order, several boxes (Jonah, 4 Dec 2026: "a massive order from erp … separated between 3 warehouses, and we got
+// both western and eastern today"). Each box is checked in on its own (incoming_received refs "<order>#<n>", parent = order);
+// the order shows what is still to come per item until the last box closes it. The ERP list itself is never changed, so the
+// every-2-hours supplier check can't undo a box.
+function boxesOf(done,ref){return Object.entries((done&&done.refs)||{}).filter(([,r])=>r&&r.parent===ref&&r.box).map(([key,r])=>({key,...r})).sort((a,b)=>(a.box.n||0)-(b.box.n||0))}
+function receivedByLine(sh,boxes){const got=sh.lines.map(()=>0);for(const b of boxes)for(const l of b.lines||[]){const i=Number.isInteger(l.line)&&sh.lines[l.line]&&sh.lines[l.line].name===l.name?l.line:sh.lines.findIndex(x=>x.name===l.name);if(i>=0)got[i]+=Number(l.got)||0}return got}
+const boxView=b=>({n:b.box.n,name:b.box.name,tracking:b.box.tracking||'',carrier:b.box.carrier||'',at:b.at,by_name:b.by_name||'',vials:[...(b.lines||[]),...(b.extra||[])].reduce((n,l)=>n+(Number(l.got)||0),0)});
+// The incoming list as staff and Packing see it: an order with boxes checked in shows only what is still to come.
+function view(inc,done){if(!inc)return{source:'',checked_at:0,saved_at:0,shipments:[]};
+ return{...inc,shipments:(inc.shipments||[]).map(sh=>{const boxes=boxesOf(done,sh.ref);if(!boxes.length)return sh;if(sh.status==='received')return{...sh,boxes:boxes.map(boxView)};
+  const got=receivedByLine(sh,boxes);return{...sh,boxes:boxes.map(boxView),lines:sh.lines.map((l,i)=>({...l,ordered:l.qty,received:got[i],qty:Math.max(0,l.qty-got[i])}))}})}}
 async function route(s,path,body,method,actor,now=Math.floor(Date.now()/1000)){
  // "Already on the shelf": close a box without adding stock (it was put away before it was checked in here).
  if(path==='/admin/incoming/already-in'&&method==='POST'){const ref=str(body.ref,60);if(!ref)fail('Which box?');const inc=await s.get('integrations','incoming'),sh=inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!sh)fail('That box is not in the list. Refresh.',404);
@@ -35,7 +46,7 @@ async function route(s,path,body,method,actor,now=Math.floor(Date.now()/1000)){
   done.refs[ref]={at:now,by:actor,by_name:staff&&staff.name||'Owner',already_in:true,supplier_ref:ref,lines:[],extra:[],not_added:[],short:[],over:[],note:'Already on the shelf — nothing added',added:[]};await s.put('integrations','incoming_received',done);
   sh.status='received';sh.received_at=now;await s.put('integrations','incoming',inc);return{ok:true,ref}}
  if(path!=='/admin/incoming')return null;
- if(method==='GET')return (await s.get('integrations','incoming'))||{source:'',checked_at:0,saved_at:0,shipments:[]};
+ if(method==='GET')return view(await s.get('integrations','incoming'),await s.get('integrations','incoming_received'));
  if(method==='POST'){const rec=clean(body,await s.list('products'),now);{/* a delivery already added to stock (Received) stays received */const got=((await s.get('integrations','incoming_received'))||{}).refs||{};for(const x of rec.shipments){if(x.ref&&got[x.ref])x.status='received';else if(x.status==='delivered'&&x.delivered_on&&x.delivered_on<RECEIVING_FROM)x.status='received'}}rec.saved_by=actor;await s.put('integrations','incoming',rec);return{ok:true,shipments:rec.shipments.length,lines:rec.shipments.reduce((n,x)=>n+x.lines.length,0),unmatched:rec.shipments.reduce((n,x)=>n+x.lines.filter(l=>l.product_id===null).length,0)}}
  fail('Endpoint not found.',404)}
-module.exports={route,clean,STATUSES,RECEIVING_FROM};
+module.exports={route,clean,view,boxesOf,receivedByLine,STATUSES,RECEIVING_FROM};
