@@ -19,18 +19,21 @@ const NAME={ups_second_day_air:'UPS 2nd Day Air',ups_ground:'UPS Ground',ups_gro
 function et(t=now()){const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t*1000)).forEach(x=>p[x.type]=x.value);return{date:p.year+'-'+p.month+'-'+p.day,min:Number(p.hour)*60+Number(p.minute)}}
 const isPoBox=c=>/\b(p\.?\s*o\.?\s*box|post\s+office\s+box)\b/i.test([c?.address,c?.address2].join(' '));
 function defaultService(o){const c=o.customer||{},st=String(c.state||'').toUpperCase().trim();if(isPoBox(c))return 'usps_priority';if(['GA','FL','AL','GEORGIA','FLORIDA','ALABAMA'].includes(st))return 'ups_ground';return 'ups_second_day_air'}
+// A Shippo billing refusal means no label was made (Shippo said ERROR), so the 4 PM run may safely try again (4 Dec 2026).
+const billingStop=o=>/billing issue/i.test(String(o?.shippo_message||''));
 const hasLabel=o=>!!(o.tracking||o.shipment?.tracking||o.shippo_transaction_id);
 // A DO NOT SHIP staff note stops the label until a later note says OK TO SHIP (Aretha Knowles, 3 Dec 2026).
 function doNotShip(o){let stop=false;for(const n of (o.staff_notes||[]).slice().sort((a,b)=>(a.created||0)-(b.created||0))){const t=String(n.text||'');if(/\b(ok|okay|clear(ed)?)\s+to\s+ship\b/i.test(t))stop=false;else if(/\b(do\s*not|don'?t|dont)\s+ship\b/i.test(t))stop=true}return stop}
 // Which paid orders need a label, and which ones the team stopped on purpose (with why).
 function sort(orders){const todo=[],stopped=[];
  for(const o of orders){if(o?.is_test!==false||o.status!=='paid'||!o.paid||hasLabel(o)||o.replacement||o.manual)continue;
-  const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':o.shippo_needs_review||o.shippo_status==='needs_review'?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
+  const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':(o.shippo_needs_review||o.shippo_status==='needs_review')&&!billingStop(o)?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
   (why?stopped:todo).push(why?{o,why}:o)}
  todo.sort((a,b)=>(a.paid||0)-(b.paid||0));return{todo,stopped}}
 const SECOND_CAP=1999;
-async function buyOne(o,shippo){let svc=defaultService(o),last=null;const quotes=[];
- for(let i=0;i<3;i++){const r=await shippo.buy(o.id,{manual:true,auto:true,servicelevel:svc});last=r;
+async function buyOne(o,shippo){let svc=defaultService(o),last=null;const quotes=[];let again=(o.shippo_needs_review||o.shippo_status==='needs_review')&&billingStop(o);
+ for(let i=0;i<3;i++){const r=again&&shippo.retry?await shippo.retry(o.id,{manual:true,auto:true,servicelevel:svc}):await shippo.buy(o.id,{manual:true,auto:true,servicelevel:svc});again=false;last=r;
+  if(r.status==='needs_review'&&/billing issue/i.test(String(r.message||'')))break; // Shippo billing: stop here, the alert says so
   if(r.status==='synced')return{ok:true,svc};
   if(r.status==='price_check'){if(r.cents)quotes.push({svc,cents:r.cents});if(NEXT[svc]){svc=NEXT[svc];continue}}break}
  // Nothing under $15.99: the cheapest service, if it is under $20.

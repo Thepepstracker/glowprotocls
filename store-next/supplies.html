@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>/* Staff pages only: the Affiliate Manager sign-in is sent to the affiliate dashboard. */fetch("/api/admin/whoami",{headers:{"X-Store-Request":"1"},cache:"no-store"}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.role==="affiliate_manager"){document.documentElement.style.display="none";location.replace("/store-next/admin")}}).catch(function(){});</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Supplies"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="apple-touch-icon" href="/img/admin-app-180.png">
+<title>Supplies · Glow Lab</title>
+<!-- Supplies (Jonah, 4 Dec 2026: "connect to the amazon account so that we can make a receiving area for that too. for supplies
+     and everything. it needs to be separate"). Separate from peptide Receiving. Coming = Amazon orders read from Heather's
+     Gmail (read-only). On hand = supply counts. Reorder = at or below the low mark, with the Amazon link. See supplies.cjs. -->
+<style>
+:root{--bg:#f7f4ee;--card:#fff;--ink:#1b1b1b;--muted:#6b6459;--line:#e4dccd;--ok:#1f7a3a;--okbg:#e7f4ea;--warn:#a23b1d;--warnbg:#fbeae5;--amber:#8a5a00;--amberbg:#fff4d6;--blue:#0b5566;--bluebg:#d6f0f5}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Arial,sans-serif;padding-bottom:80px}
+a{color:inherit}button,input,select{font:inherit}
+header{position:sticky;top:0;z-index:10;background:var(--ink);color:#fff;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 12px}
+header .row{display:flex;gap:12px;align-items:center;justify-content:space-between;max-width:1020px;margin:0 auto;flex-wrap:wrap}
+h1{font-size:21px;margin:0}header a{color:#fff;font-size:15px;opacity:.85;margin-left:12px}
+nav.tabs{display:flex;gap:8px;max-width:1020px;margin:10px auto 0;flex-wrap:wrap}nav.tabs button{background:#333;color:#fff;border-color:#555}nav.tabs button.on{background:#fff;color:var(--ink)}
+main{max-width:1020px;margin:0 auto;padding:16px}
+button{cursor:pointer;border-radius:12px;border:1px solid var(--ink);background:#fff;color:var(--ink);padding:10px 14px;min-height:44px;font-weight:600}
+button.primary{background:var(--ink);color:#fff}button.mini{min-height:36px;padding:5px 10px;font-size:15px}button:disabled{opacity:.45}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:0 0 12px}
+.note{background:var(--amberbg);border:1px solid #e9d39a;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:15px}.note.ok{background:var(--okbg);border-color:#b9dcc2}.note.bad{background:var(--warnbg);border-color:#efc3b6}
+h2{font-size:19px;margin:18px 0 10px}.muted{color:var(--muted);font-size:15px}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.pill{display:inline-block;font-size:14px;font-weight:800;padding:3px 11px;border-radius:20px;white-space:nowrap}.p-ordered{background:#eee;color:#444}.p-shipped{background:var(--bluebg);color:var(--blue)}.p-out{background:var(--amberbg);color:var(--amber)}.p-delivered{background:var(--okbg);color:var(--ok)}.p-canceled{background:var(--warnbg);color:var(--warn)}
+ul.items{margin:8px 0 0;padding-left:20px}ul.items li{margin:3px 0}
+table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:middle}th{font-size:14px;color:var(--muted);font-weight:600;border-top:0}
+td.n{font-size:20px;font-weight:800;white-space:nowrap}tr.low td.n{color:var(--warn)}
+input[type=number],input[type=text],input[type=url]{border:1px solid var(--line);border-radius:10px;padding:8px 10px;width:100%;min-height:40px}
+.grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:8px}.grid .wide{grid-column:1/-1}
+@media(max-width:640px){.grid{grid-template-columns:1fr 1fr}.hide-sm{display:none}}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}#toast.show{opacity:1}
+dialog{border:0;border-radius:16px;padding:18px;max-width:440px;width:92vw}dialog::backdrop{background:rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+<header><div class="row"><h1>🧰 Supplies</h1><div><a href="/store-next/admin">Management</a><a href="/store-next/receiving.html">Peptide receiving</a><a href="/store-next/packing.html">Packing</a></div></div>
+<nav class="tabs"><button data-tab="coming" class="on">📦 Coming</button><button data-tab="onhand">🧰 On hand</button><button data-tab="reorder">🔁 Reorder</button></nav></header>
+<main id="out"><p class="muted">Loading…</p></main>
+<dialog id="dlg"></dialog>
+<div id="toast"></div>
+<script>
+var D=null,tab='coming',busy=false;
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('show')},3200)}
+function api(p,b){return fetch('/api'+p,{method:b?'POST':'GET',headers:{'X-Store-Request':'1','Content-Type':'application/json'},cache:'no-store',body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||('Error '+r.status));return j})})}
+function day(t){return t?new Date(t*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'}):''}
+function ago(t){if(!t)return 'never';var m=Math.floor((Date.now()/1000-t)/60);return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' h ago':Math.floor(m/1440)+' d ago'}
+var STATUS={ordered:'Ordered',shipped:'Shipped',out:'Out for delivery',delivered:'Delivered',canceled:'Canceled'};
+function load(){return api('/admin/supplies').then(function(d){D=d;render()}).catch(function(e){document.getElementById('out').innerHTML='<div class="note bad">'+esc(/401|sign/i.test(e.message)?'Sign in to Management first, then come back.':e.message)+'</div>'})}
+function connBox(){var c=D.conn;if(!c)return '<div class="note"><b>Connect Heather’s Gmail</b> (szederheather@gmail.com, where the Amazon orders go). The store can only <b>read</b> it — it can never send, change or delete mail. It reads Amazon’s order emails every 30 minutes. <p><button class="primary" data-act="connect">Connect Gmail</button></p><div class="muted">Google may say the app isn’t verified: tap <b>Advanced</b> → <b>Go to Glow Lab</b>, then tick the Gmail box.</div></div>';
+  if(c.broken)return '<div class="note bad"><b>Google ended the Gmail connection</b> ('+esc(c.email)+'). <button class="mini" data-act="connect">Connect again</button></div>';
+  return '<div class="note ok">📬 Reading Amazon orders from <b>'+esc(c.email)+'</b> · checked '+esc(ago(c.last_sync))+' <button class="mini" data-act="sync"'+(busy?' disabled':'')+'>'+(busy?'Checking…':'Check Amazon now')+'</button></div>'}
+function orderCard(o){var items=(o.items||[]).map(function(i){return '<li>'+(i.qty>1?'<b>'+i.qty+'×</b> ':'')+esc(i.name)+(o.status==='delivered'?' <button class="mini" data-act="putaway" data-order="'+esc(o.id)+'" data-name="'+esc(i.name)+'" data-qty="'+i.qty+'">+ On hand</button>':'')+'</li>'}).join('');
+  var when=o.status==='delivered'?'Delivered '+day(o.delivered_at):o.arriving?'Arriving '+o.arriving:o.shipped_at?'Shipped '+day(o.shipped_at):'Ordered '+day(o.ordered_at||o.created);
+  return '<div class="card"><div class="top"><div><span class="pill p-'+esc(o.status)+'">'+esc(STATUS[o.status]||o.status)+'</span> <b>'+esc(when)+'</b><div class="muted">Amazon order '+esc(o.id)+(o.ordered_at?' · ordered '+day(o.ordered_at):'')+'</div></div><div><a href="'+esc(o.link)+'" target="_blank" rel="noopener">Open on Amazon ↗</a>'+(o.status==='delivered'?' <button class="mini" data-act="hide" data-order="'+esc(o.id)+'">Done</button>':'')+'</div></div><ul class="items">'+items+(o.more&&(o.items||[]).length<=1?'<li class="muted">and '+o.more+' more item'+(o.more===1?'':'s')+'</li>':'')+'</ul>'+((o.put_away||[]).length?'<div class="muted">Put away: '+o.put_away.map(function(p){return '+'+p.qty+' '+esc(p.supply)}).join(', ')+'</div>':'')+'</div>'}
+function render(){var el=document.getElementById('out');if(!D)return;document.querySelectorAll('nav.tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.tab===tab)});
+  var h=connBox();
+  if(tab==='coming'){var open=D.orders.filter(function(o){return !o.hidden&&o.status!=='delivered'&&o.status!=='canceled'}),done=D.orders.filter(function(o){return !o.hidden&&o.status==='delivered'&&(Date.now()/1000-(o.delivered_at||0))<21*86400});
+    h+='<h2>📦 On the way · '+open.length+'</h2>'+(open.length?open.map(orderCard).join(''):'<p class="muted">Nothing on the way from Amazon.</p>')+'<h2>✅ Delivered · last 3 weeks · '+done.length+'</h2><p class="muted">Tap <b>+ On hand</b> to add an item to your supply counts, then <b>Done</b> to clear the order.</p>'+(done.length?done.map(orderCard).join(''):'<p class="muted">Nothing delivered lately.</p>')}
+  else if(tab==='onhand'){h+='<div class="top"><h2>🧰 On hand · '+D.supplies.length+'</h2><button class="primary" data-act="new">+ Add a supply</button></div>'+(D.supplies.length?'<div class="card"><table><tr><th>Supply</th><th>On hand</th><th class="hide-sm">Low at</th><th></th></tr>'+D.supplies.map(function(x){var low=x.low_at>0&&x.on_hand<=x.low_at;return '<tr class="'+(low?'low':'')+'"><td><b>'+esc(x.name)+'</b><div class="muted">'+esc(x.unit)+(x.amazon_url?' · <a href="'+esc(x.amazon_url)+'" target="_blank" rel="noopener">Amazon ↗</a>':'')+'</div></td><td class="n">'+x.on_hand+(low?' ⚠️':'')+'</td><td class="hide-sm">'+(x.low_at||'—')+'</td><td style="white-space:nowrap"><button class="mini" data-act="minus" data-id="'+esc(x.id)+'">−</button> <button class="mini" data-act="plus" data-id="'+esc(x.id)+'">+</button> <button class="mini" data-act="edit" data-id="'+esc(x.id)+'">Edit</button></td></tr>'}).join('')+'</table></div>':'<p class="muted">No supplies yet. Add boxes, mailers, tape, labels, bags… or tap <b>+ On hand</b> on a delivered Amazon item.</p>')}
+  else{var r=D.reorder;h+='<h2>🔁 Reorder · '+r.length+'</h2><p class="muted">Everything at or below its low mark. The link opens it on Amazon — you check out yourself.</p>'+(r.length?'<div class="card"><table>'+r.map(function(x){return '<tr class="low"><td><b>'+esc(x.name)+'</b><div class="muted">'+x.on_hand+' '+esc(x.unit)+' left · low at '+x.low_at+(x.reorder_qty?' · order '+x.reorder_qty:'')+'</div></td><td style="text-align:right">'+(x.amazon_url?'<a class="pill p-shipped" href="'+esc(x.amazon_url)+'" target="_blank" rel="noopener">Buy on Amazon ↗</a>':'<button class="mini" data-act="edit" data-id="'+esc(x.id)+'">Add Amazon link</button>')+'</td></tr>'}).join('')+'</table></div>':'<div class="note ok">✅ Nothing to reorder. Set a <b>low at</b> number on each supply so it shows up here when it runs low.</div>')}
+  el.innerHTML=h}
+function form(x){x=x||{};var d=document.getElementById('dlg');d.innerHTML='<form method="dialog" id="sf"><h2 style="margin-top:0">'+(x.id?'Edit '+esc(x.name):'Add a supply')+'</h2><div class="grid"><label class="wide">Name<input type="text" name="name" required value="'+esc(x.name||'')+'"></label><label>On hand<input type="number" name="on_hand" min="0" value="'+(x.on_hand||0)+'"></label><label>Unit<input type="text" name="unit" value="'+esc(x.unit||'each')+'"></label><label>Low at<input type="number" name="low_at" min="0" value="'+(x.low_at||0)+'"></label><label>Order how many<input type="number" name="reorder_qty" min="0" value="'+(x.reorder_qty||0)+'"></label><label class="wide">Amazon link<input type="url" name="amazon_url" placeholder="https://www.amazon.com/dp/…" value="'+esc(x.amazon_url||'')+'"></label></div><p style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap">'+(x.id?'<button type="button" class="mini" data-act="remove" data-id="'+esc(x.id)+'">Remove</button>':'<span></span>')+'<span><button value="cancel" formnovalidate>Cancel</button> <button class="primary" value="save">Save</button></span></p></form>';
+  d.showModal();d.querySelector('#sf').addEventListener('submit',function(e){if(e.submitter&&e.submitter.value!=='save')return;var f=e.target,b={name:f.name.value,on_hand:Number(f.on_hand.value),unit:f.unit.value,low_at:Number(f.low_at.value),reorder_qty:Number(f.reorder_qty.value),amazon_url:f.amazon_url.value};if(x.id)b.id=x.id;
+    api('/admin/supplies/item',b).then(function(){toast('Saved');return load()}).catch(function(err){toast(err.message)})})}
+document.addEventListener('click',function(e){var t=e.target.closest('[data-tab]');if(t){tab=t.dataset.tab;try{localStorage.setItem('glp_supplies_tab',tab)}catch(_){}render();return}
+  var b=e.target.closest('[data-act]');if(!b)return;var a=b.dataset.act,find=function(id){return D.supplies.find(function(x){return x.id===id})};
+  if(a==='connect'){b.disabled=true;api('/admin/supplies/connect',{}).then(function(r){location.href=r.url}).catch(function(err){toast(err.message);b.disabled=false})}
+  else if(a==='sync'){busy=true;render();api('/admin/supplies/sync',{}).then(function(r){D=r;busy=false;render();toast(r.status==='ok'?'Checked '+r.read+' new Amazon email'+(r.read===1?'':'s'):'Amazon check: '+r.status)}).catch(function(err){busy=false;render();toast(err.message)})}
+  else if(a==='new')form();else if(a==='edit')form(find(b.dataset.id));
+  else if(a==='plus'||a==='minus'){api('/admin/supplies/adjust',{id:b.dataset.id,delta:a==='plus'?1:-1}).then(load).catch(function(err){toast(err.message)})}
+  else if(a==='remove'){if(!confirm('Remove this supply?'))return;document.getElementById('dlg').close();api('/admin/supplies/remove',{id:b.dataset.id}).then(load)}
+  else if(a==='hide'){api('/admin/supplies/order',{id:b.dataset.order,hidden:true}).then(load)}
+  else if(a==='putaway'){var name=b.dataset.name,qty=Number(b.dataset.qty)||1,opts=D.supplies.map(function(x){return '<option value="'+esc(x.id)+'">'+esc(x.name)+' ('+x.on_hand+')</option>'}).join('');var d=document.getElementById('dlg');
+    d.innerHTML='<form method="dialog" id="pf"><h2 style="margin-top:0">Add to on hand</h2><p class="muted">'+esc(name)+'</p><label>How many<input type="number" name="qty" min="1" value="'+qty+'"></label><label>Add to<select name="to" style="width:100%;min-height:40px;border-radius:10px;border:1px solid var(--line);padding:6px"><option value="__new">New supply: '+esc(name.slice(0,50))+'</option>'+opts+'</select></label><p style="text-align:right"><button value="cancel" formnovalidate>Cancel</button> <button class="primary" value="save">Add</button></p></form>';d.showModal();
+    d.querySelector('#pf').addEventListener('submit',function(ev){if(ev.submitter&&ev.submitter.value!=='save')return;var f=ev.target,n=Number(f.qty.value)||0,to=f.to.value;var go=to==='__new'?api('/admin/supplies/item',{name:name.slice(0,80),on_hand:0}).then(function(r){return r.supply.id}):Promise.resolve(to);
+      go.then(function(id){return api('/admin/supplies/adjust',{id:id,delta:n,order:b.dataset.order,note:'From Amazon order'})}).then(function(){toast('Added '+n);return load()}).catch(function(err){toast(err.message)})})}});
+try{tab=localStorage.getItem('glp_supplies_tab')||tab}catch(_){}
+if(/connected=/.test(location.search)){toast('Gmail connected. Reading Amazon orders…');history.replaceState(null,'',location.pathname)}
+load();setInterval(function(){if(!document.hidden&&!document.querySelector('dialog[open]'))load()},120000);
+</script>
+</body>
+</html>

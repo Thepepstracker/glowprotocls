@@ -203,6 +203,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  const refundRoute=await require('./refunds.cjs').route(path,body,h,method,{session,moveStock,audit});if(refundRoute)return refundRoute;
  // Label hub (Jonah, 8 Nov 2026): every approved vial label, one click to print. See labels.cjs.
  if(path.startsWith('/admin/labels')){const r=await require('./labels.cjs').route(path,body,h,method,{session});if(r)return r}
+ // Supplies receiving from Amazon (Jonah, 4 Dec 2026). See supplies.cjs.
+ if(path.startsWith('/admin/supplies')){const r=await require('./supplies.cjs').route(path,body,h,method,{session});if(r)return r}
  // 4 PM label guarantee (Jonah, 3 Dec 2026). See label-deadline.cjs.
  if(path==='/admin/label-deadline'){const r=await require('./label-deadline.cjs').route(path,body,h,method,{session});if(r)return r}
  // Pay first, then the order (Jonah, 3 Dec 2026). See pay-first.cjs.

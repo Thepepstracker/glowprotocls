@@ -85,6 +85,8 @@ async function tick(){
   try{await require('./pay-first.cjs').sweep()}catch(e){console.error('Pay-first sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // 4 PM label guarantee (3 Dec 2026): 1:00–3:55 PM Eastern, every paid order gets a label. Always runs; no switch.
   try{await require('./label-deadline.cjs').run()}catch(e){console.error('Label deadline failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // Supplies (4 Dec 2026): read Amazon's order emails from Heather's Gmail every 30 minutes once it is connected.
+  try{await require('./supplies.cjs').sync()}catch(e){console.error('Supplies sync failed.',{message:String(e&&e.message||e).slice(0,160)})}
   const plan=await transaction(async s=>{const rec=shape(await s.get('integrations','autopilot')),lease=await s.get('integrations','autopilot-lease');if(lease&&lease.until>now()&&lease.holder!==ID)return null;
    const due=Object.keys(TASKS).filter(k=>rec.tasks[k].on&&(rec.tasks[k].last_run||0)+TASKS[k].every<=now()+5);if(!due.length)return[];await s.put('integrations','autopilot-lease',{id:'autopilot-lease',holder:ID,until:now()+120});return due});
   if(!plan||!plan.length)return;

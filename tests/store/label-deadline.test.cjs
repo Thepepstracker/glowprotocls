@@ -44,3 +44,9 @@ test('3:00 PM: the team is told once about anything still without a label; after
  await transaction(s=>s.put('orders','GLP-AFTER40001',order('GLP-AFTER40001')));const n=calls.length;assert.equal((await dl.run({at:at(16,0),shippo})).status,'waiting');assert.equal(calls.length,n)});
 
 test('DO NOT SHIP rule',()=>{assert.equal(dl.doNotShip({staff_notes:[{text:"Don't ship yet",created:1}]}),true);assert.equal(dl.doNotShip({staff_notes:[{text:'do not ship',created:1},{text:'Cleared to ship',created:2}]}),false);assert.equal(dl.doNotShip({staff_notes:[{text:'Ship with the pouch',created:1}]}),false)});
+test('a Shippo billing refusal is tried again by the next run (no label was made), and is reported plainly while it lasts',async()=>{
+ await transaction(s=>s.put('orders','GLP-BILL000001',order('GLP-BILL000001',{shippo_needs_review:true,shippo_status:'needs_review',shippo_message:'Shippo could not buy the label: Your request has failed due to a billing issue.'})));
+ let billing=true;const tried=[];const sh={retry:async(id,o)=>{tried.push('retry:'+id);return billing?{status:'needs_review',message:'Shippo could not buy the label: Your request has failed due to a billing issue.'}:sh.buy(id,o)},buy:async(id,{servicelevel})=>{tried.push('buy:'+id);await transaction(async s=>{const o=await s.get('orders',id);o.status='shipped';o.tracking='1ZBILL';o.shippo_needs_review=false;await s.put('orders',id,o)});return{status:'synced'}}};
+ const day=Math.floor(Date.UTC(2026,11,5,18,0)/1000);let r=await dl.run({at:day,shippo:sh,force:true});
+ assert.deepEqual(tried.filter(x=>x.includes('BILL')),['retry:GLP-BILL000001']);let x=await transaction(s=>s.get('integrations','label_deadline'));assert.match(x.left.find(r=>r.id==='GLP-BILL000001').why,/billing issue/);
+ billing=false;r=await dl.run({at:day+300,shippo:sh,force:true});assert.equal((await transaction(s=>s.get('orders','GLP-BILL000001'))).status,'shipped')});

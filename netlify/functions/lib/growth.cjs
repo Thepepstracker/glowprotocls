@@ -100,7 +100,16 @@ async function reviews(limit=20,t=Date.now()){const why=ready();if(why)return{st
    if(!job)continue;o.review_requested_at=ts;await s.put('orders',o.id,o);p.last_review_ask=ts;await s.put('email_prefs',p.id,p);asked.add(k);out.push(job)}
   return out});
  const emails=require('./store-email.cjs');for(const j of jobs)await emails.safeDispatch(j);return{status:'ok',sent:jobs.length}}
-function publicReview(r){return{rating:r.rating,text:r.text||'',name:r.name||'Verified buyer',state:r.state||'',date:r.created?new Date(r.created*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',year:'numeric'}):''}}
+// Review names (Jonah, 4 Dec 2026: "change it to first name last initial"): "Terri H.", never "terri H.", "MONICA M." or a
+// username like "fisherv333". A username with a dash ("jennifer-marshall") becomes "Jennifer M."; one with digits or no
+// real name becomes "Verified buyer". Applied when the review is saved and again when it is shown, so old ones are fixed too.
+const SUFFIX=/^(jr|sr|ii|iii|iv|md|phd|rn)\.?$/i;
+function reviewName(raw){let s=String(raw||'').trim();if(!s||/@/.test(s))return 'Verified buyer';if(!/\s/.test(s)&&/^[a-z]+(-[a-z]+)+$/i.test(s))s=s.replace(/-/g,' ');
+ const parts=s.split(/\s+/).map(w=>w.replace(/[^A-Za-z\u00C0-\u024F'.-]/g,'')).filter(Boolean).filter(w=>!SUFFIX.test(w));
+ if(!parts.length||/\d|_/.test(s.split(/\s+/)[0]))return 'Verified buyer';
+ const cap=w=>w.toLowerCase().replace(/(^|[-'])([a-z\u00E0-\u024F])/g,(m,a,b)=>a+b.toUpperCase()),first=cap(parts[0].replace(/\.$/,''));if(first.length<2)return 'Verified buyer';
+ const last=parts.length>1?parts[parts.length-1].replace(/[^A-Za-z\u00C0-\u024F]/g,''):'';return first+(last?' '+last[0].toUpperCase()+'.':'')}
+function publicReview(r){return{rating:r.rating,text:r.text||'',name:reviewName(r.name),state:r.state||'',date:r.created?new Date(r.created*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',year:'numeric'}):''}}
 async function reviewSummary(s){const ok=(await s.list('reviews')).filter(r=>r.status==='approved');if(!ok.length)return{count:0,average:0,reviews:[]};
  const avg=Math.round(ok.reduce((n,r)=>n+r.rating,0)/ok.length*10)/10;return{count:ok.length,average:avg,reviews:ok.sort((a,b)=>(b.approved_at||b.created)-(a.approved_at||a.created)).slice(0,12).map(publicReview)}}
 
@@ -190,7 +199,7 @@ async function route(path,body,h,method,{session}){
  if(path==='/review/submit'&&method==='POST'){const r=readRef(body.ref,['review']);const rating=Math.floor(Number(body.rating));if(!(rating>=1&&rating<=5))bad('Choose 1 to 5 stars.');
   const text=String(body.text||'').replace(/\s+/g,' ').trim().slice(0,600),show=body.show_name!==false;
   const jobs=await transaction(async s=>{const o=await s.get('orders',r.id);if(!o)bad('This link is not valid.',404);if(await s.get('reviews',o.id))bad('Thanks! We already have your review for this order.',409);
-   const nm=String(o.customer?.name||'').trim().split(/\s+/),name=show?(nm[0]||'Verified buyer')+(nm.length>1?' '+nm[nm.length-1][0].toUpperCase()+'.':''):'Verified buyer';
+   const name=show?reviewName(o.customer?.name):'Verified buyer';
    const rev={id:o.id,order_id:o.id,rating,text,name,state:show?String(o.customer?.state||'').slice(0,2):'',created:now(),status:'pending',flags:flagsOf(text)};await s.put('reviews',o.id,rev);
    const emails=require('./store-email.cjs'),out=[];for(const to of emails.alertRecipients())out.push(await emails.enqueue(s,{id:'review-new-'+o.id+'-'+crypto.createHash('sha256').update(to).digest('hex').slice(0,8),kind:'staff_review_alert',brand:'glow',to,related_id:o.id,subject:'New review '+'★'.repeat(rating)+' · waiting for your OK',content:emails.template('A new review is waiting.',[name+' rated order '+o.id+' '+rating+' out of 5.',...(text?['They wrote: “'+text+'”']:[]),...(rev.flags.length?['Check before approving. It mentions: '+rev.flags.join(', ')+'.']:[]),'Nothing shows on the store until you approve it in Management → Growth.'],origin()+'/store-next/admin','Open Management')}));return out.filter(Boolean)});
   const emails=require('./store-email.cjs');for(const j of jobs)await emails.safeDispatch(j);return ok({ok:true})}
