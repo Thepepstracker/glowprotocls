@@ -26,7 +26,8 @@ const billingStop=o=>/billing issue/i.test(String(o?.shippo_message||''));
 const refused=m=>/^(No [a-z0-9 ]+ rate for this address|Shippo could not buy the label:)/i.test(String(m||''))&&!/billing issue/i.test(String(m||''));
 const carrierStop=o=>refused(o?.shippo_message);
 const REFUSED_NEXT={ups_second_day_air:'ups_ground',ups_3_day_select:'ups_ground',ups_next_day_air_saver:'ups_ground',ups_ground:'usps_priority',ups_ground_saver:'usps_priority',usps_priority:'usps_ground_advantage'};
-const hasLabel=o=>!!(o.tracking||o.shipment?.tracking||o.shippo_transaction_id);
+// A voided label keeps its old Shippo id on the order, but it is not a label (Carrie Woolever, 4 Dec 2026: she fell off every list).
+const hasLabel=o=>!!(o.tracking||o.shipment?.tracking||o.shippo_transaction_id&&!o.label_refund);
 // A DO NOT SHIP staff note stops the label until a later note says OK TO SHIP (Aretha Knowles, 3 Dec 2026).
 function doNotShip(o){let stop=false;for(const n of (o.staff_notes||[]).slice().sort((a,b)=>(a.created||0)-(b.created||0))){const t=String(n.text||'');if(/\b(ok|okay|clear(ed)?)\s+to\s+ship\b/i.test(t))stop=false;else if(/\b(do\s*not|don'?t|dont)\s+ship\b/i.test(t))stop=true}return stop}
 // Which paid orders need a label, and which ones the team stopped on purpose (with why).

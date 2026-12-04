@@ -63,6 +63,6 @@ test('a stale "needs a look" from a carrier refusal is no longer stopped: the ru
 
 test('never scanned follows the red box: not a box already resent by hand, not a packed USPS box; a voided label is asked about',()=>{
  const old=T-5*86400,sh=(x={})=>({status:'shipped',tracking:'1Z',shipment:{tracking:'1Z',label_created_at:old,...x}});
- const orders=[order('GLP-RESENT00001',sh()),order('GLP-USPSPK00001',{...sh({carrier:'usps'}),packed:{at:old}}),order('GLP-UPSLOST0001',sh()),order('GLP-VOIDED00001',{label_refund:{status:'QUEUED'},label_gen:2})];
+ const orders=[order('GLP-RESENT00001',sh()),order('GLP-USPSPK00001',{...sh({carrier:'usps'}),packed:{at:old}}),order('GLP-UPSLOST0001',sh()),order('GLP-VOIDED00001',{label_refund:{status:'QUEUED'},label_gen:2,shippo_transaction_id:'tx_old'})];
  const w=pq.wanted(orders,null,[{id:'SHIP-1',order_id:'GLP-RESENT00001',status:'label',tracking:'1ZNEW',created:old+3600}]);
  assert.deepEqual(w.map(q=>q.kind+':'+q.order_id).sort(),['never_scanned:GLP-UPSLOST0001','voided:GLP-VOIDED00001'])});
