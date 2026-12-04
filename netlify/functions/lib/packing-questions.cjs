@@ -1,0 +1,112 @@
+'use strict';
+// Packing questions (Jonah, 4 Dec 2026: "this packing area is getting out of hand … the problems need to be able to fix
+// themselves or ask questions to fix the problem").
+//
+// The label run fixes what it can by itself (another carrier when one will not take the box; the cheapest label up to $19.99)
+// and logs it. Everything it cannot decide becomes ONE question with answer buttons, at the top of Packing Check. A new
+// question also goes to every staff phone and computer that has alerts on (and a text, once Twilio is set up), once.
+//
+// Kinds:
+//   over20        the cheapest label is over $20          → Buy it · Hold it
+//   no_carrier    no carrier would take the box           → Try again · Hold (fix the address)
+//   no_label      the label run could not buy it          → Try again · Hold
+//   shippo_check  Shippo may already have a label         → I checked, go ahead · Hold
+//   billing       Shippo refused for billing (one card)   → I fixed it, try now
+//   never_scanned label made, UPS never got the box       → It's here, ships today · Already dropped off · Can't find it (new label)
+// "Hold" adds a DO NOT SHIP staff note, which the label run already respects (a later "OK TO SHIP" note clears it).
+const {transaction}=require('./store-db.cjs');
+const now=()=>Math.floor(Date.now()/1000);
+const bad=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
+const NOSCAN_AFTER=36*3600,NOSCAN_UNTIL=30*86400;
+const first=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p.at(-1)[0].toUpperCase()+'.':p[0]||'Customer'};
+const where=c=>[c?.city,c?.state].filter(Boolean).join(', ');
+const money=c=>'$'+(c/100).toFixed(2);
+const isLive=o=>o&&o.is_test===false&&!o.legacy_import&&!o.replacement&&!o.manual;
+const days=t=>Math.max(1,Math.round((now()-t)/86400));
+
+// Every question that should be open right now, from the label run and the orders themselves.
+function wanted(orders,dl){
+ const out=[],by=new Map(orders.map(o=>[o.id,o])),ld=require('./label-deadline.cjs');
+ const {todo,stopped}=ld.sort(orders);
+ const today=dl&&dl.date===ld._et().date?dl:null;
+ let billing=[];
+ for(const o of todo){const why=today?.failed?.[o.id]||'';if(!why)continue;const c=o.customer||{},who=first(c.name),at=where(c);
+  if(/billing issue/i.test(why)){billing.push(o);continue}
+  if(/over \$20/.test(why)){const q=today.quotes?.[o.id];out.push({kind:'over20',order_id:o.id,name:c.name||'',title:who+' · '+at,body:'Cheapest label is '+(q?(ld.NAME[q.svc]||q.svc)+' '+money(q.cents):why.replace(/, over \$20: needs you/,''))+'. Buy it anyway?',options:[{key:'buy',label:'Buy it'+(q?' '+money(q.cents):''),style:'go'},{key:'hold',label:'Hold it'}],key:'over20:'+o.id+':'+(q?.cents||'')});continue}
+  if(/^No carrier would take it/.test(why)){out.push({kind:'no_carrier',order_id:o.id,name:c.name||'',title:who+' · '+at,body:why+' Check the address, then try again.',options:[{key:'retry',label:'Try again',style:'go'},{key:'hold',label:'Hold — fix address'}],key:'no_carrier:'+o.id});continue}
+  out.push({kind:'no_label',order_id:o.id,name:c.name||'',title:who+' · '+at,body:'No label yet: '+why.slice(0,160),options:[{key:'retry',label:'Try again',style:'go'},{key:'hold',label:'Hold it'}],key:'no_label:'+o.id})}
+ if(billing.length)out.push({kind:'billing',order_id:'',name:'',title:'Shippo won’t buy labels: billing',body:billing.length+' label'+(billing.length===1?'':'s')+' waiting ('+billing.slice(0,4).map(o=>first(o.customer?.name)).join(', ')+(billing.length>4?'…':'')+'). Fix the card in Shippo → Settings → Billing. They buy by themselves after.',options:[{key:'shippo',label:'Open Shippo',href:'https://apps.goshippo.com/settings/billing'},{key:'retry',label:'I fixed it — try now',style:'go'}],key:'billing:'+(today?.date||'')});
+ for(const r of stopped){if(!/^Needs a look in Shippo first/.test(r.why))continue;const c=r.o.customer||{};
+  out.push({kind:'shippo_check',order_id:r.o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:r.why.replace(/^Needs a look in Shippo first: ?/,'').slice(0,180)+' Look in Shippo for '+r.o.id+' first.',options:[{key:'retry',label:'Checked — go ahead',style:'go'},{key:'hold',label:'Hold it'}],key:'shippo_check:'+r.o.id})}
+ // Labels UPS never received: a day and a half after the label, no scan, not delivered.
+ for(const o of orders){if(!isLive(o)||o.status!=='shipped')continue;const sh=o.shipment||{},d=o.delivery||{},t=o.track||{},made=sh.label_created_at||0;
+  if(!made||made>now()-NOSCAN_AFTER||made<now()-NOSCAN_UNTIL)continue;if(d.first_scan_at||d.delivered||t.first_scan_at||['in_transit','delivered','out_for_delivery'].includes(t.state)||['in_transit','delivered','out_for_delivery'].includes(d.state))continue;
+  const c=o.customer||{};out.push({kind:'never_scanned',order_id:o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:'Label made '+days(made)+' day'+(days(made)===1?'':'s')+' ago and '+(sh.carrier_name||'UPS')+' never got the box. Where is it?',options:[{key:'here',label:'It’s here — ships today',style:'go'},{key:'dropped',label:'Already dropped off'},{key:'lost',label:'Can’t find it — new label',style:'warn'}],key:'never_scanned:'+o.id+':'+(o.label_gen||1)})}
+ return out}
+
+// Sync the stored questions with what is true now. New ones are announced once. Answered ones stay answered (snoozed)
+// until their "until"; one that is no longer true closes by itself.
+async function scan({notify=true}={}){
+ const {orders,dl}=await transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline')}));
+ const want=wanted(orders,dl);
+ const fresh=await transaction(async s=>{const have=await s.list('packing_questions'),keys=new Set(want.map(w=>w.key)),out=[];
+  for(const q of have){if(q.status==='open'&&!keys.has(q.key)){q.status='gone';q.closed_at=now();await s.put('packing_questions',q.id,q)}
+   if(q.status!=='open'&&(q.closed_at||q.answered_at||0)<now()-14*86400)await s.remove('packing_questions',q.id)}
+  for(const w of want){const id=w.key.replace(/[^A-Za-z0-9:_-]/g,'').slice(0,80);const q=await s.get('packing_questions',id);
+   if(q&&q.status==='open'){Object.assign(q,{title:w.title,body:w.body,options:w.options});await s.put('packing_questions',id,q);continue}
+   if(q&&q.status==='answered'&&(q.until||0)>now())continue;
+   const n={id,...w,status:'open',created:now(),notified:0};await s.put('packing_questions',id,n);out.push(n)}
+  return out});
+ if(notify&&fresh.length)await announce(fresh);
+ return{open:want.length,new:fresh.length}}
+
+async function announce(qs){
+ const title='❓ Packing needs you'+(qs.length>1?' ('+qs.length+')':''),body=qs.slice(0,3).map(q=>q.title+': '+q.body).join('\n').slice(0,220);
+ try{await require('./web-push.cjs').sendAll({title,body,url:'/store-next/packing.html#needs',tag:'packing-q'})}catch{}
+ // Text to Jonah's phone once Twilio is set up (TWILIO_* and PACKING_TEXT_TO in the host's settings).
+ const to=String(process.env.PACKING_TEXT_TO||'').trim();
+ if(to){try{await require('./auto-invoice.cjs').sendText(to,title+'\n'+body+'\n'+(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'')+'/store-next/packing.html#needs')}catch{}}
+ await transaction(async s=>{for(const q of qs){const x=await s.get('packing_questions',q.id);if(x){x.notified=now();await s.put('packing_questions',q.id,x)}}})}
+
+async function holdNote(s,id,who,why){const o=await s.get('orders',id);if(!o)bad('Order not found.',404);
+ o.staff_notes=[...(o.staff_notes||[]),{text:'DO NOT SHIP — held from Packing ('+why+')',author:who,created:now()}];await s.put('orders',id,o)}
+
+// One answer. Returns what happened, in plain words, for the toast.
+async function answer(id,key,who,h={}){
+ const q=await transaction(s=>s.get('packing_questions',String(id||'')));if(!q)bad('That question is already gone.',404);
+ if(q.status!=='open')return{ok:true,already:true,said:'Already answered.'};
+ if(!q.options.some(o=>o.key===key))bad('Unknown answer.');
+ const ld=require('./label-deadline.cjs'),shippo=require('./shippo.cjs');let said='',until=now()+86400;
+ if(key==='hold'){await transaction(s=>holdNote(s,q.order_id,who,q.kind==='no_carrier'?'fix the address':q.kind==='over20'?'label over $20':'needs a look'));said='Held. It gets no label until a note says OK TO SHIP.';until=now()+30*86400}
+ else if(key==='buy'&&q.kind==='over20'){const dl=await ld.state(),qt=dl.quotes?.[q.order_id];if(!qt)bad('The price is gone. Tap Try again on its card.',409);
+  const r=await shippo.buy(q.order_id,{manual:true,servicelevel:qt.svc,override:true});if(r.status!=='synced')bad('Not bought: '+(r.message||r.status),409);said='Bought '+(ld.NAME[qt.svc]||qt.svc)+' '+money(qt.cents)+'. It prints by itself.'}
+ else if(key==='retry'&&q.kind==='billing'){const r=await ld.run({force:true});said=r.bought?'Bought '+r.bought+' label'+(r.bought===1?'':'s')+'.':'Still not bought: '+(r.left?'Shippo is still refusing.':'nothing waiting.');if(!r.bought&&r.left)bad(said,409)}
+ else if(key==='retry'){await transaction(async s=>{const x=await s.get('integrations','label_deadline');if(x?.gaveup)delete x.gaveup[q.order_id];if(x?.failed)delete x.failed[q.order_id];if(x)await s.put('integrations','label_deadline',x)});
+  const o=await transaction(s=>s.get('orders',q.order_id));const r=await ld.buyOne(o,shippo);if(!r.ok)bad('Still no label: '+r.why,409);said='Label bought ('+(ld.NAME[r.svc]||r.svc)+'). It prints by itself.'}
+ else if(key==='here'){said='OK. Pack it and drop it off today. Asking again tomorrow if UPS still has not scanned it.';until=now()+30*3600}
+ else if(key==='dropped'){said='OK. Asking again in 3 days if UPS still has not scanned it.';until=now()+3*86400}
+ else if(key==='lost'){ // Void the old label (Shippo refunds it) and buy a new one at the shipping rule's service.
+  const v=await require('./store-core.cjs').handle({path:'/admin/shippo/void-label',method:'POST',headers:h,body:{id:q.order_id,confirm:q.order_id}});if(v.status!==200)bad('Not voided: '+(v.body?.error||v.status),409);
+  const o=await transaction(s=>s.get('orders',q.order_id)),svc=ld.defaultService(o),r=await shippo.buy(q.order_id,{manual:true,servicelevel:svc});
+  said=r.status==='synced'?'Old label voided (Shippo refunds it). New '+(ld.NAME[svc]||svc)+' label bought; it prints by itself.':'Old label voided. New label not bought yet: '+(r.message||r.status)+' The 1–4 PM label run tries again.';until=now()+3*86400}
+ else if(key==='shippo')return{ok:true,said:''};
+ await transaction(async s=>{const x=await s.get('packing_questions',q.id);if(!x)return;Object.assign(x,{status:'answered',answer:key,by:who,answered_at:now(),until});await s.put('packing_questions',x.id,x)});
+ return{ok:true,said}}
+
+async function view(){const dl=await require('./label-deadline.cjs').state(),today=require('./label-deadline.cjs')._et().date;
+ return transaction(async s=>{const all=await s.list('packing_questions');return{
+  questions:all.filter(q=>q.status==='open').sort((a,b)=>(a.created||0)-(b.created||0)).map(q=>({id:q.id,kind:q.kind,order_id:q.order_id,title:q.title,body:q.body,options:q.options,created:q.created})),
+  fixed:(dl.date===today?dl.fixes||[]:[]).slice(-20).reverse(),
+  answered:all.filter(q=>q.status==='answered'&&(q.answered_at||0)>now()-86400).map(q=>({id:q.id,title:q.title,answer:(q.options.find(o=>o.key===q.answer)||{}).label||q.answer,by:q.by,at:q.answered_at})),
+  texting:!!String(process.env.PACKING_TEXT_TO||'').trim()&&require('./auto-invoice.cjs').status({}).texting}})}
+
+async function route(path,body,h,method,{session}){
+ if(path!=='/admin/packing/questions'&&path!=='/admin/packing/answer')return null;
+ const who=await transaction(async s=>{const sid=await session(s,h);return (await s.get('sessions',sid))?.staff_id||'owner'});
+ const ok=b=>({status:200,headers:{},body:b});
+ if(path==='/admin/packing/questions'&&method==='GET')return ok(await view());
+ if(path==='/admin/packing/questions'&&method==='POST'){await scan({notify:false});return ok(await view())}
+ if(path==='/admin/packing/answer'&&method==='POST'){const r=await answer(String(body.id||''),String(body.key||''),who,h);await scan({notify:false});return ok({...r,...await view()})}
+ bad('Not found.',404)}
+
+module.exports={wanted,scan,answer,view,route};

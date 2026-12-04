@@ -206,6 +206,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Supplies receiving from Amazon (Jonah, 4 Dec 2026). See supplies.cjs.
  if(path.startsWith('/admin/supplies')){const r=await require('./supplies.cjs').route(path,body,h,method,{session});if(r)return r}
  // 4 PM label guarantee (Jonah, 3 Dec 2026). See label-deadline.cjs.
+ if(path==='/admin/packing/questions'||path==='/admin/packing/answer'){const r=await require('./packing-questions.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path==='/admin/label-deadline'){const r=await require('./label-deadline.cjs').route(path,body,h,method,{session});if(r)return r}
  // Pay first, then the order (Jonah, 3 Dec 2026). See pay-first.cjs.
  if(/^\/orders\/[A-Z0-9-]+\/pay-(check|cancel)$/.test(path)){const r=await require('./pay-first.cjs').route(path,body,h,method);if(r)return r}

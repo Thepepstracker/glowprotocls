@@ -21,36 +21,49 @@ const isPoBox=c=>/\b(p\.?\s*o\.?\s*box|post\s+office\s+box)\b/i.test([c?.address
 function defaultService(o){const c=o.customer||{},st=String(c.state||'').toUpperCase().trim();if(isPoBox(c))return 'usps_priority';if(['GA','FL','AL','GEORGIA','FLORIDA','ALABAMA'].includes(st))return 'ups_ground';return 'ups_second_day_air'}
 // A Shippo billing refusal means no label was made (Shippo said ERROR), so the 4 PM run may safely try again (4 Dec 2026).
 const billingStop=o=>/billing issue/i.test(String(o?.shippo_message||''));
+// A carrier that will not take the box (no rate for the address, or Shippo said ERROR) made no label, so another carrier can be
+// tried by itself (Jonah, 4 Dec 2026: "the problems need to be able to fix themselves"). Kritzia Liz, Puerto Rico: UPS had no rate.
+const refused=m=>/^(No [a-z0-9 ]+ rate for this address|Shippo could not buy the label:)/i.test(String(m||''))&&!/billing issue/i.test(String(m||''));
+const carrierStop=o=>refused(o?.shippo_message);
+const REFUSED_NEXT={ups_second_day_air:'ups_ground',ups_3_day_select:'ups_ground',ups_next_day_air_saver:'ups_ground',ups_ground:'usps_priority',ups_ground_saver:'usps_priority',usps_priority:'usps_ground_advantage'};
 const hasLabel=o=>!!(o.tracking||o.shipment?.tracking||o.shippo_transaction_id);
 // A DO NOT SHIP staff note stops the label until a later note says OK TO SHIP (Aretha Knowles, 3 Dec 2026).
 function doNotShip(o){let stop=false;for(const n of (o.staff_notes||[]).slice().sort((a,b)=>(a.created||0)-(b.created||0))){const t=String(n.text||'');if(/\b(ok|okay|clear(ed)?)\s+to\s+ship\b/i.test(t))stop=false;else if(/\b(do\s*not|don'?t|dont)\s+ship\b/i.test(t))stop=true}return stop}
 // Which paid orders need a label, and which ones the team stopped on purpose (with why).
 function sort(orders){const todo=[],stopped=[];
  for(const o of orders){if(o?.is_test!==false||o.status!=='paid'||!o.paid||hasLabel(o)||o.replacement||o.manual)continue;
-  const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':(o.shippo_needs_review||o.shippo_status==='needs_review')&&!billingStop(o)?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
+  const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':(o.shippo_needs_review||o.shippo_status==='needs_review')&&!billingStop(o)&&!carrierStop(o)?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
   (why?stopped:todo).push(why?{o,why}:o)}
  todo.sort((a,b)=>(a.paid||0)-(b.paid||0));return{todo,stopped}}
 const SECOND_CAP=1999;
-async function buyOne(o,shippo){let svc=defaultService(o),last=null;const quotes=[];let again=(o.shippo_needs_review||o.shippo_status==='needs_review')&&billingStop(o);
- for(let i=0;i<3;i++){const r=again&&shippo.retry?await shippo.retry(o.id,{manual:true,auto:true,servicelevel:svc}):await shippo.buy(o.id,{manual:true,auto:true,servicelevel:svc});again=false;last=r;
+async function buyOne(o,shippo){let svc=defaultService(o),last=null;const quotes=[],tried=[];let again=(o.shippo_needs_review||o.shippo_status==='needs_review')&&(billingStop(o)||carrierStop(o));
+ for(let i=0;i<6;i++){const r=again&&shippo.retry?await shippo.retry(o.id,{manual:true,auto:true,servicelevel:svc}):await shippo.buy(o.id,{manual:true,auto:true,servicelevel:svc});again=false;last=r;
   if(r.status==='needs_review'&&/billing issue/i.test(String(r.message||'')))break; // Shippo billing: stop here, the alert says so
-  if(r.status==='synced')return{ok:true,svc};
-  if(r.status==='price_check'){if(r.cents)quotes.push({svc,cents:r.cents});if(NEXT[svc]){svc=NEXT[svc];continue}}break}
+  if(r.status==='synced')return{ok:true,svc,refused:tried};
+  if(r.status==='price_check'){if(r.cents)quotes.push({svc,cents:r.cents});if(NEXT[svc]){svc=NEXT[svc];continue}}
+  // This carrier will not take it (nothing was bought): the next one, by itself.
+  else if((r.status==='needs_review'||r.status==='failed')&&refused(r.message)&&REFUSED_NEXT[svc]){tried.push({svc,why:String(r.message||'').slice(0,160)});svc=REFUSED_NEXT[svc];again=true;continue}
+  else if((r.status==='needs_review'||r.status==='failed')&&refused(r.message))tried.push({svc,why:String(r.message||'').slice(0,160)});
+  break}
  // Nothing under $15.99: the cheapest service, if it is under $20.
  if(last?.status==='price_check'&&quotes.length){const best=quotes.slice().sort((a,b)=>a.cents-b.cents)[0];
-  if(best.cents<=SECOND_CAP){const r=await shippo.buy(o.id,{manual:true,auto:true,servicelevel:best.svc,cap_cents:SECOND_CAP});if(r.status==='synced')return{ok:true,svc:best.svc,over16:best.cents};last=r}
-  else return{ok:false,svc:best.svc,over20:true,why:'Cheapest label is '+NAME[best.svc]+' $'+(best.cents/100).toFixed(2)+', over $20: needs you'}}
+  if(best.cents<=SECOND_CAP){const r=await shippo.buy(o.id,{manual:true,auto:true,servicelevel:best.svc,cap_cents:SECOND_CAP});if(r.status==='synced')return{ok:true,svc:best.svc,over16:best.cents,refused:tried};last=r}
+  else return{ok:false,svc:best.svc,cents:best.cents,over20:true,why:'Cheapest label is '+NAME[best.svc]+' $'+(best.cents/100).toFixed(2)+', over $20: needs you'}}
+ if(tried.length&&refused(last?.message))return{ok:false,svc,nocarrier:true,refused:tried,why:'No carrier would take it: '+tried.map(t=>NAME[t.svc]||t.svc).join(', ')+'. '+String(tried.at(-1).why).replace(/^Shippo could not buy the label: /,'').slice(0,140)};
  return{ok:false,svc,why:last?.message||'Shippo did not buy it',status:last?.status||'failed'}}
 async function state(){return await transaction(s=>s.get('integrations','label_deadline'))||{}}
 async function run({force=false,at=now(),shippo=require('./shippo.cjs')}={}){
  const t=et(at);if(!force&&(t.min<START_MIN||t.min>=END_MIN))return{status:'waiting',opens:'1:00 PM'};
- const st=await transaction(async s=>{const x=await s.get('integrations','label_deadline')||{};if(x.date!==t.date)Object.assign(x,{id:'label_deadline',date:t.date,bought:[],failed:{},alerts:[],runs:0});if(!force&&(x.last_run||0)>at-EVERY+5)return null;x.last_run=at;x.runs=(x.runs||0)+1;await s.put('integrations','label_deadline',x);return x});
+ const st=await transaction(async s=>{const x=await s.get('integrations','label_deadline')||{};if(x.date!==t.date)Object.assign(x,{id:'label_deadline',date:t.date,bought:[],failed:{},alerts:[],runs:0,fixes:[],quotes:{},gaveup:{},told:[]});if(!force&&(x.last_run||0)>at-EVERY+5)return null;x.last_run=at;x.runs=(x.runs||0)+1;await s.put('integrations','label_deadline',x);return x});
  if(!st)return{status:'recent'};
  const {todo,stopped}=sort(await transaction(s=>s.list('orders')));const bought=[],failed={};
- for(const o of todo.slice(0,PER_RUN)){let r;try{r=await buyOne(o,shippo)}catch(e){r={ok:false,why:String(e&&e.message||e).slice(0,200)}}if(r.ok)bought.push({id:o.id,svc:r.svc,cents:r.cents,at:now()});else failed[o.id]=r.why}
+ const fixes=[],quotes={},gaveup=[];
+ for(const o of todo.filter(o=>!(st.gaveup||{})[o.id]).slice(0,PER_RUN)){let r;try{r=await buyOne(o,shippo)}catch(e){r={ok:false,why:String(e&&e.message||e).slice(0,200)}}
+  if(r.ok){bought.push({id:o.id,svc:r.svc,cents:r.cents,at:now()});if(r.refused?.length)fixes.push({id:o.id,name:o.customer?.name||'',at:now(),text:r.refused.map(t=>NAME[t.svc]||t.svc).join(' and ')+' would not take it, so it bought '+(NAME[r.svc]||r.svc)});if(r.over16)fixes.push({id:o.id,name:o.customer?.name||'',at:now(),text:'Nothing under $15.99, so it bought '+(NAME[r.svc]||r.svc)+' at $'+(r.over16/100).toFixed(2)})}
+  else{failed[o.id]=r.why;if(r.over20)quotes[o.id]={svc:r.svc,cents:r.cents};if(r.nocarrier)gaveup.push(o.id)}}
  const over20=Object.keys(failed).filter(id=>/over \$20/.test(failed[id]));
  const left=sort(await transaction(s=>s.list('orders')));
- const out=await transaction(async s=>{const x=await s.get('integrations','label_deadline')||st;x.bought=[...(x.bought||[]),...bought];for(const id of Object.keys(x.failed||{}))if(!left.todo.some(o=>o.id===id))delete x.failed[id];Object.assign(x.failed,failed);
+ const out=await transaction(async s=>{const x=await s.get('integrations','label_deadline')||st;x.bought=[...(x.bought||[]),...bought];x.fixes=[...(x.fixes||[]),...fixes].slice(-60);x.quotes={...(x.quotes||{}),...quotes};x.gaveup={...(x.gaveup||{})};for(const id of gaveup)x.gaveup[id]=now();for(const id of Object.keys(x.failed||{}))if(!left.todo.some(o=>o.id===id))delete x.failed[id];Object.assign(x.failed,failed);
   x.left=left.todo.map(o=>({id:o.id,name:o.customer?.name||'',why:x.failed[o.id]||'Not bought yet'}));x.stopped=left.stopped.map(r=>({id:r.o.id,name:r.o.customer?.name||'',why:r.why}));x.checked_at=now();await s.put('integrations','label_deadline',x);return x});
  // Over $20 even at the cheapest service: sent to Jonah right away (once per order per day).
  const fresh=over20.filter(id=>!(out.told||[]).includes(id));if(fresh.length){await alert({left:out.left.filter(r=>fresh.includes(r.id)),stopped:[]},t,t.min,'over20');await transaction(async s=>{const x=await s.get('integrations','label_deadline');x.told=[...new Set([...(x.told||[]),...fresh])];await s.put('integrations','label_deadline',x)})}
@@ -62,10 +75,10 @@ async function run({force=false,at=now(),shippo=require('./shippo.cjs')}={}){
 async function alert(x,t,m,kind=''){const emails=require('./store-email.cjs'),when=kind==='over20'?'over $20':m>=15*60+45?'3:45 PM':'3:00 PM',lines=[...x.left.map(r=>'NO LABEL: '+(r.name||r.id)+' · '+r.id+' · '+r.why),...x.stopped.map(r=>'STOPPED ON PURPOSE: '+(r.name||r.id)+' · '+r.id+' · '+r.why)];
  const jobs=await transaction(async s=>{const out=[];for(const to of emails.alertRecipients())out.push(await emails.enqueue(s,{id:'label-deadline-'+t.date+'-'+m+'-'+to.replace(/[^a-z0-9]/g,'').slice(0,20),kind:'staff_alert',to,related_id:'label-deadline',subject:kind==='over20'?'⛔ Label over $20 needs you: '+x.left.map(r=>r.name||r.id).join(', ').slice(0,80):(x.left.length?'⛔ '+x.left.length+' paid order'+(x.left.length===1?'':'s')+' still need a label':'🏷️ All labels bought · '+x.stopped.length+' stopped on purpose')+' · '+when,content:emails.template('Label check · '+when,['Every paid order must have a label by 4 PM.',...lines,'Open Packing Check to fix them: '+(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'')+'/store-next/packing.html'],null,null)}));return out.filter(Boolean)});
  for(const j of jobs)await emails.safeDispatch(j);
- if(x.left.length){try{await require('./web-push.cjs').sendAll({title:'⛔ '+x.left.length+' order'+(x.left.length===1?'':'s')+' still need a label',body:x.left.slice(0,4).map(r=>(r.name||r.id)+': '+r.why).join(' · ').slice(0,180),url:'/store-next/packing.html'})}catch{}}}
+ if(x.left.length&&kind!=='over20'){try{await require('./web-push.cjs').sendAll({title:'⛔ '+x.left.length+' order'+(x.left.length===1?'':'s')+' still need a label',body:x.left.slice(0,4).map(r=>(r.name||r.id)+': '+r.why).join(' · ').slice(0,180),url:'/store-next/packing.html'})}catch{}}}
 // For Packing Check: today's status.
 async function route(path,body,h,method,{session}){if(path!=='/admin/label-deadline')return null;await transaction(s=>session(s,h));
  if(method==='POST'&&body?.run===true){const r=await run({force:true});return{status:200,headers:{},body:{...r,state:await state()}}}
  const x=await state(),t=et(),{todo,stopped}=sort(await transaction(s=>s.list('orders')));
  return{status:200,headers:{},body:{today:t.date,minute:t.min,opens:START_MIN,deadline:END_MIN,state:x.date===t.date?x:null,need:todo.map(o=>({id:o.id,name:o.customer?.name||'',state:o.customer?.state||'',paid:o.paid,svc:defaultService(o),why:x.date===t.date&&x.failed?.[o.id]||''})),stopped:stopped.map(r=>({id:r.o.id,name:r.o.customer?.name||'',why:r.why}))}}}
-module.exports={run,route,sort,doNotShip,defaultService,_et:et};
+module.exports={run,route,sort,doNotShip,defaultService,buyOne,refused,state,NAME,_et:et};

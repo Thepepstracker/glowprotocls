@@ -407,6 +407,24 @@ body:has(#now:not([hidden])){padding-bottom:150px}
 }
 /* The day pills use class "now" too; keep them in line (they were floating over the packing bar). */
 .days span.now{position:static}
+/* Clean packing (Jonah, 4 Dec 2026: "clean it up, minimalistic and information when needed"). Default on, per computer.
+   ⋯ More brings back every tool, tab and number. */
+body.clean #week,body.clean #todayNums,body.clean main>.tools:not(.tabs),body.clean .tabs,body.clean #chips,body.clean #labelhq,body.clean #shirts,body.clean #incoming,body.clean #goBar,body.clean #alerts,body.clean .keys,body.clean main>p.small,body.clean #left,body.clean #ticker,body.clean #today,body.clean #synced,body.clean .order .sees,body.clean .order .tag.lbl,body.clean .order .tag.nolbl,body.clean .order .tag.first,body.clean .order .pst{display:none!important}
+.needs{margin:0 0 14px}
+.needs .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 2px 12px;font-size:16px}
+.needs .line b{font-size:20px}
+.needs .line .ok{color:#1f7a3a}.needs .line .warn{color:#b42318}
+.needs .line .more{margin-left:auto}
+.needs .q{display:grid;grid-template-columns:1fr auto;gap:8px 16px;align-items:center;border:2px solid #f0b429;background:#fffaeb;border-radius:12px;padding:12px 14px;margin:0 0 8px}
+.needs .q.local{border-color:#9db4ff;background:#f3f6ff}
+.needs .q h3{margin:0 0 2px;font-size:16px}.needs .q p{margin:0;font-size:14px;line-height:1.35;color:#333}
+.needs .q .a{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.needs .q .a button,.needs .q .a a{min-height:40px;padding:8px 12px;border-radius:9px;border:1px solid #bbb;background:#fff;font:inherit;font-size:14px;cursor:pointer;text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+.needs .q .a .go{background:#111;color:#fff;border-color:#111}.needs .q .a .warn{border-color:#b42318;color:#b42318}
+.needs .q .a button:disabled{opacity:.5}
+.needs h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0 8px;color:#7a5b00}
+.needs details{font-size:14px;color:#444;margin:4px 0 0}.needs details li{margin:2px 0}
+@media (max-width:640px){.needs .q{grid-template-columns:1fr}.needs .q .a{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -420,6 +438,7 @@ body:has(#now:not([hidden])){padding-bottom:150px}
 <div class="now" id="now" hidden><div class="in"><button type="button" class="key" id="nowNext" title="Next vial in (Space)"><span class="k-key">SPACE</span><span class="k-tap">✓ Next vial</span></button><button type="button" class="undo-tap" id="nowUndo" title="Undo (Backspace)">↩ Undo</button><button type="button" class="undo-tap scan-tap" id="nowScan" title="Scan a packing slip">📷 Scan</button><div><div class="what" id="nowWhat"></div><div class="sub" id="nowSub"></div><div class="warnline" id="nowWarn"></div></div><div class="timer" id="nowTimer" title="Time on this box"></div></div></div>
 <canvas id="confetti"></canvas><div class="cheer" id="cheer"></div><div class="toast" id="toast" role="status" aria-live="polite"></div><div class="feed" id="feed" aria-live="polite"></div>
 <main>
+  <section id="needs" class="needs noprint" aria-live="polite"></section>
   <div id="week"></div>
   <div id="todayNums"></div>
   <div class="tools">
@@ -648,7 +667,7 @@ function render(){setTimeout(fitNowBar,0);computeGoFirst();
   var rs=restockRows().filter(function(x){return x.status==='out'||x.status==='now'}).length,nr=document.getElementById('nRestock');nr.textContent=rs;nr.className='n'+(rs?' red':'');
   document.getElementById('chips').style.display=(view==='pick'||view==='restock'||view==='stats'||view==='calls'||view==='ship'||view==='count')?'none':'';document.getElementById('shipPanel').hidden=view!=='ship';
   weekBanner();todayNums(todo,st);var nc=callList().filter(function(c){return !callDone(c)}).length,ncb=document.getElementById('nCalls');ncb.textContent=nc;
-  alerts();labelNeedBox();noScanBox();buyAllBox();shirtBox();incomingBox();
+  alerts();labelNeedBox();noScanBox();buyAllBox();shirtBox();incomingBox();needsBox();
   var out=document.getElementById('out');
   if(view==='ship'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=shipList();return}
   if(view==='count'){document.getElementById('now').hidden=true;lastTarget='';if(!document.querySelector('#out .inv')||invDirty||!inv){invDirty=false;out.innerHTML=invView()}return}
@@ -870,8 +889,8 @@ function slipHTML(list){
 }
 // Printed or not (Jonah, 9 Nov 2026): every label and packing slip printed from this page is recorded on the server, so
 // every computer sees the same ✓ Printed / Not printed on each order. See print-log.cjs.
-var printLog={},printLogMoved=false;
-function fetchPrintLog(){return fetch('/api/admin/printed',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():{printed:{}}}).then(function(d){printLog=d.printed||{};moveOldPrints()}).catch(function(){})}
+var printLog={},printLogMoved=false,printLogLoaded=false;
+function fetchPrintLog(){return fetch('/api/admin/printed',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){printLog=d.printed||{};printLogLoaded=true;moveOldPrints()}).catch(function(){})}
 function logPrint(ids,what,via,at){ids=(ids||[]).filter(Boolean);if(!ids.length)return;var t=Math.floor(Date.now()/1000);ids.forEach(function(id){var r=printLog[id]||(printLog[id]={label:null,slip:null});if(via!=='earlier'||!r[what])r[what]={at:at||t,via:via,count:((r[what]&&r[what].count)||0)+1}});if(typeof render==='function')render();
   fetch('/api/admin/printed',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({ids:ids,what:what,via:via,at:at})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.printed){Object.keys(d.printed).forEach(function(k){printLog[k]=d.printed[k]})}}).catch(function(){})}
 // Labels this computer printed before the server kept a record (auto-print's own list): add them once, with their real time.
@@ -1464,7 +1483,7 @@ function noScanRefresh(){if(noScanBusy||Date.now()-noScanChecked<30*60000)return
 // Labels to buy + the 4 PM guarantee (Jonah, 3 Dec 2026: "100% guarantee that all labels are bought before 4pm every single
 // day"). The store buys them itself 1:00–3:55 PM Eastern (label-deadline.cjs); this shows what still needs one and why.
 var deadline=null,deadlineBusy=false;
-function fetchDeadline(){return fetch('/api/admin/label-deadline',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d){deadline=d;labelNeedBox()}},function(){})}
+function fetchDeadline(){return fetch('/api/admin/label-deadline',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d){deadline=d;labelNeedBox();needsBox()}},function(){})}
 function hhmm(m){var h=Math.floor(m/60),mm=m%60;return (h%12||12)+(mm?':'+(mm<10?'0':'')+mm:'')+' '+(h<12?'AM':'PM')}
 function labelNeedBox(){var el=document.getElementById('labelneed');if(!el)return;var d=deadline;if(!d){el.innerHTML='';return}
   var st=d.state||{},need=d.need||[],stop=d.stopped||[],m=d.minute,bought=(st.bought||[]).length,ago=function(t){var h=Math.floor((nowS()-t)/3600);return h<1?'paid just now':h<24?'paid '+h+' h ago':'paid '+Math.floor(h/24)+' day'+(Math.floor(h/24)===1?'':'s')+' ago'};
@@ -1563,7 +1582,7 @@ function sendToPrinter(cardId,b,opts){opts=opts||{};var m=String(cardId).match(/
 var APK='glp_autoprint_v1',APD='glp_autoprint_done_v1',autoPrint=!!ls(APK,false),printedIds=ls(APD,{}),apBusy=false;
 function markPrinted(id){printedIds[id]=Date.now();var keep={},cut=Date.now()-21*86400000;Object.keys(printedIds).forEach(function(k){if(printedIds[k]>cut)keep[k]=printedIds[k]});printedIds=keep;lsSet(APD,printedIds)}
 function syncAutoPrint(){var b=document.getElementById('autoprint');if(!b)return;b.setAttribute('aria-pressed',String(autoPrint));b.textContent=autoPrint?'🖨️ Auto-print ON':'🖨️ Auto-print off'}
-function autoPrintNew(){if(!autoPrint||apBusy)return;var cut=Date.now()/1000-12*3600,next=all.find(function(o){return o.is_test===false&&o.status==='shipped'&&hasLabel(o)&&!printedIds[o.id]&&!(printLog[o.id]&&printLog[o.id].label)&&(o.shipment.label_created_at||0)>cut});if(!next)return;apBusy=true;markPrinted(next.id);
+function autoPrintNew(){if(!autoPrint||apBusy||!printLogLoaded)return;var next=orders.find(function(o){return o.is_test===false&&o.status==='shipped'&&hasLabel(o)&&!o.replacement&&!isDone(o)&&!printedIds[o.id]&&!(printLog[o.id]&&printLog[o.id].label)});if(!next)return;apBusy=true;markPrinted(next.id);
   sendToPrinter(next.id,null,{}).catch(function(){}).then(function(){setTimeout(function(){apBusy=false;autoPrintNew()},4000)})}
 // For Claude's scheduled jobs: window.glowPrint.label(id) / .slip(id).
 window.glowPrint={label:function(id,slip){return sendToPrinter(id,null,{slip:slip!==false})},slip:sendSlip};
@@ -1637,7 +1656,7 @@ document.addEventListener('keydown',function(e){
 document.getElementById('search').addEventListener('input',function(e){query=e.target.value.trim();render()});
 document.addEventListener('click',function(e){var g=e.target.closest&&e.target.closest('[data-view-go]');if(g){setView('go');return}});
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-bafind]');if(!a)return;e.preventDefault();var id=a.dataset.bafind,sb=document.getElementById('search');if(sb)sb.value=id;query=id;if(view!=='todo'&&view!=='all')setView('todo');else render();window.scrollTo({top:0})});
-document.getElementById('autoprint').addEventListener('click',function(){if(!autoPrint){if(!confirm('Turn on auto-print on THIS computer?\n\nEvery new shipping label prints here with its packing slip. Labels that already exist are skipped. Turn it on only on the computer next to the label printer.'))return;all.forEach(function(o){if(hasLabel(o))printedIds[o.id]=Date.now()});lsSet(APD,printedIds)}autoPrint=!autoPrint;lsSet(APK,autoPrint);syncAutoPrint();toast(autoPrint?'Auto-print is ON here. New labels print by themselves.':'Auto-print is off.')});
+document.getElementById('autoprint').addEventListener('click',function(){if(!autoPrint){if(!confirm('Turn on auto-print on THIS computer?\n\nEvery label that has not been printed yet prints here with its packing slip, one at a time. Turn it on only on the computer next to the label printer.'))return;}autoPrint=!autoPrint;lsSet(APK,autoPrint);syncAutoPrint();toast(autoPrint?'Auto-print is ON here. New labels print by themselves.':'Auto-print is off.')});
 syncAutoPrint();
 syncNotifyBtn();
 // ---- Box check on the store + "Can it go out?" (Jonah, 28 Nov 2026: "now we know what can go out and what cant go out") ----
@@ -1848,6 +1867,40 @@ function scanOpen(){scanClose();var ov=document.createElement('div');ov.classNam
         else{var w=video.videoWidth,h=video.videoHeight,k=Math.min(1,720/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);cx.drawImage(video,0,0,cv.width,cv.height);var r=window.jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});done(r&&r.data)}};
       scanRaf=requestAnimationFrame(tick)},function(){msg('The scanner didn’t load. Check the Wi-Fi, or type the order number below.')})
   },function(e){msg(e&&e.name==='NotAllowedError'?'The camera is blocked. On the iPad: Settings → Safari → Camera → Allow, then try again. Or type the order number below.':'Couldn’t open the camera. Type the order number below.')})}
+
+// ---- Clean packing + questions (Jonah, 4 Dec 2026: "the problems need to be able to fix themselves or ask questions") ----
+// One line of status, then only what needs a person (one question, answer buttons), then the boxes. The label run fixes
+// what it can by itself (another carrier, the cheapest label up to $19.99) and lists it under "Fixed by itself".
+// A new question pops up on this computer with a sound (and on staff phones, from the server).
+var CLEANK='glp_clean_v1',clean=ls(CLEANK,true),qs={questions:[],fixed:[],answered:[]},qSeen=ls('glp_q_seen_v1',{}),qBusy={},apNoK='glp_ap_notprinter_v1';
+function applyClean(){document.body.classList.toggle('clean',!!clean);if(clean&&(view!=='todo'||chip!=='all')){view='todo';chip='all';document.querySelectorAll('[data-view]').forEach(function(x){if(x.closest('.tabs'))x.setAttribute('aria-pressed',String(x.dataset.view==='todo'))});document.querySelectorAll('[data-chip]').forEach(function(x){if(x.closest('.chips'))x.setAttribute('aria-pressed',String(x.dataset.chip==='all'))})}}
+function fetchQuestions(){return fetch('/api/admin/packing/questions',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;qs=d;var fresh=(d.questions||[]).filter(function(q){return !qSeen[q.id]});
+  if(fresh.length&&lastLoad){ding();try{if('Notification' in window&&Notification.permission==='granted'){var n=new Notification('❓ Packing needs you'+(fresh.length>1?' ('+fresh.length+')':''),{body:fresh.slice(0,3).map(function(q){return q.title+': '+q.body}).join('\n').slice(0,200),tag:'packing-q'});n.onclick=function(){window.focus();n.close()}}}catch(e){}}
+  fresh.forEach(function(q){qSeen[q.id]=Date.now()});var keep={},cut=Date.now()-14*86400000;Object.keys(qSeen).forEach(function(k){if(qSeen[k]>cut)keep[k]=qSeen[k]});qSeen=keep;lsSet('glp_q_seen_v1',qSeen);needsBox()},function(){})}
+function answerQ(id,key,b){if(qBusy[id])return;qBusy[id]=1;if(b)b.disabled=true;
+  fetch('/api/admin/packing/answer',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:id,key:key})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})})
+  .then(function(x){delete qBusy[id];if(x.ok){if(x.d.questions)qs=x.d;toast('✅ '+(x.d.said||'Done'));fetchOrders(true)}else{if(b)b.disabled=false;toast(x.d.error||x.d.message||'Not done');fetchQuestions()}needsBox()},function(){delete qBusy[id];if(b)b.disabled=false;toast('Could not reach the store')})}
+function unprintedOpen(){return orders.filter(function(o){return hasLabel(o)&&!isDone(o)&&!(printLog[o.id]||{}).label&&!o.replacement})}
+function needsBox(){var el=document.getElementById('needs');if(!el)return;if(!lastLoad){el.innerHTML='';return}
+  var todo=orders.filter(function(o){return !isSkipped(o)&&!isDone(o)&&!heldAll(o)}),ready=todo.filter(function(o){return hasLabel(o)&&(printLog[o.id]||{}).label&&!isBlocked(o)}).length,unp=unprintedOpen().length;
+  var d=deadline,need=d&&d.need?d.need.length:0,mins=d?d.minute:0,labelTxt=!need?'<span class="ok">✅ Every paid order has a label</span>':mins<13*60?'🏷️ '+need+' get a label at 1 PM':mins<16*60?'🏷️ '+need+' label'+(need===1?'':'s')+' buying now':'<span class="warn">🏷️ '+need+' still without a label</span>';
+  var printTxt=unp?(autoPrint?'🖨️ Printing '+unp+' label'+(unp===1?'':'s'):'🖨️ '+unp+' label'+(unp===1?'':'s')+' not printed'):'';
+  var h='<div class="line"><span><b>'+todo.length+'</b> box'+(todo.length===1?'':'es')+' to pack</span><span>'+ready+' ready to pack</span><span>'+labelTxt+'</span>'+(printTxt?'<span>'+printTxt+'</span>':'')+'<button type="button" class="mini more" id="cleanToggle">'+(clean?'⋯ More':'✕ Less')+'</button></div>';
+  var list=(qs.questions||[]).slice();
+  // A question only this computer can answer: labels not printed and auto-print is off here.
+  var local=unp&&!autoPrint&&!(ls(apNoK,0)>Date.now()-86400000);
+  if(list.length||local){h+='<h2>❓ Needs you'+(list.length+(local?1:0)>1?' · '+(list.length+(local?1:0)):'')+'</h2>';
+    if(local)h+='<div class="q local"><div><h3>🖨️ '+unp+' label'+(unp===1?' is':'s are')+' not printed</h3><p>Is this the computer by the label printer? Then they print here by themselves, with their packing slips, one at a time.</p></div><div class="a"><button type="button" class="go" data-apyes="1">Yes — print them here</button><button type="button" data-apno="1">No</button></div></div>';
+    list.forEach(function(q){h+='<div class="q"><div><h3>'+esc(q.title)+(q.order_id?' <span class="small">'+esc(q.order_id)+'</span>':'')+'</h3><p>'+esc(q.body)+'</p></div><div class="a">'+(q.options||[]).map(function(o){return o.href?'<a href="'+esc(o.href)+'" target="_blank" rel="noopener">'+esc(o.label)+' ↗</a>':'<button type="button" class="'+esc(o.style||'')+'" data-qa="'+esc(q.id)+'" data-qk="'+esc(o.key)+'"'+(qBusy[q.id]?' disabled':'')+'>'+esc(o.label)+'</button>'}).join('')+'</div></div>'})}
+  var fx=qs.fixed||[],an=qs.answered||[];
+  if(fx.length||an.length)h+='<details><summary>🛠️ Fixed by itself today: '+fx.length+(an.length?' · answered: '+an.length:'')+'</summary><ul>'+fx.map(function(f){return '<li><b>'+esc(f.name||f.id)+'</b> '+esc(f.id)+': '+esc(f.text)+'</li>'}).join('')+an.map(function(a){return '<li>'+esc(a.title)+' → '+esc(a.answer)+'</li>'}).join('')+'</ul></details>';
+  el.innerHTML=h}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button');if(!b)return;
+  if(b.dataset.qa){answerQ(b.dataset.qa,b.dataset.qk,b);return}
+  if(b.id==='cleanToggle'){clean=!clean;lsSet(CLEANK,clean);applyClean();render();window.scrollTo({top:0});return}
+  if(b.dataset.apyes){autoPrint=true;lsSet(APK,true);syncAutoPrint();toast('Auto-print is ON here. Unprinted labels print one at a time.');needsBox();autoPrintNew();return}
+  if(b.dataset.apno){lsSet(apNoK,Date.now());needsBox();return}});
+applyClean();fetchQuestions();setInterval(function(){if(!document.hidden)fetchQuestions()},30000);
 if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname))window.__pk=function(){return{orders:orders,isDone:isDone,packV:packV,isBlocked:isBlocked,fetchOrders:fetchOrders,scanOpen:scanOpen,scanHit:scanHit,setPackMode:function(v){scanPackMode=v}}};// local test hook only
 document.getElementById('scanSlip').addEventListener('click',scanOpen);document.getElementById('nowScan').addEventListener('click',scanOpen);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.querySelector('.pk-scan'))scanClose()});
