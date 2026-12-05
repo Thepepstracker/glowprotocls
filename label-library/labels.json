@@ -3044,6 +3044,42 @@
    ]
   },
   {
+   "id": "nasal-glp-2t-30-mg",
+   "name": "GLP-2T nasal spray",
+   "strength": "30 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-25.bin",
+    0,
+    168056
+   ],
+   "kind": "nasal",
+   "thumb": [
+    5613264,
+    17546
+   ]
+  },
+  {
+   "id": "nasal-glp-3r-30-mg",
+   "name": "GLP-3R nasal spray",
+   "strength": "30 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-25.bin",
+    168056,
+    169917
+   ],
+   "kind": "nasal",
+   "thumb": [
+    5630810,
+    17771
+   ]
+  },
+  {
    "id": "nasalbox-aicar-50-mg",
    "name": "AICAR nasal spray",
    "strength": "50 mg",
@@ -3347,6 +3383,42 @@
    "thumb": [
     5600811,
     12453
+   ]
+  },
+  {
+   "id": "nasalbox-glp-2t-30-mg",
+   "name": "GLP-2T nasal spray",
+   "strength": "30 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-25.bin",
+    337973,
+    312731
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5648581,
+    15466
+   ]
+  },
+  {
+   "id": "nasalbox-glp-3r-30-mg",
+   "name": "GLP-3R nasal spray",
+   "strength": "30 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-25.bin",
+    650704,
+    316577
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5664047,
+    15624
    ]
   },
   {
