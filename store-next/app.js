@@ -1455,7 +1455,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-acti
 function lbState(){if(!state.lb)state.lb={sel:[],start:1,newRow:true,q:'',page:0,kind:'vial',mode:'fill',layout:null,brush:null};return state.lb}
 function lbKind(){const L=state.labels,k=lbState().kind;return (L&&L.kinds&&L.kinds[k])||{name:'Vial labels',cols:4,rows:12,start_count:12,aspect:'7/3'}}
 function lbPerSheet(){const k=lbKind();return k.cols*k.rows}
-const LB_KIND_MENU=[['vial','Vial labels'],['vial15','Vial labels · 1.5 × 0.75 (OL1067WG)'],['box','Box labels (Glow Lab brand)'],['square','Square box labels · 2 × 2 in (Heather’s design)'],['nasal','Nasal spray labels'],['big','Big bottle labels (BAC Water 30 mL · brand label)'],['serum','Serum labels (Protocol 01 · 02 · Glow Eyes Luxe)'],['other','Logo stickers & other sheets']]; // Shipping labels live in the Shipping tab, not here (Jonah, 4 Dec 2026)
+const LB_KIND_MENU=[['vial','Vial labels'],['vial15','Vial labels · 1.5 × 0.75 (OL1067WG)'],['box','Box labels (Glow Lab brand)'],['square','Square box labels · 2 × 2 in (Heather’s design)'],['nasal','Nasal spray labels'],['nasalbox','Nasal box labels · vertical (same 2 × 4 in nasal sheet)'],['big','Big bottle labels (BAC Water 30 mL · brand label)'],['serum','Serum labels (Protocol 01 · 02 · Glow Eyes Luxe)'],['other','Logo stickers & other sheets']]; // Shipping labels live in the Shipping tab, not here (Jonah, 4 Dec 2026)
 function lbPlan(){const s=lbState(),PER=lbPerSheet(),COLS=lbKind().cols;let i=Math.min(PER,Math.max(1,Math.trunc(Number(s.start)||1)))-1;const slots=[];s.sel.forEach((it,n)=>{if(s.newRow&&n>0&&i%COLS)i+=COLS-i%COLS;for(let k=0;k<it.count;k++)slots[i++]=it.id});const pages=Math.max(1,Math.ceil(i/PER));return Array.from({length:pages},(_,p)=>Array.from({length:PER},(_,c)=>slots[p*PER+c]||null))}
 function lbLabel(id){return (state.labels?.labels||[]).find(l=>l.id===id)}
 function lbThumb(id){return '/api/admin/labels/thumb/'+encodeURIComponent(id)+'?v='+encodeURIComponent(state.labels?.version||'')}
@@ -1900,9 +1900,14 @@ function opShow(c){if(document.querySelector('.op'))return;const first=opFirst(c
  if(xm)try{if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&Element.prototype.animate){if(!document.getElementById('xm-flake')){const d=document.createElement('div');d.innerHTML=XM_DEFS;document.body.appendChild(d.firstElementChild)}const box=el.querySelector('.xm-snow-op');for(let i=0;i<(innerWidth<600?18:28);i++)xmDrop(box,true)}}catch{}
  const close=()=>{if(!el.isConnected)return;el.classList.add('op-out');document.documentElement.classList.remove('op-lock');setTimeout(()=>el.remove(),420)};
  el.addEventListener('click',close);setTimeout(close,4200)}
-(async()=>{try{if(!STORE_APP||/\/store-next\/(unbox|registry|account-setup|staff-reset|affiliate|profile)/.test(location.pathname))return;if(sessionStorage.getItem('glow_opener'))return;
+// Gift waiting in the app (Jonah, 4 Dec 2026): when a box went out without its packing slip, staff turn on "gift in the app"
+// for that order, and the mystery box opens by itself the next time the customer opens the app (or the site, signed in).
+// Once per visit until it is opened; after that the store stops sending it.
+(async()=>{try{if(/\/store-next\/(unbox|registry|account-setup|staff-reset|affiliate|profile|admin|packing|live)/.test(location.pathname))return;
  for(let i=0;i<40&&!state.customer;i++)await new Promise(r=>setTimeout(r,150));if(!state.customer||!state.customer.customer)return;
- sessionStorage.setItem('glow_opener','1');opShow(state.customer)}catch{}})();
+ const gw=(state.customer.gift_waiting||[])[0];
+ if(gw&&gw.token&&!sessionStorage.getItem('glow_gift_'+gw.order_id)){sessionStorage.setItem('glow_gift_'+gw.order_id,'1');sessionStorage.setItem('glow_opener','1');location.assign('/store-next/unbox/'+encodeURIComponent(gw.token));return}
+ if(!STORE_APP||sessionStorage.getItem('glow_opener'))return;sessionStorage.setItem('glow_opener','1');opShow(state.customer)}catch{}})();
 
 // ===== Black Friday 2026: "It's a Wonderful Life" (Jonah + Heather, 22 Nov 2026; sale starts 12 AM Monday 23 Nov). =====
 // The 34-page catalog as a flip-through book at /store-next/black-friday (a "Black Friday" link in the top bar), with a

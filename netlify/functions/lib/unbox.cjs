@@ -56,4 +56,12 @@ function zaderLive(){const t=Date.now();if(!zLive.busy&&t-zLive.at>(zLive.ok?360
  const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),4000);
  Promise.resolve().then(()=>fetch('https://zaderhealth.com/store-next/app.webmanifest',{signal:ac.signal,headers:{accept:'application/manifest+json'}})).then(r=>r.ok?r.json():null).then(j=>{zLive.ok=!!(j&&j.name==='Zader Health')}).catch(()=>{zLive.ok=false}).finally(()=>{clearTimeout(tm);zLive.at=Date.now();zLive.busy=false})}
  return zLive.ok}
-module.exports={route,key,parse,draw,open,view,claimHeld,takeBack,zaderLive,PRIZES};
+// Slip forgotten in the box (Jonah, 4 Dec 2026: Kristin Stratford's order went out without its packing slip): staff turn on
+// "gift in the app" for the order, and the next time the customer opens the Glow app (or the site, signed in) the mystery box
+// opens on its own. Same one-time box and prize as the slip's QR; it stops showing once it is opened.
+async function waiting(s,a){if(!a?.verified)return[];const out=[];
+ for(const o of await s.list('orders')){if(!o.gift_in_app||o.unbox||o.customer_id!==a.id||o.is_test!==false||!open_(o))continue;const k=key(o);if(k)out.push({order_id:o.id,token:k})}
+ return out.slice(0,3)}
+async function setInApp(s,id,on){const o=await s.get('orders',id);if(!o)bad('Order not found.',404);if(!key(o))bad('This order has no mystery gift.',409);
+ if(on){o.gift_in_app=true;o.gift_in_app_at=now()}else delete o.gift_in_app;await s.put('orders',o.id,o);return{ok:true,order_id:o.id,gift_in_app:!!o.gift_in_app,opened:!!o.unbox}}
+module.exports={route,key,parse,draw,open,view,claimHeld,takeBack,zaderLive,waiting,setInApp,PRIZES};

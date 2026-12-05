@@ -673,6 +673,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
     if(body.free===false){delete o.comped}else{const why=typeof body.note==='string'?body.note.trim().slice(0,200):'';o.comped={at:clock(),by:actor,note:why,total_cents:o.total||0}}
     o.revision=(o.revision||0)+1;o.updated=clock();await s.put('orders',o.id,o);await audit(s,body.free===false?'order_free_undone':'order_marked_free',o.id);return{ok:true,comped:o.comped||null};
    }
+   if(path==='/admin/order/gift-in-app'&&method==='POST'){const r=await require('./unbox.cjs').setInApp(s,text(body.id||'',50),body.on!==false);await audit(s,'gift_in_app',r.order_id);return r}
    if(path==='/admin/order/note'&&method==='POST'){
     const o=await s.get('orders',text(body.id||'',50));if(!o)fail('Order not found.',404);
     if(typeof body.note!=='string'||!body.note.trim()||body.note.length>2000)fail('Enter a staff note of up to 2,000 characters.');

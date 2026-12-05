@@ -63,3 +63,16 @@ test('Management data gives the slip its code; the packing slip and live server 
  const app=fs.readFileSync(path.join(__dirname,'../../store-next/app.js'),'utf8');for(const s of ['function loadUnbox','function ubOpen',"loadUnbox()"])assert.ok(app.includes(s),s);
  assert.equal(require('../../tools/sevalla/server.cjs').publicFile('/store-next/unbox/'+unbox.key({id:'GLP-AAAAAAAAA1'})),'store-next/index.html');
 });
+
+// Slip forgotten in the box (Jonah, 4 Dec 2026: Kristin Stratford). The gift waits in the app until it is opened.
+test('gift in the app: a guest order is claimed by the account, shows as waiting, and stops once opened',async()=>{
+ const cid=await person('kris@example.test','Kristin Stratford');
+ await order('GLP-AAAAAAAAB7',{customer:{name:'Kristin Stratford',email:'kris@example.test',address:'1 Main',city:'Canton',state:'OH',zip:'44702'}});
+ assert.equal((await transaction(s=>s.get('customers',cid)).then(a=>transaction(s=>unbox.waiting(s,a)))).length,0,'nothing waits until staff turn it on');
+ const r=await transaction(s=>unbox.setInApp(s,'GLP-AAAAAAAAB7',true));assert.equal(r.gift_in_app,true);
+ const data=await transaction(async s=>accounts.accountData(s,await s.get("customers",cid),"glow"));
+ assert.deepEqual(data.gift_waiting.map(g=>g.order_id),['GLP-AAAAAAAAB7'],'the guest order was claimed by her account and the gift waits');
+ assert.equal(unbox.parse(data.gift_waiting[0].token),'GLP-AAAAAAAAB7');
+ const o=await call('/unbox/'+data.gift_waiting[0].token+'/open',{});assert.equal(o.status,200);assert.equal(o.body.credited,true);
+ const after=await transaction(async s=>accounts.accountData(s,await s.get("customers",cid),"glow"));assert.equal(after.gift_waiting.length,0,'opened: it no longer shows');
+ await assert.rejects(transaction(s=>unbox.setInApp(s,'GLP-NOPE000000',true)),/not found/i)});

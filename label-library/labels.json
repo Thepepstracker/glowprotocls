@@ -3044,6 +3044,312 @@
    ]
   },
   {
+   "id": "nasalbox-aicar-50-mg",
+   "name": "AICAR nasal spray",
+   "strength": "50 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    0,
+    264646
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5381368,
+    13181
+   ]
+  },
+  {
+   "id": "nasalbox-nad-500-mg",
+   "name": "NAD+ nasal spray",
+   "strength": "500 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    264646,
+    267241
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5394549,
+    13279
+   ]
+  },
+  {
+   "id": "nasalbox-oxytocin-10-mg",
+   "name": "Oxytocin nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    531887,
+    275132
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5407828,
+    14066
+   ]
+  },
+  {
+   "id": "nasalbox-bpc-157-10-mg",
+   "name": "BPC-157 nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    807019,
+    260954
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5421894,
+    13494
+   ]
+  },
+  {
+   "id": "nasalbox-5-amino-1mq-10-mg",
+   "name": "5-Amino-1MQ nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    1067973,
+    266853
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5435388,
+    13538
+   ]
+  },
+  {
+   "id": "nasalbox-mots-c-10-mg",
+   "name": "MOTS-C nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    1334826,
+    267741
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5448926,
+    13563
+   ]
+  },
+  {
+   "id": "nasalbox-ara-290-10-mg",
+   "name": "ARA-290 nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    1602567,
+    271817
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5462489,
+    13876
+   ]
+  },
+  {
+   "id": "nasalbox-pt-141-10-mg",
+   "name": "PT-141 nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    1874384,
+    252329
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5476365,
+    12993
+   ]
+  },
+  {
+   "id": "nasalbox-kpv-10-mg",
+   "name": "KPV nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    2126713,
+    256420
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5489358,
+    12766
+   ]
+  },
+  {
+   "id": "nasalbox-adamax-10-mg",
+   "name": "Adamax nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    2383133,
+    270601
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5502124,
+    13769
+   ]
+  },
+  {
+   "id": "nasalbox-dsip-10-mg",
+   "name": "DSIP nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    2653734,
+    258794
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5515893,
+    12834
+   ]
+  },
+  {
+   "id": "nasalbox-semax-10-mg",
+   "name": "Semax nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    2912528,
+    266007
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5528727,
+    13511
+   ]
+  },
+  {
+   "id": "nasalbox-selank-10-mg",
+   "name": "Selank nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    3178535,
+    263424
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5542238,
+    13592
+   ]
+  },
+  {
+   "id": "nasalbox-wolverine-10-mg-10-mg",
+   "name": "Wolverine (BPC-157 + TB-500) nasal spray",
+   "strength": "10 mg + 10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    3441959,
+    316503
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5555830,
+    15778
+   ]
+  },
+  {
+   "id": "nasalbox-glow-fuel-120-mg",
+   "name": "Glow Fuel nasal spray",
+   "strength": "120 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    3758462,
+    336145
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5571608,
+    15523
+   ]
+  },
+  {
+   "id": "nasalbox-glutathione-1500-mg",
+   "name": "Glutathione nasal spray",
+   "strength": "1,500 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    4094607,
+    271522
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5587131,
+    13680
+   ]
+  },
+  {
+   "id": "nasalbox-rose-recovery-mist-60-ml",
+   "name": "Rose Recovery Mist",
+   "strength": "60 mL \u00b7 2 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-24.bin",
+    4366129,
+    220027
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5600811,
+    12453
+   ]
+  },
+  {
    "id": "big-bac-water-30-ml",
    "name": "BAC Water",
    "strength": "30 mL",
@@ -5329,6 +5635,97 @@
     ]
    ],
    "tip": "All words sit in the middle; the ends are left plain so the label can overlap itself on the bottle."
+  },
+  "nasalbox": {
+   "name": "Nasal box labels \u00b7 vertical",
+   "cols": 2,
+   "rows": 5,
+   "sheet": "Same nasal sheet \u00b7 PLS-591CG clear \u00b7 2 \u00d7 4 in \u00b7 10 per sheet \u00b7 stand it up on the nasal box",
+   "start_count": 10,
+   "aspect": "1/2",
+   "cm": [
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     13.52862,
+     617.81071
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     317.0593,
+     615.63767
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     12.11493,
+     473.74774
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     315.64562,
+     471.5747
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     10.70124,
+     329.68477
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     314.23193,
+     327.51173
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     9.28756,
+     185.6218
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     312.81824,
+     183.44876
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     7.87387,
+     41.55883
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     311.40456,
+     39.38578
+    ]
+   ],
+   "tip": "Stand the sticker up on the front of the nasal spray box: logo on top, RESEARCH USE ONLY at the bottom."
   },
   "big": {
    "name": "Big bottle labels",

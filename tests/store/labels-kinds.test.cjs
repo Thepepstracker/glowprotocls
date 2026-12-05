@@ -4,7 +4,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const lab=require('../../netlify/functions/lib/labels.cjs');
 test('every kind has its stickers placed exactly once per sticker, and every label belongs to a kind with an image and thumbnail',()=>{
- const L=lab.lib();assert.deepEqual(Object.keys(L.kinds).sort(),['big','box','nasal','serum','square','vial','vial15']);
+ const L=lab.lib();assert.deepEqual(Object.keys(L.kinds).sort(),['big','box','nasal','nasalbox','serum','square','vial','vial15']);
  assert.equal(L.kinds.nasal.cm.length,10);assert.equal(L.kinds.big.cm.length,30);for(const m of [...L.kinds.nasal.cm,...L.kinds.big.cm])assert.equal(m.length,6);
  const n=L.labels.filter(l=>l.kind==='nasal');assert.equal(n.length,17,'15 sprays + Glutathione 1,500 mg (24 Nov 2026) + Rose Recovery Mist 60 mL (25 Nov 2026, same 4 × 2 in sticker)');assert.ok(n.some(l=>l.id==='nasal-rose-recovery-mist-60-ml'));assert.ok(n.some(l=>l.id==='nasal-glutathione-1500-mg'));assert.deepEqual(L.labels.filter(l=>l.kind==='big').map(l=>l.id),['big-bac-water-30-ml','big-glow-lab-brand'],'BAC Water 30 mL and the Glow Lab brand label (13 Nov)');
  for(const l of L.labels)assert.ok(Array.isArray(l.img)&&l.thumb&&l.thumb[1]>0,l.id);
@@ -69,3 +69,9 @@ test('square box labels: 12 per sheet, 3 across, same grid as Heather’s Canva 
  const sq=L.labels.filter(l=>l.kind==='square');assert.equal(sq.length,1);
  const p=lab.plan([{id:sq[0].id,count:12}],{kind:'square'});assert.equal(p.length,1);assert.equal(p[0].filter(Boolean).length,12);
  const pdf=lab.pdf(p,'square','square');assert.ok(pdf.length>100000)});
+
+// Vertical nasal box label (Jonah, 4 Dec 2026: "reorganize the nasal label to be vertical" … "it will be going on the box").
+test('nasal box labels: one vertical twin per nasal label, same 2 × 4 in sheet',()=>{const L=lab.lib(),n=L.labels.filter(l=>l.kind==='nasal'),b=L.labels.filter(l=>l.kind==='nasalbox');
+ assert.equal(b.length,n.length);for(const l of n)assert.ok(L.byId.has('nasalbox-'+l.id.slice(6)),l.id);
+ assert.deepEqual(L.kinds.nasalbox.cm,L.kinds.nasal.cm,'same sticker positions as the nasal sheet');assert.equal(L.kinds.nasalbox.aspect,'1/2');
+ const pg=Array(10).fill('nasalbox-kpv-10-mg');const pdf=lab.pdf([pg],'t','nasalbox');assert.ok(pdf.length>100000);assert.throws(()=>lab.layoutPages([['nasalbox-kpv-10-mg','nasal-kpv-10-mg',...Array(8).fill(null)]],'nasalbox'),/different sheets/)});
