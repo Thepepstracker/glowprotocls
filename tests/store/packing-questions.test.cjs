@@ -67,3 +67,29 @@ test('never scanned follows the red box: not a box already resent by hand, not a
  const orders=[order('GLP-RESENT00001',sh()),order('GLP-USPSPK00001',{...sh({carrier:'usps'}),packed:{at:old}}),order('GLP-UPSLOST0001',{...sh(),packed:{at:old}}),order('GLP-NOTPACKED01',sh()),order('GLP-VOIDED00001',{label_refund:{status:'QUEUED'},label_gen:2,shippo_transaction_id:'tx_old'})];
  const w=pq.wanted(orders,null,[{id:'SHIP-1',order_id:'GLP-RESENT00001',status:'label',tracking:'1ZNEW',created:old+3600}]);
  assert.deepEqual(w.map(q=>q.kind+':'+q.order_id).sort(),['never_scanned:GLP-UPSLOST0001','voided:GLP-VOIDED00001'])});
+
+// Missing items from email reach Packing (Jonah, 5 Dec 2026: "make sure the missing item and stuff like that gets sent over to
+// the packing area … we are having too many messups").
+test('a missing-item email the helper could not fix becomes a Packing card; a replacement made since closes it',()=>{
+ const o=order('GLP-MISS000001',{status:'shipped',customer:{name:'Esperanza Gutierrez',city:'Dallas',state:'TX'}});
+ const refused={id:'m1',at:T-3600,name:'Esperanza Gutierrez',question:'My KLOW was missing from the box',orders:['GLP-MISS000001'],actions:[{tool:'ship_replacement',ok:false,order_id:'GLP-MISS000001',said:'Order GLP-MISS000001 already has a replacement box (x).'}]};
+ const flagged={id:'m2',at:T-7200,name:'Denise Byrd',question:'The GHK vial came cracked',needs_jonah:true,reason:'Broken vial',orders:['GLP-MISS000001'],actions:[]};
+ const done={id:'m3',at:T-1800,name:'Juli',question:'oxytocin missing',actions:[{tool:'ship_replacement',ok:true,order_id:'GLP-MISS000001'}]};
+ const chat={id:'m4',at:T-1800,name:'Pat',question:'When does my order ship?',needs_jonah:true,reason:'Asked about a refund',orders:[],actions:[]};
+ const old={...refused,id:'m5',at:T-6*86400};
+ let q=pq.wanted([o],null,[],[refused,flagged,done,chat,old]).filter(x=>x.kind==='missing_email');
+ assert.deepEqual(q.map(x=>x.key),['missing_email:m1','missing_email:m2']);
+ assert.match(q[0].body,/KLOW was missing/);assert.match(q[0].body,/Not sent by itself/);assert.match(q[1].body,/Left for you/);
+ assert.deepEqual(q[0].options.map(x=>x.key),['sent','notneeded']);
+ const covered={...o,replacements:[{n:1,created:T-600}]};
+ assert.equal(pq.wanted([covered],null,[],[refused,flagged]).filter(x=>x.kind==='missing_email').length,0,'a replacement made after the email covers it');
+ assert.equal(pq.wanted([o],null,[{order_id:'GLP-MISS000001',status:'open',created:T-60}],[refused]).filter(x=>x.kind==='missing_email').length,0,'a box sent by hand covers it')});
+
+test('the missing-item card is announced and answered',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-MISS000002',order('GLP-MISS000002',{status:'shipped',shipment:{tracking:'1ZMISS',label_created_at:T-3600},delivery:{first_scan_at:T-3000}}));
+  await s.put('inbox_replies','r-miss',{id:'r-miss',at:T-600,name:'Esperanza Gutierrez',question:'KLOW missing from my box',orders:['GLP-MISS000002'],actions:[{tool:'ship_replacement',ok:false,order_id:'GLP-MISS000002',said:'Too many replacements lately.'}]})});
+ const before=pushed.length;await pq.scan();
+ assert.ok(pushed.slice(before).some(p=>/Esperanza G\./.test(p.body)),'announced once');
+ const v=await pq.view(),q=v.questions.find(x=>x.kind==='missing_email'&&x.order_id==='GLP-MISS000002');assert.ok(q);
+ const r=await pq.answer(q.id,'sent','owner');assert.match(r.said,/sent/);await pq.scan();
+ assert.ok(!(await pq.view()).questions.some(x=>x.id===q.id),'answered: gone from the list')});

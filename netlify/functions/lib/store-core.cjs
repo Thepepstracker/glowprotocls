@@ -315,10 +315,15 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Calls tab: delivery status for up to 25 shipped orders, from Shippo tracking. Cached on the order (o.track): delivered stays,
  // otherwise re-checked after 2 hours. Staff only; read-only toward customers (no emails).
  if(path==='/admin/orders/track'&&method==='POST'){await transaction(s=>session(s,h));const ids=[...new Set((Array.isArray(body.ids)?body.ids:[]).map(x=>text(String(x),50)))].slice(0,25);const force=body.force===true;
-  const jobs=await transaction(async s=>{const out=[];for(const id of ids){const o=await s.get('orders',id);if(!o||o.status!=='shipped')continue;const num=String(o.tracking||o.shipment?.tracking||'').replace(/\s+/g,'');if(!num)continue;
-    const carrier=o.shipment?.carrier||(/^1Z/i.test(num)?'ups':/^9\d{15,}/.test(num)?'usps':'');const t=o.track;const fresh=t&&t.tracking===num.toUpperCase()&&(t.state==='delivered'||(!force&&clock()-(t.checked_at||0)<7200));out.push({id,carrier,num,cached:fresh?t:null})}return out});
+  const jobs=await transaction(async s=>{const out=[];for(const id of ids){const rm=id.match(/^(.+)-R(\d{1,3})$/);const own=await s.get('orders',id);const o=own||(rm?await s.get('orders',rm[1]):null);if(!o)continue;
+    // A replacement box (<order>-R<n>) is checked with UPS by its own tracking number, so Packing Check keeps it until UPS has it.
+    const rep=!own&&rm?(o.replacements||[]).find(x=>Number(x.n)===Number(rm[2])):null;if(!own&&!rep)continue;if(!rep&&o.status!=='shipped')continue;
+    const num=String(rep?rep.tracking||'':o.tracking||o.shipment?.tracking||'').replace(/\s+/g,'');if(!num)continue;
+    const carrier=(rep?'':o.shipment?.carrier)||(/^1Z/i.test(num)?'ups':/^9\d{15,}/.test(num)?'usps':'');const t=rep?rep.track:o.track;const fresh=t&&t.tracking===num.toUpperCase()&&(t.state==='delivered'||(!force&&clock()-(t.checked_at||0)<7200));out.push({id,carrier,num,cached:fresh?t:null})}return out});
   const result={};let i=0;const worker=async()=>{while(i<jobs.length){const j=jobs[i++];if(j.cached){result[j.id]=j.cached;continue}
-    try{const t=await shippo.track(j.carrier,j.num);result[j.id]=t;await transaction(async s=>{const o=await s.get('orders',j.id);if(o){o.track=t;await s.put('orders',j.id,o)}})}catch(e){result[j.id]={state:'error',details:String(e.message||'').slice(0,160),checked_at:clock()}}}};
+    try{const t=await shippo.track(j.carrier,j.num);result[j.id]=t;await transaction(async s=>{const rm=j.id.match(/^(.+)-R(\d{1,3})$/);let o=await s.get('orders',j.id),key=j.id;
+      if(o){o.track=t}else if(rm&&(o=await s.get('orders',rm[1]))){key=rm[1];const rep=(o.replacements||[]).find(x=>Number(x.n)===Number(rm[2]));if(rep)rep.track=t;else o=null}
+      if(o)await s.put('orders',key,o)})}catch(e){result[j.id]={state:'error',details:String(e.message||'').slice(0,160),checked_at:clock()}}}};
   await Promise.all([worker(),worker(),worker(),worker()]);return{status:200,headers:{},body:{ok:true,track:result}}}
  // Automatic Stripe invoices on/off (owner only). Turning on needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET in Netlify.
  if(path==='/admin/auto-invoice'&&method==='POST'){const r=await transaction(async s=>{const sid=await session(s,h);if((await s.get('sessions',sid))?.staff_id)fail('Only the owner sign-in can change automatic invoices.',403);const settings=await s.get('settings','main');const st=autoInvoice.status(settings);
@@ -351,11 +356,16 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path==='/admin/order/referral'&&method==='POST'){const r=await transaction(async s=>{await session(s,h);const id=text(body.id||'',50);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);if(!['paid','shipped'].includes(o.status))fail('Mark the order paid first.',409);
   if(o.referral_bonus_awarded)return{ok:true,already:true,awarded:o.referral_bonus_awarded};const why=await accounts.referralWhy(s,o);if(why)return{ok:false,reason:why};
   const ok=await accounts.referralPaid(s,o);if(ok){await s.put('orders',id,o);await audit(s,'referral_bonus',id)}return ok?{ok:true,awarded:o.referral_bonus_awarded}:{ok:false,reason:'This friend\u2019s referral points were already given on another order'}});return{status:200,headers:{},body:r}}
- if(path==='/admin/order/packed'&&method==='POST'){const r=await transaction(async s=>{const sid=await session(s,h);const id=text(body.id||'',50);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);if(!['paid','shipped'].includes(o.status))fail('Only paid or shipped orders can be packed.',409);
+ if(path==='/admin/order/packed'&&method==='POST'){const r=await transaction(async s=>{const sid=await session(s,h);const id=text(body.id||'',50);
+  // A replacement box is "<order>-R<n>" (Jonah, 5 Dec 2026: "make sure the missing item and stuff like that gets sent over to the
+  // packing area"). Its packed mark used to fail here (no such order) and lived only in one browser; now it is saved on the replacement.
+  const rm=id.match(/^(.+)-R(\d{1,3})$/);const oid=rm&&!(await s.get('orders',id))?rm[1]:id;const o=await s.get('orders',oid);if(!o)fail('Order not found.',404);
+  const rep=oid!==id?(o.replacements||[]).find(x=>Number(x.n)===Number(rm[2])):null;if(oid!==id&&!rep)fail('Replacement not found.',404);
+  if(!rep&&!['paid','shipped'].includes(o.status))fail('Only paid or shipped orders can be packed.',409);const tgt=rep||o;
   if(body.packed===true){const rec=await s.get('sessions',sid);const st=rec?.staff_id?await s.get('staff',rec.staff_id):null;const who=String(st?.name||st?.email||'Owner').trim().split(/[\s@]+/)[0].slice(0,30);const secs=Number(body.seconds);
-   o.packed={at:clock(),by:who,fp:String(body.fp||'').slice(0,2000),seconds:Number.isFinite(secs)&&secs>0&&secs<36000?Math.round(secs):null};await audit(s,'packed',id);delete o.box_check}
-  else{delete o.packed;await audit(s,'unpacked',id)}
-  await s.put('orders',id,o);return{ok:true,packed:o.packed||null}});return{status:200,headers:{},body:r}}
+   tgt.packed={at:clock(),by:who,fp:String(body.fp||'').slice(0,2000),seconds:Number.isFinite(secs)&&secs>0&&secs<36000?Math.round(secs):null};await audit(s,'packed',id);if(!rep)delete o.box_check}
+  else{delete tgt.packed;await audit(s,'unpacked',id)}
+  await s.put('orders',oid,o);return{ok:true,packed:tgt.packed||null}});return{status:200,headers:{},body:r}}
  // Box check (Jonah, 28 Nov 2026: "i have to be able to check whats in there so that you know whats missing" · "now we know what can
  // go out and what cant go out"). Packing Check saves what is really in a scanned box: names for people, product units (have_ids)
  // for the stock count, so the vials already sitting in a box are not counted again as "still on the shelf". Packing clears it.

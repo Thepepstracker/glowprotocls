@@ -616,9 +616,15 @@ function isStuck(o){if(o.is_test===true||o.replacement||o.manual||o.legacy_impor
   var sh=o.shipment||{},dl=o.delivery||{},t=o.track||{};
   if(t.first_scan_at||dl.first_scan_at||dl.delivered||t.state==='in_transit'||t.state==='delivered')return false;
   return !hasLabel(o)||(sh.label_created_at||0)<=nowS()-7*86400}
-function replacementCards(list){var out=[],cut=nowS()-4*86400;list.forEach(function(o){(o.replacements||[]).forEach(function(r){if((r.created||0)<cut)return;
+// Replacement boxes (missing, broken or wrong items) stay on the list until UPS scans them (Jonah, 5 Dec 2026: "make sure the
+// missing item and stuff like that gets sent over to the packing area … we are having too many messups"). They used to drop off
+// after 4 days whether or not they went out, and their packed mark was kept in one browser only. Now: shown until UPS has the box,
+// up to 14 days (past 4 days only once UPS has answered that it does not have it yet), and Packed is saved in the store.
+function repScanned(r){var t=r.track||{};return !!(t.first_scan_at||t.state==='in_transit'||t.state==='delivered')}
+function replacementCards(list){var out=[],cut=nowS()-4*86400,far=nowS()-14*86400;list.forEach(function(o){(o.replacements||[]).forEach(function(r){var c=r.created||0;
+  if(repScanned(r)||c<far||(c<cut&&!(r.track&&r.track.state&&r.track.state!=='error')))return;
   out.push({id:o.id+'-R'+r.n,brand:o.brand,customer:o.customer,paid:r.created,created:r.created,revision:0,replacement:r.note||'Replacement',auto:r.auto||null,is_test:o.is_test,
-    items:(r.items&&r.items.length)?r.items:[{id:'note',name:r.note||'Replacement items',quantity:1}],shipment:{label_url:r.label_url,service:r.service,label_created_at:r.created},tracking:r.tracking})})});return out}
+    items:(r.items&&r.items.length)?r.items:[{id:'note',name:r.note||'Replacement items',quantity:1}],shipment:{label_url:r.label_url,service:r.service,label_created_at:r.created},tracking:r.tracking,packed:r.packed||undefined,track:r.track||undefined})})});return out}
 function when(sec){return sec?new Date(sec*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):''}
 function ago(sec){var h=(nowS()-sec)/3600;if(h<1)return Math.max(1,Math.round(h*60))+' min';if(h<48)return Math.round(h)+' h';return Math.round(h/24)+' days'}
 // ---- stock pools ------------------------------------------------------------
@@ -1308,7 +1314,7 @@ function fetchOrders(quiet){
   }).then(function(d){
     var before={};orders.forEach(function(o){before[o.id]=1});var hadData=lastLoad>0;
     all=d.orders||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
-    zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);setTimeout(noScanRefresh,1500);orders=all.filter(needsPacking).concat(replacementCards(all)).concat(manualCards(manuals)).sort(function(a,b){return ((a.member_priority===true&&!a.replacement?0:1)-(b.member_priority===true&&!b.replacement?0:1))||((a.paid||a.created||0)-(b.paid||b.created||0))});
+    zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);setTimeout(noScanRefresh,1500);buildOrders();setTimeout(repTrackRefresh,2500);
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
     if(!hadData){orders.forEach(function(o){seen[o.id]=1});lsSet(SEEN,seen)}
@@ -1494,6 +1500,15 @@ function noScanCandidate(o){if(o.is_test===true||o.replacement||o.manual||o.lega
   // Already sent again by hand (a resend linked to this order with its own label): the old label is not a lost box (Andrea Carey, 2 Dec 2026).
   if((typeof manuals!=='undefined'?manuals:[]).some(function(m){return m.order_id===o.id&&m.status!=='canceled'&&(m.label_url||m.tracking)&&(m.created||0)>=sh.label_created_at}))return false;if(String(carrierName(o)).toUpperCase()==='USPS'&&o.packed)return false;return true}
 function noScanList(){var n=nowS();return all.filter(function(o){return noScanCandidate(o)&&n>noScanDeadline(o.shipment.label_created_at)}).sort(function(a,b){return a.shipment.label_created_at-b.shipment.label_created_at})}
+function buildOrders(){orders=all.filter(needsPacking).concat(replacementCards(all)).concat(manualCards(manuals)).sort(function(a,b){return ((a.member_priority===true&&!a.replacement?0:1)-(b.member_priority===true&&!b.replacement?0:1))||((a.paid||a.created||0)-(b.paid||b.created||0))})}
+// Ask UPS about every replacement box from the last 14 days that it has not scanned yet (every 20 minutes; the server reuses an
+// answer for 2 hours). A box UPS has leaves the list; one it does not have stays, however old, up to 14 days.
+var repBusy=false,repChecked=0;
+function repTrackRefresh(){if(repBusy||Date.now()-repChecked<20*60000)return;var far=nowS()-14*86400,ids=[];
+  all.forEach(function(o){if(o.is_test===true)return;(o.replacements||[]).forEach(function(r){if(r.tracking&&(r.created||0)>far&&!repScanned(r))ids.push(o.id+'-R'+r.n)})});
+  repChecked=Date.now();if(!ids.length)return;repBusy=true;var chunks=[],changed=false;for(var i=0;i<ids.length&&i<100;i+=25)chunks.push(ids.slice(i,i+25));
+  chunks.reduce(function(p,c){return p.then(function(){return fetch('/api/admin/orders/track',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({ids:c})}).then(function(r){return r.ok?r.json():{}}).then(function(d){var tr=(d&&d.track)||{};
+    Object.keys(tr).forEach(function(id){var m=id.match(/^(.+)-R(\d+)$/),o=m&&all.find(function(x){return x.id===m[1]});var r=o&&(o.replacements||[]).find(function(y){return String(y.n)===m[2]});if(r&&tr[id]&&tr[id].state!=='error'){r.track=tr[id];changed=true}})})})},Promise.resolve()).catch(function(){}).then(function(){repBusy=false;if(changed){buildOrders();render()}})}
 // Ask UPS about labels at least ~20 hours old that we have no scan for (the server reuses an answer for 2 hours).
 function noScanRefresh(){if(noScanBusy||Date.now()-noScanChecked<30*60000)return;var ids=all.filter(function(o){return noScanCandidate(o)&&(o.shipment.label_created_at||0)<nowS()-20*3600}).map(function(o){return o.id});
   noScanChecked=Date.now();if(!ids.length)return;noScanBusy=true;var chunks=[];for(var i=0;i<ids.length&&i<100;i+=25)chunks.push(ids.slice(i,i+25));

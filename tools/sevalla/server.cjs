@@ -148,6 +148,8 @@ async function start(){
  require('../../netlify/functions/lib/autopilot.cjs').start();
  // Phone app: new-order alerts to the phones that turned them on in Management → Today (web-push.cjs).
  require('../../netlify/functions/lib/web-push.cjs').start();
+ // Replacement boxes: tracking email + app alert to the customer once UPS scans the box (replacement-notify.cjs, 5 Dec 2026).
+ { const rn=require('../../netlify/functions/lib/replacement-notify.cjs');rn.start();setTimeout(()=>rn.tick().catch(e=>console.error('replacement-notify',e.message)),60000).unref() }
  for(const sig of ['SIGTERM','SIGINT'])process.once(sig,()=>{server.close(()=>probe.end().finally(()=>process.exit(0)));setTimeout(()=>process.exit(1),15000).unref()});
 }
 if(require.main===module)start().catch(e=>{console.error(e.message);process.exitCode=1});

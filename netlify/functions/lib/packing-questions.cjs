@@ -14,6 +14,9 @@
 //   billing       Shippo refused for billing (one card)   → I fixed it, try now
 //   voided        old label voided, no label now          → Buy new label · Hold
 //   never_scanned label made, UPS never got the box       → It's here, ships today · Already dropped off · Can't find it (new label)
+//   missing_email a customer emailed about a missing, broken or wrong item and the email helper could not send the
+//                 replacement itself (or left it for Jonah)    → Sent it · Not needed (Jonah, 5 Dec 2026: "make sure the missing
+//                 item and stuff like that gets sent over to the packing area")
 // "Hold" adds a DO NOT SHIP staff note, which the label run already respects (a later "OK TO SHIP" note clears it).
 const {transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
@@ -30,7 +33,7 @@ const isLive=o=>o&&o.is_test===false&&!o.legacy_import&&!o.replacement&&!o.manua
 const days=t=>Math.max(1,Math.round((now()-t)/86400));
 
 // Every question that should be open right now, from the label run and the orders themselves.
-function wanted(orders,dl,manuals=[]){
+function wanted(orders,dl,manuals=[],inbox=[]){
  const out=[],by=new Map(orders.map(o=>[o.id,o])),ld=require('./label-deadline.cjs');
  const {todo,stopped}=ld.sort(orders);
  const today=dl&&dl.date===ld._et().date?dl:null;
@@ -55,13 +58,27 @@ function wanted(orders,dl,manuals=[]){
   if(!o.packed&&made>now()-7*86400)continue;
   if(/usps/i.test(String(sh.carrier||sh.carrier_name||sh.service||''))&&o.packed)continue;if(d.first_scan_at||d.delivered||t.first_scan_at||['in_transit','delivered','out_for_delivery'].includes(t.state)||['in_transit','delivered','out_for_delivery'].includes(d.state))continue;
   const c=o.customer||{};out.push({kind:'never_scanned',order_id:o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:'Label made '+days(made)+' day'+(days(made)===1?'':'s')+' ago and '+(sh.carrier_name||'UPS')+' never got the box. Where is it?',options:[{key:'here',label:'It’s here — ships today',style:'go'},{key:'dropped',label:'Already dropped off'},{key:'lost',label:'Can’t find it — new label',style:'warn'}],key:'never_scanned:'+o.id+':'+(o.label_gen||1)})}
+ // Missing / broken / wrong items from email that no replacement box covers yet: the email helper tried and was refused, or
+ // left it for Jonah. A replacement made since (by hand or by the helper) for that order closes it by itself.
+ const ITEM=/\b(missing|broke|broken|crack|cracked|leak|leaking|wrong (item|product|one)|did ?n[o']?t (get|receive|come)|never (got|received|came)|was ?n[o']?t in|not in (the|my) (box|package)|damaged|shattered)\b/i;
+ for(const r of inbox){if((r.at||0)<now()-4*86400)continue;const acts=r.actions||[];
+  if(acts.some(a=>a.tool==='ship_replacement'&&a.ok))continue;
+  const tried=acts.find(a=>a.tool==='ship_replacement'&&!a.ok);
+  if(!tried&&!(r.needs_jonah&&ITEM.test(String(r.question||'')+' '+String(r.reason||''))))continue;
+  const oid=String(tried?.order_id||(r.orders||[])[0]||'');const o=oid&&by.get(oid);
+  if(o&&(o.replacements||[]).some(x=>(x.created||0)>=(r.at||0)-600))continue;
+  if(oid&&manuals.some(m=>m.order_id===oid&&m.status!=='canceled'&&(m.created||0)>=(r.at||0)-600))continue;
+  const c=o?.customer||{},nm=r.name||c.name||r.to||'Customer';
+  out.push({kind:'missing_email',order_id:oid,name:nm,title:first(nm)+(where(c)?' · '+where(c):'')+(oid?' · '+oid:''),
+   body:'Emailed: “'+String(r.question||r.subject||'').replace(/\s+/g,' ').slice(0,150)+'” '+(tried?'Not sent by itself: '+String(tried.said||'').slice(0,110):'Left for you to decide.')+' Pack what is missing and send it.',
+   options:[{key:'sent',label:'Sent it',style:'go'},{key:'notneeded',label:'Not needed'}],key:'missing_email:'+String(r.id||r.in_reply_to||'').slice(0,60)})}
  return out}
 
 // Sync the stored questions with what is true now. New ones are announced once. Answered ones stay answered (snoozed)
 // until their "until"; one that is no longer true closes by itself.
 async function scan({notify=true}={}){
- const {orders,dl,manuals}=await transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline'),manuals:await s.list('manual_shipments')}));
- const want=wanted(orders,dl,manuals);
+ const {orders,dl,manuals,inbox}=await transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline'),manuals:await s.list('manual_shipments'),inbox:await s.list('inbox_replies').catch(()=>[])}));
+ const want=wanted(orders,dl,manuals,inbox);
  const fresh=await transaction(async s=>{const have=await s.list('packing_questions'),keys=new Set(want.map(w=>w.key)),out=[];
   for(const q of have){if(q.status==='open'&&!keys.has(q.key)){q.status='gone';q.closed_at=now();await s.put('packing_questions',q.id,q)}
    if(q.status!=='open'&&(q.closed_at||q.answered_at||0)<now()-14*86400)await s.remove('packing_questions',q.id)}
@@ -105,6 +122,8 @@ async function answer(id,key,who,h={}){
   const v=await require('./store-core.cjs').handle({path:'/admin/shippo/void-label',method:'POST',headers:h,body:{id:q.order_id,confirm:q.order_id}});if(v.status!==200)bad('Not voided: '+(v.body?.error||v.status),409);
   const o=await transaction(s=>s.get('orders',q.order_id)),svc=ld.defaultService(o),r=await shippo.buy(q.order_id,{manual:true,servicelevel:svc});
   said=r.status==='synced'?'Old label voided (Shippo refunds it). New '+(ld.NAME[svc]||svc)+' label bought; it prints by itself.':'Old label voided. New label not bought yet: '+(r.message||r.status)+' The 1–4 PM label run tries again.';until=now()+3*86400}
+ else if(key==='sent'&&q.kind==='missing_email'){said='OK, marked as sent.';until=now()+30*86400}
+ else if(key==='notneeded'&&q.kind==='missing_email'){said='OK, cleared.';until=now()+30*86400}
  else if(key==='shippo')return{ok:true,said:''};
  await transaction(async s=>{const x=await s.get('packing_questions',q.id);if(!x)return;Object.assign(x,{status:'answered',answer:key,by:who,answered_at:now(),until});await s.put('packing_questions',x.id,x)});
  return{ok:true,said}}

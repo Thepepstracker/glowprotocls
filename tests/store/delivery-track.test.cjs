@@ -20,3 +20,17 @@ test('delivered UPS and in-transit USPS come back with dates; saved on the order
 test('cached: a second look within 2 hours does not call Shippo again; delivered never re-checks even when forced',async()=>{const n=asked.length;await call('/admin/orders/track',{ids:['GLP-TRACK00001','GLP-TRACK00002']},admin);assert.equal(asked.length,n);
  await call('/admin/orders/track',{ids:['GLP-TRACK00001','GLP-TRACK00002'],force:true},admin);assert.equal(asked.length,n+1,'only the in-transit one is re-checked')});
 test('signed out is refused',async()=>{await assert.rejects(call('/admin/orders/track',{ids:['GLP-TRACK00001']}),/Sign in/)});
+
+// Replacement boxes (Jonah, 5 Dec 2026: "make sure the missing item and stuff like that gets sent over to the packing area"):
+// "<order>-R<n>" is checked with UPS by its own tracking number and saved on the replacement; Packed saves in the store too.
+test('a replacement box gets its own UPS check and its own Packed mark',async()=>{
+ await transaction(s=>s.put('orders','GLP-REPL00001',{id:'GLP-REPL00001',is_test:false,status:'shipped',created:1,customer:{name:'Esperanza'},items:[],tracking:'1ZORIGINAL',shipment:{carrier:'ups',tracking:'1ZORIGINAL'},
+  replacements:[{n:1,created:2,note:'1 KLOW 80 mg (missing from box)',tracking:'1Z3G52C30203364674',label_url:'https://x'}]}));
+ const n=asked.length;const r=(await call('/admin/orders/track',{ids:['GLP-REPL00001-R1','GLP-REPL00001-R9']},admin)).body.track;
+ assert.equal(r['GLP-REPL00001-R1'].state,'delivered');assert.equal(r['GLP-REPL00001-R9'],undefined,'no such replacement: skipped');
+ assert.ok(asked.slice(n).every(u=>u.includes('1Z3G52C30203364674')),'asked UPS about the replacement number, not the original');
+ let o=await transaction(s=>s.get('orders','GLP-REPL00001'));assert.equal(o.replacements[0].track.state,'delivered');assert.equal(o.track,undefined,'the order itself is untouched');
+ const p=(await call('/admin/order/packed',{id:'GLP-REPL00001-R1',packed:true,fp:'abc'},admin));assert.equal(p.status,200);assert.ok(p.body.packed.at);
+ o=await transaction(s=>s.get('orders','GLP-REPL00001'));assert.equal(o.replacements[0].packed.fp,'abc');assert.equal(o.packed,undefined);
+ await call('/admin/order/packed',{id:'GLP-REPL00001-R1',packed:false},admin);o=await transaction(s=>s.get('orders','GLP-REPL00001'));assert.equal(o.replacements[0].packed,undefined);
+ await assert.rejects(call('/admin/order/packed',{id:'GLP-REPL00001-R7',packed:true},admin),/Replacement not found/)});
