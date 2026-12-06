@@ -68,22 +68,24 @@ test('UPS: delivery date, a changed date, out for delivery and delivered each em
  Object.assign(process.env,{UPS_CLIENT_ID:'ups-id',UPS_CLIENT_SECRET:'ups-secret'});tracker._reset();
  const o=await paidOrder();sent=[];fakeNet(()=>[label(o)]);await shipping.syncShipments();sent=[];
  let answer,tokenCalls=0,trackCalls=0;
+ // Dates relative to today: only what is true now is emailed (5 Dec 2026).
+ const day=k=>new Date(Date.now()+k*86400000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}),U=k=>day(k).replace(/-/g,''),L=k=>tracker.longDate(day(k));
  const net=global.fetch;global.fetch=async(url,opts={})=>{
   if(url==='https://onlinetools.ups.com/security/v1/oauth/token'){tokenCalls++;assert.equal(opts.headers.Authorization,'Basic '+Buffer.from('ups-id:ups-secret').toString('base64'));assert.equal(opts.body,'grant_type=client_credentials');return{ok:true,json:async()=>({access_token:'tok',expires_in:'14399'})}}
   if(url.startsWith('https://onlinetools.ups.com/api/track/v1/details/1Z999AA10123456784')){trackCalls++;assert.equal(opts.headers.Authorization,'Bearer tok');assert.ok(opts.headers.transId&&opts.headers.transactionSrc);return{ok:true,json:async()=>answer}}
   return net(url,opts)};
  const step=async a=>{answer=a;await transaction(async s=>{const c=await s.get('orders',o.id);c.delivery={...(c.delivery||{}),next_check:0};await s.put('orders',o.id,c)});return tracker.refreshDue(8)};
  await step(ups({type:'M',description:'Shipper created a label, UPS has not received the package yet.'}));assert.equal(sent.length,0,'label only: nothing new to say');
- await step(ups({type:'I',description:'Departed from Facility'},[{type:'SDD',date:'20261013'}],{type:'EOD'}));
- assert.equal(sent.length,1);assert.equal(sent[0].subject,'Arriving Tuesday, October 13 · Glow Lab '+o.id);assert.match(sent[0].text,/Delivery date: Tuesday, October 13 \(by end of day\)/);
- await step(ups({type:'I',description:'Arrived at Facility'},[{type:'SDD',date:'20261013'}]));assert.equal(sent.length,1,'same date: no repeat');
- await step(ups({type:'I',description:'Delay'},[{type:'SDD',date:'20261013'},{type:'RDD',date:'20261014'}]));
- assert.equal(sent.length,2);assert.match(sent[1].subject,/^New delivery date: Wednesday, October 14/);assert.match(sent[1].text,/It was Tuesday, October 13\./);
- await step(ups({type:'O',description:'Out For Delivery Today'},[{type:'RDD',date:'20261014'}],{type:'EDW',startTime:'140000',endTime:'180000'}));
+ await step(ups({type:'I',description:'Departed from Facility'},[{type:'SDD',date:U(1)}],{type:'EOD'}));
+ assert.equal(sent.length,1);assert.equal(sent[0].subject,'Arriving '+L(1)+' · Glow Lab '+o.id);assert.ok(sent[0].text.includes('Delivery date: '+L(1)+' (by end of day)'));
+ await step(ups({type:'I',description:'Arrived at Facility'},[{type:'SDD',date:U(1)}]));assert.equal(sent.length,1,'same date: no repeat');
+ await step(ups({type:'I',description:'Delay'},[{type:'SDD',date:U(1)},{type:'RDD',date:U(0)}]));
+ assert.equal(sent.length,2);assert.ok(sent[1].subject.startsWith('New delivery date: '+L(0)));assert.ok(sent[1].text.includes('It was '+L(1)+'.'));
+ await step(ups({type:'O',description:'Out For Delivery Today'},[{type:'RDD',date:U(0)}],{type:'EDW',startTime:'140000',endTime:'180000'}));
  assert.equal(sent.length,3);assert.match(sent[2].subject,/^Out for delivery today/);assert.match(sent[2].text,/between 2:00 PM and 6:00 PM/);
- await step(ups({type:'O',description:'Out For Delivery Today'},[{type:'RDD',date:'20261014'}]));assert.equal(sent.length,3,'out for delivery only once');
- await step(ups({type:'D',description:'Delivered'},[{type:'DEL',date:'20261014'}],{type:'DEL',endTime:'143500'},{deliveryInformation:{location:'Front Door'}}));
- assert.equal(sent.length,4);assert.match(sent[3].subject,/^Delivered/);assert.match(sent[3].text,/delivered your package for order GLP-NOTIFY\d+ on Wednesday, October 14 at 2:35 PM/);assert.match(sent[3].text,/Left at: Front Door/);
+ await step(ups({type:'O',description:'Out For Delivery Today'},[{type:'RDD',date:U(0)}]));assert.equal(sent.length,3,'out for delivery only once');
+ await step(ups({type:'D',description:'Delivered'},[{type:'DEL',date:U(0)}],{type:'DEL',endTime:'143500'},{deliveryInformation:{location:'Front Door'}}));
+ assert.equal(sent.length,4);assert.match(sent[3].subject,/^Delivered/);assert.match(sent[3].text,/delivered your package for order GLP-NOTIFY\d+ on \S+, \S+ \d+ at 2:35 PM/);assert.ok(sent[3].text.includes(L(0)));assert.match(sent[3].text,/Left at: Front Door/);
  const before=trackCalls;await step(ups({type:'D'}));assert.equal(trackCalls,before,'delivered orders are not checked again');
  assert.equal(tokenCalls,1,'UPS sign-in is reused');
  const saved=await get(o.id);assert.equal(saved.status,'shipped');assert.equal(saved.delivery.state,'delivered');
@@ -97,3 +99,29 @@ test('UPS statuses are read into plain states',()=>{
  assert.equal(tracker.readUps({currentStatus:{type:'I',description:'Out For Delivery Today'}}).state,'out_for_delivery');
  assert.equal(tracker.readUps({currentStatus:{type:'I'},deliveryDate:[{type:'DEL',date:'20261001'}]}).state,'delivered');
 });
+
+// Shippo tracking when the UPS keys are missing, and only true-now emails (Jonah, 5 Dec 2026: "the accuracy of when they get
+// the emails is 100%").
+test('without UPS keys, Shippo tracking runs the same emails; old facts are saved without an email',async()=>{
+ process.env.SHIPPO_API_TOKEN='shippo_live_fixturetokenfixturetoken';
+ const S=t=>Math.floor(Date.now()/1000)+t;let answer;tracker._setShippoTrack(async()=>answer);
+ const step=async(id,a)=>{answer=a;await transaction(async s=>{const c=await s.get('orders',id);c.delivery={...(c.delivery||{}),next_check:0};await s.put('orders',id,c)});return tracker.refreshDue(8)};
+ const o=await paidOrder();sent=[];fakeNet(()=>[label(o)]);await shipping.syncShipments();sent=[];
+ await step(o.id,{state:'pre_transit',status:'PRE_TRANSIT',details:'Label created',eta:S(3*86400)});assert.equal(sent.length,0,'label only: no date promised before UPS has the box');
+ await step(o.id,{state:'in_transit',status:'TRANSIT',details:'Departed from facility',eta:S(86400),last_at:S(-3600)});assert.equal(sent.length,1);assert.match(sent[0].subject,/^Arriving /);
+ await step(o.id,{state:'in_transit',status:'TRANSIT',sub:'out_for_delivery',details:'Out For Delivery Today',eta:S(86400),last_at:S(-60)});assert.equal(sent.length,2);assert.match(sent[1].subject,/^Out for delivery today/);
+ await step(o.id,{state:'delivered',status:'DELIVERED',details:'Delivered',delivered_at:S(-30),last_at:S(-30)});assert.equal(sent.length,3);assert.match(sent[2].subject,/^Delivered/);
+ assert.equal((await get(o.id)).delivery.state,'delivered');
+ // A package first seen days after it arrived: saved as delivered, no late "Delivered" email; an out-for-delivery scan from an earlier day: no email.
+ const old=await paidOrder();fakeNet(()=>[label(old)]);await shipping.syncShipments();sent=[];
+ await step(old.id,{state:'in_transit',status:'TRANSIT',sub:'out_for_delivery',details:'Out For Delivery',last_at:S(-3*86400),eta:S(-3*86400)});assert.equal(sent.length,0,'old out-for-delivery scan, past date: nothing');
+ await step(old.id,{state:'delivered',status:'DELIVERED',details:'Delivered',delivered_at:S(-4*86400),last_at:S(-4*86400)});assert.equal(sent.length,0,'delivered 4 days ago: saved quietly');
+ const x=await get(old.id);assert.equal(x.delivery.delivered,true);assert.match(x.delivery.quiet,/before tracking/);
+ delete process.env.SHIPPO_API_TOKEN;
+});
+test('Shippo answers are read into the same plain states',()=>{
+ assert.equal(tracker.readShippo({state:'in_transit',sub:'out_for_delivery'}).state,'out_for_delivery');
+ assert.equal(tracker.readShippo({state:'in_transit',details:'Out For Delivery Today'}).state,'out_for_delivery');
+ assert.equal(tracker.readShippo({state:'pre_transit',eta:1}).state,'label_created');assert.equal(tracker.readShippo({state:'pre_transit',eta:1893456000}).scheduled_date,null,'no date before UPS has it');
+ assert.equal(tracker.readShippo({state:'unknown'}).state,'not_found');
+ const d=tracker.readShippo({state:'delivered',delivered_at:1796500000});assert.equal(d.state,'delivered');assert.match(d.delivered_date,/^\d{4}-\d{2}-\d{2}$/);assert.ok(d.delivered_time)});

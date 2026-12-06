@@ -63,7 +63,8 @@ async function reorders(limit=25,t=Date.now()){const why=ready();if(why)return{s
  const jobs=await transaction(async s=>{const orders=(await list(s,'orders')).filter(o=>o.is_test===false&&(o.brand||'glow')==='glow'&&o.customer?.email);
   const subs=new Set((await s.list('subscriptions')).filter(x=>['active','paused','pending_first_payment'].includes(x.status)).map(x=>lower(x.customer?.email)));
   const latest=new Map();for(const o of orders){if(['canceled','expired'].includes(o.status))continue;const k=lower(o.customer.email),p=latest.get(k);if(!p||(o.created||0)>(p.created||0))latest.set(k,o)}
-  const due=[...latest.values()].filter(o=>['paid','shipped'].includes(o.status)&&!o.subscription_id&&!o.reorder_reminded_at&&(o.items||[]).length&&ts-(o.created||0)>=RULES.reorder_after_days*DAY&&ts-(o.created||0)<=RULES.reorder_max_days*DAY&&!subs.has(lower(o.customer.email))).sort((a,b)=>(a.created||0)-(b.created||0));
+  // "Ready to restock?" only once their last order has actually arrived (5 Dec 2026): never to someone still waiting on it.
+  const due=[...latest.values()].filter(o=>o.status==='shipped'&&!!deliveredOn(o)&&!o.subscription_id&&!o.reorder_reminded_at&&(o.items||[]).length&&ts-(o.created||0)>=RULES.reorder_after_days*DAY&&ts-(o.created||0)<=RULES.reorder_max_days*DAY&&!subs.has(lower(o.customer.email))).sort((a,b)=>(a.created||0)-(b.created||0));
   const out=[];for(const lite of due){if(out.length>=limit)break;const o=await s.get('orders',lite.id);if(!o||o.reorder_reminded_at||await suppressed(s,o.customer.email))continue;
    const {items}=await bagItems(s,o.items);if(!items.length){o.reorder_reminded_at=ts;o.reorder_skipped='nothing in stock';await s.put('orders',o.id,o);continue}
    const copy=reorderEmail({name:o.customer.name,date:longDate(o.created),weeks:Math.max(4,Math.round((ts-o.created)/(7*DAY))),items});
@@ -90,8 +91,13 @@ async function bags(limit=25,t=Date.now()){const why=ready();if(why)return{statu
 // Words that usually mean a health or use claim. Reviews are only ever shown after the owner approves them; these are flagged.
 const FLAG=/\b(inject\w*|dos(?:e|es|ed|ing|age)|mcg|iu|weight|lbs?|pounds?|lost|fat|muscle|pain|heal\w*|cur(?:e|ed|es)|sleep\w*|energy|skin|wrinkle\w*|acne|hair|libido|tan(?:ned|ning)?|appetite|results?|side ?effects?|felt|feel(?:s|ing)?|body|recover\w*|inflam\w*|diabet\w*|doctor|treat\w*|symptom\w*|cycle|stack(?:ed|ing)?)\b/gi;
 function flagsOf(text){return [...new Set((String(text).match(FLAG)||[]).map(w=>w.toLowerCase()))].slice(0,12)}
-function reviewDue(o,today){if(o.status!=='shipped'||o.review_requested_at)return false;const d=o.delivery?.delivered_date,sd=o.shipment?.ship_date;if(!d&&!sd)return false;
- if(sd&&dayDiff(sd,today)>RULES.review_max_days)return false;return d?dayDiff(d,today)>=RULES.review_after_delivered_days:dayDiff(sd,today)>=RULES.review_after_shipped_days}
+// The email says "Your order has arrived", so it goes only after UPS confirms the delivery (5 Dec 2026: "the accuracy of when
+// they get the emails is 100%"). It used to go 7 days after shipping when no delivery was on record, which reached people whose
+// box had not arrived, or had not even gone out yet.
+function deliveredOn(o){const d=o.delivery||{},t=o.track||{};if(d.delivered_date)return d.delivered_date;
+ if(t.state==='delivered'&&t.delivered_at)return new Date(t.delivered_at*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'});return null}
+function reviewDue(o,today){if(o.status!=='shipped'||o.review_requested_at)return false;const d=deliveredOn(o),sd=o.shipment?.ship_date;if(!d)return false;
+ if(sd&&dayDiff(sd,today)>RULES.review_max_days)return false;if(dayDiff(d,today)>RULES.review_max_days)return false;return dayDiff(d,today)>=RULES.review_after_delivered_days}
 async function reviews(limit=20,t=Date.now()){const why=ready();if(why)return{status:why,sent:0};const h=etHour(t);if(h<10||h>=19)return{status:'quiet_hours',sent:0};const ts=Math.floor(t/1000),today=etDay(t);
  const jobs=await transaction(async s=>{const due=(await list(s,'orders')).filter(o=>o.is_test===false&&(o.brand||'glow')==='glow'&&o.customer?.email&&reviewDue(o,today)).sort((a,b)=>(a.created||0)-(b.created||0)),out=[],asked=new Set();
   for(const lite of due){if(out.length>=limit)break;const o=await s.get('orders',lite.id),k=lower(o.customer.email);if(!o||!reviewDue(o,today)||asked.has(k))continue;const p=await prefs(s,k);

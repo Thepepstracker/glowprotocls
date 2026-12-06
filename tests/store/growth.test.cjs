@@ -17,7 +17,9 @@ test('setup',async()=>{await transaction(seed);[P,Q]=await transaction(async s=>
  const ps=(await s.list('products')).filter(x=>x.active&&x.price>=2000&&!(x.components||[]).length&&!x.stock_pool&&!x.max_order_quantity).slice(0,2);for(const p of ps){p.stock=20;await s.put('products',p.id,p)}return ps})});
 
 test('reorder reminder: one email ~30 days after the last order, a one-tap link that refills the bag, never twice, never to subscribers or the unsubscribed',async()=>{
- await order('GLP-RE0000001',{created:nowS()-35*DAY});await order('GLP-RE0000002',{created:nowS()-10*DAY,customer:{name:'Fresh',email:'fresh@example.test'}});await order('GLP-RE0000003',{created:nowS()-200*DAY,customer:{name:'Old',email:'old@example.test'}});
+ await order('GLP-RE0000001',{created:nowS()-35*DAY,status:'shipped',delivery:{delivered:true,delivered_date:etDay(30)},review_requested_at:nowS()-25*DAY});
+ // 35 days since a paid order that has not arrived (or not shipped): no "Ready to restock?" (5 Dec 2026).
+ await order('GLP-RE0000007',{created:nowS()-35*DAY,status:'paid',customer:{name:'Waiting',email:'waiting@example.test'}});await order('GLP-RE0000008',{created:nowS()-35*DAY,status:'shipped',customer:{name:'Transit',email:'transit@example.test'}});await order('GLP-RE0000002',{created:nowS()-10*DAY,customer:{name:'Fresh',email:'fresh@example.test'}});await order('GLP-RE0000003',{created:nowS()-200*DAY,customer:{name:'Old',email:'old@example.test'}});
  await order('GLP-RE0000004',{created:nowS()-40*DAY,customer:{name:'Sub Scriber',email:'sub@example.test'}});await transaction(s=>s.put('subscriptions','SUB-AAAA0001',{id:'SUB-AAAA0001',status:'active',customer:{email:'sub@example.test'}}));
  sent.length=0;const r=await growth.reorders(25,noon());assert.equal(r.sent,1,'only Rae is due');const m=sent[0];assert.equal(m.to[0],'rae@example.test');assert.match(m.subject,/Ready to restock/);assert.match(m.text,/× 2/);assert.match(m.text,/Subscribe & save/);
  assert.match(m.text,/Unsubscribe from these emails: http:\/\/127\.0\.0\.1:8787\/api\/unsubscribe\//);assert.match(m.text,/PO Box 1, Canton, GA 30114/);assert.match(m.html,/Unsubscribe from these emails/);
@@ -69,10 +71,13 @@ test('account Reorder button: only your own orders',async()=>{const A=await acco
  await assert.rejects(call('/account/reorder',{id:'GLP-RE0000002'},A.cookie),e=>e.status===404,'someone else’s order');await assert.rejects(call('/account/reorder',{id:'GLP-RE0000001'}),e=>e.status===401)});
 
 test('reviews: asked after delivery, owner approves before anything shows, health words flagged, one per order',async()=>{
- await order('GLP-RV0000001',{status:'shipped',created:nowS()-12*DAY,shipment:{ship_date:etDay(9)},customer:{name:'Vera Viewer',email:'vera@example.test',state:'TX'}});
+ await order('GLP-RV0000001',{status:'shipped',created:nowS()-12*DAY,shipment:{ship_date:etDay(9)},track:{state:'delivered',delivered_at:nowS()-4*DAY},customer:{name:'Vera Viewer',email:'vera@example.test',state:'TX'}});
+ // Shipped 9 days ago but no delivery on record: the email says "has arrived", so it is not sent (5 Dec 2026).
+ await order('GLP-RV0000004',{status:'shipped',created:nowS()-12*DAY,shipment:{ship_date:etDay(9)},customer:{name:'Not Yet',email:'notyet@example.test'}});
  await order('GLP-RV0000002',{status:'shipped',created:nowS()-3*DAY,shipment:{ship_date:etDay(2)},customer:{name:'Too Soon',email:'soon@example.test'}});
  await order('GLP-RV0000003',{status:'shipped',created:nowS()-6*DAY,shipment:{ship_date:etDay(5)},delivery:{state:'delivered',delivered_date:etDay(3)},customer:{name:'Del Ivered',email:'del@example.test'}});
  sent.length=0;assert.equal((await growth.reviews(25,noon())).sent,2);assert.equal((await growth.reviews(25,noon())).sent,0,'once');
+ assert.ok(!sent.some(x=>x.to[0]==='notyet@example.test'),'no review email before UPS confirms the delivery');
  const m=sent.find(x=>x.to[0]==='vera@example.test');assert.match(m.subject,/How did we do/);const ref=m.text.match(/\?review=([^\s]+)/)[1];
  const load=(await call('/review/load',{ref})).body;assert.equal(load.first_name,'Vera');assert.equal(load.done,false);
  await assert.rejects(call('/review/submit',{ref,rating:7}),e=>e.status===400);

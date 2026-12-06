@@ -42,3 +42,12 @@ test('Autopilot starts OFF; staff can view but only the owner can switch; collec
  const later=T+2*DAY+3600;const r2=await ap.collect(10,later);assert.equal(r2.sent,3,'D1 gets day 3, D4 the last reminder, NEW its day-1 reminder');assert(sent.slice(-3).some(x=>/^Last reminder/.test(x.subject)));
  await call('/admin/autopilot',{task:'collect',on:false},owner);assert.equal((await call('/admin/autopilot',undefined,owner)).body.tasks.find(t=>t.key==='collect').on,false);
 });
+
+// "We have not received your payment" never goes to someone who paid on another order since (5 Dec 2026).
+test('payment reminder skips an unpaid checkout when the same person paid on a newer order',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-DUPUNPAID1',order('GLP-DUPUNPAID1',1.2,{customer:{name:'Dee Dupe',email:'dee@example.test'}}));
+  await s.put('orders','GLP-DUPPAID001',{...order('GLP-DUPPAID001',1,{customer:{name:'Dee Dupe',email:'DEE@example.test'}}),status:'paid',paid:T-DAY});
+  await s.put('orders','GLP-LONEUNPAID',order('GLP-LONEUNPAID',1.2,{customer:{name:'Lone Buyer',email:'lone@example.test'}}))});
+ const r=await ap.collect(10,T);const jobs=(await transaction(s=>s.list('email_outbox'))).map(j=>j.id);
+ assert.ok(jobs.some(id=>id.startsWith('auto-collect-GLP-LONEUNPAID-')),'a real unpaid order still gets its reminder');
+ assert.ok(!jobs.some(id=>id.startsWith('auto-collect-GLP-DUPUNPAID1-')),'paid on a newer order: no reminder');assert.equal(r.sent,1)});

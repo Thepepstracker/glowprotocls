@@ -75,6 +75,25 @@ async function upsTrack(number){
  return readUps(pkg);
 }
 
+// ---------- Shippo tracking (5 Dec 2026) ----------
+// The UPS Track API keys were never set on Sevalla, so this job answered "not configured" and no customer got an
+// arriving, out-for-delivery or delivered email (Jonah, 5 Dec 2026: "make sure that's working … the accuracy of when they
+// get the emails is 100%"). Shippo (already set up for labels) reads the same UPS scans, so it is used when the UPS keys
+// are missing.
+const etDate=t=>t?new Date(t*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}):null;
+const etTime=t=>t?new Date(t*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}):null;
+function readShippo(t){
+ const out=t.state==='delivered'?'delivered':(t.sub==='out_for_delivery'||/out for delivery/i.test(t.details||''))&&t.state!=='exception'?'out_for_delivery'
+  :t.state==='in_transit'?'in_transit':t.state==='pre_transit'?'label_created':t.state==='exception'?'exception':'not_found';
+ return{state:out,source:'shippo',status_text:String(t.details||'').slice(0,160),scheduled_date:out==='in_transit'||out==='out_for_delivery'?etDate(t.eta):null,rescheduled:false,window:'',
+  delivered_date:out==='delivered'?etDate(t.delivered_at||t.last_at):null,delivered_time:out==='delivered'?etTime(t.delivered_at||t.last_at):null,delivered_location:'',last_location:String(t.location||'').slice(0,80),
+  last_at:t.last_at||null,checked_at:now()};
+}
+let shippoTrack=(c,n)=>require('./shippo.cjs').track(c,n);
+const shippoReady=()=>!!process.env.SHIPPO_API_TOKEN;
+const trackingReady=()=>upsConfigured()||shippoReady();
+async function trackPackage(number){return upsConfigured()?upsTrack(number):readShippo(await shippoTrack('ups',number))}
+
 // ---------- customer emails ----------
 const longDate=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'}):''};
 const first=o=>String(o.customer?.name||'').trim().split(/\s+/)[0]||'there';
@@ -99,10 +118,15 @@ const queueDelivered=(s,o,d)=>send(s,o,'order-delivered-'+o.id,'order_delivered'
 async function applyUps(s,o,d){
  const prev=o.delivery||{},jobs=[];
  o.delivery={...prev,...d,emailed_date:prev.emailed_date||null,first_scan_at:prev.first_scan_at||(['in_transit','out_for_delivery','delivered','exception'].includes(d.state)?now():null)};
- if(d.state==='delivered'){o.delivery.delivered=true;jobs.push(await queueDelivered(s,o,d))}
+ // Only what is true right now is emailed (5 Dec 2026): "delivered" only for a delivery today or yesterday, "out for
+ // delivery" only on the day of that scan, a delivery date only once UPS has the box and only for today or later.
+ // Older facts (the first check of a package that already arrived days ago) are saved quietly.
+ const today=todayET(),yesterday=new Date(Date.now()-86400000).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+ if(d.state==='delivered'){o.delivery.delivered=true;if(d.delivered_date&&d.delivered_date>=yesterday)jobs.push(await queueDelivered(s,o,d));else o.delivery.quiet='delivered before tracking saw it'}
  else{
-  if(d.scheduled_date&&d.scheduled_date!==prev.emailed_date&&(prev.date_emails||0)<4){jobs.push(await queueEta(s,o,d));o.delivery.emailed_date=d.scheduled_date;o.delivery.date_emails=(prev.date_emails||0)+1}
-  if(d.state==='out_for_delivery')jobs.push(await queueOut(s,o,d));
+  const moving=d.state==='in_transit'||d.state==='out_for_delivery';
+  if(moving&&d.scheduled_date&&d.scheduled_date>=today&&d.scheduled_date!==prev.emailed_date&&(prev.date_emails||0)<4){jobs.push(await queueEta(s,o,d));o.delivery.emailed_date=d.scheduled_date;o.delivery.date_emails=(prev.date_emails||0)+1}
+  if(d.state==='out_for_delivery'&&(!d.last_at||etDate(d.last_at)===today))jobs.push(await queueOut(s,o,d));
  }
  return jobs.filter(Boolean);
 }
@@ -117,14 +141,14 @@ function nextCheck(o,d){
 const trackable=o=>o?.is_test===false&&o.status==='shipped'&&o.shipment?.carrier==='ups'&&!!o.shipment.tracking&&!o.delivery?.delivered&&(o.shipment.label_created_at||0)>now()-30*86400;
 async function refreshOne(id){
  const o=await transaction(s=>s.get('orders',id));if(!trackable(o))return{status:'skipped'};
- let d;try{d=await upsTrack(o.shipment.tracking)}catch(e){await transaction(async s=>{const c=await s.get('orders',id);if(c){c.delivery={...(c.delivery||{}),error:e.message,next_check:now()+30*60,checked_at:now()};await s.put('orders',id,c)}});return{status:'error',message:e.message}}
+ let d;try{d=await trackPackage(o.shipment.tracking)}catch(e){await transaction(async s=>{const c=await s.get('orders',id);if(c){c.delivery={...(c.delivery||{}),error:e.message,next_check:now()+30*60,checked_at:now()};await s.put('orders',id,c)}});return{status:'error',message:e.message}}
  let jobs=[];
  await transaction(async s=>{const c=await s.get('orders',id);if(!trackable(c)||c.shipment.tracking!==o.shipment.tracking)return;jobs=await applyUps(s,c,d);c.delivery.error='';c.delivery.next_check=nextCheck(c,d);await s.put('orders',id,c)});
  for(const j of jobs)await emails.safeDispatch(j);
  return{status:d.state};
 }
 async function refreshDue(limit=8){
- if(!upsConfigured())return{status:'not_configured',processed:0};
+ if(!trackingReady())return{status:'not_configured',processed:0};
  const due=await transaction(async s=>(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(trackable).filter(o=>(o.delivery?.next_check||0)<=now()).sort((a,b)=>(a.delivery?.next_check||0)-(b.delivery?.next_check||0)).slice(0,limit).map(o=>o.id));
  const results=await Promise.all(due.map(refreshOne));
  return{processed:due.length,results};
@@ -133,4 +157,4 @@ async function refreshDue(limit=8){
 const noScan=o=>o?.status==='shipped'&&o.shipment?.carrier==='ups'&&!o.delivery?.first_scan_at&&(o.shipment.label_created_at||0)<now()-26*3600;
 // From a label bought through Shippo (shippo.cjs passes the carrier, service token and label details).
 const fromShippo=(carrier,service,tracking,extra={})=>shipment(carrier,service,tracking,extra);
-module.exports={CARRIERS,carrierOf,serviceName,cleanTracking,fromShipStation,fromManual,fromShippo,upsConfigured,upsTrack,readUps,applyUps,refreshOne,refreshDue,trackable,noScan,viewLink,longDate,_reset:()=>{upsToken=null}};
+module.exports={readShippo,trackPackage,trackingReady,_setShippoTrack:f=>{shippoTrack=f},CARRIERS,carrierOf,serviceName,cleanTracking,fromShipStation,fromManual,fromShippo,upsConfigured,upsTrack,readUps,applyUps,refreshOne,refreshDue,trackable,noScan,viewLink,longDate,_reset:()=>{upsToken=null}};
