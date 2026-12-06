@@ -92,7 +92,7 @@ async function levels({t=now(),cache,push,force=false,ga=(p,b,m)=>require('./goa
  const cfg=await settings();const changed=[];
  await transaction(async s=>{for(const a of (cache.affiliates||[]).filter(a=>a.status==='approved')){const r=await ensure(s,a,t);const lv=levelFor(sold(cache.orders||[],a.id,last));
   const before=r.level;r.level=lv.id;r.level_month=month;r.last_month_cents=sold(cache.orders||[],a.id,last);r.last_month_orders=(cache.orders||[]).filter(o=>o.affiliate_id===a.id&&o.status!=='rejected'&&monthOf(o.created)===last).length;
-  r.plan={kind:planKind(r.last_month_cents,r.last_month_orders),month};if(before!==lv.id)changed.push({gid:a.id,name:a.name,from:before,to:lv.id,up:LEVELS.findIndex(x=>x.id===lv.id)>LEVELS.findIndex(x=>x.id===before)});await s.put('influencers',r.id,r)}
+  r.plan={kind:planKind(r.last_month_cents,r.last_month_orders),month};/* re-applied as experienced: skip the basics */if(r.plan.kind==='foundation'&&r.experience==='pro')r.plan.kind='momentum';if(before!==lv.id)changed.push({gid:a.id,name:a.name,from:before,to:lv.id,up:LEVELS.findIndex(x=>x.id===lv.id)>LEVELS.findIndex(x=>x.id===before)});await s.put('influencers',r.id,r)}
   await s.put('integrations','inf_levels',{id:'inf_levels',month,at:now(),changed:changed.length})});
  const applied=[];if(cfg.auto_commission)for(const c of changed){try{await ga('/admin/affiliates/'+c.gid,{commission:{type:'percentage',amount:levelById(c.to).pct,on:'order'}},'PATCH');applied.push(c.gid)}catch(err){c.error=String(err.message).slice(0,120)}}
  for(const c of changed.filter(c=>c.up)){try{await push.sendTo('partner_push_subs',x=>x.gid===c.gid,{title:'You reached '+levelById(c.to).name+' ✨',body:levelById(c.to).perks.slice(0,2).join(' · '),url:'/store-next/partners.html?app=1',tag:'inf-level'})}catch{}}
@@ -137,7 +137,8 @@ async function redeem(a,b,t=now()){const rw=REWARDS.find(x=>x.id===b.id);if(!rw)
 // (New-sale alerts already come from partner-push.cjs; points show up in the app.)
 async function partnerRoute(path,body,acct){if(acct.program==='zader')fail('Glow Influencers is for Glow Lab.',400);const cache=await require('./partners.cjs').refresh(false).catch(()=>({orders:[],affiliates:[]}));
  const g=(cache.affiliates||[]).find(x=>x.id===acct.id)||{},a={...g,id:acct.id,name:g.name||acct.name,email:g.email||acct.email};
- if(path==='/partner/inf')return view(a,cache);if(path==='/partner/inf/check')return check(a,body);if(path==='/partner/inf/seen')return seenValues(a);if(path==='/partner/inf/redeem')return redeem(a,body);fail('Endpoint not found.',404)}
+ if(path==='/partner/inf/renew')return require('./influencer-renewal.cjs').appSubmit(acct.id,body);
+ if(path==='/partner/inf')return{...await view(a,cache),renewal:await require('./influencer-renewal.cjs').appState(acct.id)};if(path==='/partner/inf/check')return check(a,body);if(path==='/partner/inf/seen')return seenValues(a);if(path==='/partner/inf/redeem')return redeem(a,body);fail('Endpoint not found.',404)}
 
 // ---- Management ----
 async function adminView(){const cache=await require('./partners.cjs').refresh(false).catch(()=>({orders:[],affiliates:[]})),t=now(),month=monthOf(t);
@@ -147,6 +148,7 @@ async function adminView(){const cache=await require('./partners.cjs').refresh(f
    open:reqs.filter(q=>q.status==='open').slice(0,100),recent:reqs.filter(q=>q.status!=='open').slice(0,30),
    leaders:infs.map(r=>({gid:r.id,name:r.name,level:r.level,points:r.points||0,month_cents:sold(cache.orders||[],r.id,month)})).sort((a,b)=>b.month_cents-a.month_cents).slice(0,10)}})}
 async function adminRoute(path,body,method,who,isOwner){
+ if(path.startsWith('/admin/partners/influencers/renewals'))return require('./influencer-renewal.cjs').adminRoute(path,body,method,who,isOwner); // re-applications (influencer-renewal.cjs)
  if(path==='/admin/partners/influencers'&&method==='GET')return adminView();if(method!=='POST')fail('Endpoint not found.',404);
  if(path==='/admin/partners/influencers/done')return transaction(async s=>{const q=await s.get('inf_requests',String(body.id||'').slice(0,80));if(!q)fail('That request is gone.',404);q.status='done';q.done_by=who;q.done_at=now();await s.put('inf_requests',q.id,q);return{ok:true}});
  if(path==='/admin/partners/influencers/settings'){if(!isOwner)fail('Only the owner can change this.',403);return transaction(async s=>{const c=await s.get('settings','influencer_program')||{id:'influencer_program'};c.auto_commission=body.auto_commission===true;c.by=who;c.at=now();await s.put('settings','influencer_program',c);return{ok:true,auto_commission:c.auto_commission}})}

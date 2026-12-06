@@ -171,13 +171,14 @@ function onboard(){const S2=slides(),i=Math.min(INF.step,S2.length-1),x=S2[i];le
  const b=$$('#infBack');if(b)b.onclick=()=>{INF.step--;onboard()};document.body.style.overflow='hidden';$$('#infNext').focus()}
 
 // ---------- paint into the page ----------
-INF.paint=()=>{const home=$$('#inf-home');if(home)home.innerHTML=hero()+deck();const r=$$('#inf-rise');if(r)r.innerHTML=rise();const me=$$('#inf-me');if(me)me.innerHTML=values();
+INF.paint=()=>{const home=$$('#inf-home');if(home)home.innerHTML=renewBanner()+hero()+deck();const r=$$('#inf-rise');if(r)r.innerHTML=rise();const me=$$('#inf-me');if(me)me.innerHTML=values();
  const rt=$$('#infRetry');if(rt)rt.onclick=()=>INF.load(true);const al=$$('#infAllLed');if(al)al.onclick=()=>{INF.allLed=true;INF.paint()};const w=$$('#infWelcome');if(w)w.onclick=()=>{INF.step=0;onboard()};
  if(INF.d&&!INF.d.seen_values&&!$$('#infOn')&&!INF.shown){INF.shown=true;INF.step=0;onboard()}};
 INF.afterRender=()=>{INF.paint();INF.load()};
+const _paint=INF.paint;INF.paint=()=>{_paint();renewGate()};
 
 document.addEventListener('click',async e=>{
- const c=e.target.closest('[data-deck]');if(c&&INF.d){INF.deck=(INF.deck+1)%INF.d.advice.length;try{window.buzz&&buzz()}catch{}const home=$$('#inf-home');if(home)home.innerHTML=hero()+deck();return}
+ const c=e.target.closest('[data-deck]');if(c&&INF.d){INF.deck=(INF.deck+1)%INF.d.advice.length;try{window.buzz&&buzz()}catch{}const home=$$('#inf-home');if(home)home.innerHTML=renewBanner()+hero()+deck();return}
  const t=e.target.closest('[data-task]');if(t&&INF.d&&INF.d.plan){const i=Number(t.dataset.task),on=!INF.d.plan.done[i];t.disabled=true;try{const r=await api('/partner/inf/check',{task:i,done:on});INF.d.plan.done=r.done;INF.d.points.balance=r.balance;try{window.buzz&&buzz()}catch{}if(r.bonus){window.toast&&toast('A full week ✨ +'+r.bonus+' points');window.celebrate&&celebrate();INF.load(true)}}catch(x){window.toast&&toast(x.message)}INF.paint();return}
  const rd=e.target.closest('[data-redeem]');if(rd&&INF.d)return redeemSheet(INF.d.points.rewards.find(r=>r.id===rd.dataset.redeem))});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('[data-deck]')){e.preventDefault();e.target.click()}});
@@ -194,4 +195,61 @@ function redeemSheet(r){if(!r)return;const el=document.createElement('div');el.c
     :`<h3>Request sent ✨</h3><p>${r.id==='film'?'The team will pick your product and send it to you. We’ll email you when it ships.':'Heather’s team has your request. We’ll let you know when your shout-out is planned.'}</p><button style="width:100%" id="infX2">Done</button>`;
    el.querySelector('#infX2').onclick=close;INF.load(true)}
   catch(x){el.querySelector('.err').textContent=x.message;b.disabled=false}}}
+
+// ---------- the new application (current affiliates, Dec 2026) ----------
+// In the app: a card on Home until it is in; after the deadline the app shows only the form. From the email link
+// (#renew=<id>.<token>) the same form opens on its own page, no sign-in needed.
+const RW_CSS=`.inf-rw-card{border-radius:22px;padding:16px;margin:0 0 14px;background:linear-gradient(135deg,#fff8e6,#fff);border:1px solid #ecd9a8}
+.inf-rw-card b{display:block;font-family:Georgia,serif;font-size:21px;font-weight:400}.inf-rw-card p{margin:4px 0 12px;color:var(--muted);font-size:15px}.inf-rw-card button{width:100%}
+.inf-form h4{font:800 12px/1.2 -apple-system,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-d);margin:22px 0 8px}
+.inf-form .q{font-weight:600;margin:12px 0 8px}.inf-chips{display:flex;flex-wrap:wrap;gap:8px}
+.inf-chip{position:relative;margin:0;font-weight:600}.inf-chip input{position:absolute;opacity:0;width:1px;height:1px}
+.inf-chip span{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:15px;cursor:pointer}
+.inf-chip input:checked+span{background:var(--ink);color:#fff;border-color:var(--ink)}.inf-chip input:focus-visible+span{outline:3px solid var(--gold);outline-offset:2px}
+.inf-form .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.inf-form .grid2 label{margin:0}.inf-form .grid2 input{margin-top:4px}
+.inf-form label.sm{font-size:14px;font-weight:600;color:var(--muted);margin:0}
+.inf-form select,.inf-form textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;background:#fff;font:inherit;font-size:17px;color:var(--ink)}
+.inf-form textarea{min-height:84px}.inf-agree{display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:16px 0 0}.inf-agree input{width:22px;height:22px;flex:none;margin-top:4px;accent-color:#c9a24b}
+.inf-form .go{width:100%;margin-top:16px;min-height:54px}.inf-agree span{font-family:Georgia,serif;font-size:20px}.inf-fine{font-size:13px;color:var(--muted);margin:8px 0 0 32px}.inf-auth .inf-fine{color:#c9bba0}
+.inf-auth .inf-form h4{color:#e2c178}.inf-auth .inf-form .q,.inf-auth .inf-agree{color:#f6ecd8}.inf-auth .inf-chip span{background:rgba(255,255,255,.06);border-color:rgba(226,193,120,.35);color:#f6ecd8}
+.inf-auth .inf-chip input:checked+span{background:#e2c178;color:#1a140c;border-color:#e2c178}.inf-auth .inf-form label.sm{color:#d9c49a}
+.inf-auth .inf-form select,.inf-auth .inf-form textarea{background:rgba(255,255,255,.94);border-color:transparent}
+.inf-gate{position:fixed;inset:0;z-index:58;overflow:auto;background:var(--bg)}.inf-gate>div{max-width:560px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top,0px)) 18px calc(40px + env(safe-area-inset-bottom,0px))}
+@media (max-width:380px){.inf-form .grid2{grid-template-columns:1fr}}`;
+{const x=document.createElement('style');x.textContent=RW_CSS;document.head.appendChild(x)}
+function renewBanner(){const r=INF.d&&INF.d.renewal;if(!r)return '';
+ if(r.status==='invited'&&!r.missed)return `<div class="inf-rw-card"><b>Your Glow Influencers application</b><p>Due ${h(r.deadline_text)} · ${r.days_left} day${r.days_left===1?'':'s'} left. Your link and code keep working until then. It takes about 3 minutes.</p><button data-renew>Fill it out</button></div>`;
+ if(r.status==='submitted')return `<div class="inf-rw-card"><b>Application in ✨</b><p>Thank you. A real person on our team is looking it over. Your link and code keep working.</p></div>`;
+ if(r.status==='declined')return `<div class="inf-rw-card"><b>Thank you for applying</b><p>We’re not able to bring you into Glow Influencers right now. You’re always welcome to shop with us.</p></div>`;
+ return ''}
+function renewForm(r){const c=r.choices,p=r.prefill||{},a=r.answers||{},chip=(type,name,val,label,on)=>`<label class="inf-chip"><input type="${type}" name="${name}" value="${h(val)}" ${on?'checked':''}><span>${h(label)}</span></label>`;
+ const v=k=>h(a[k]||p[k]||'');
+ return `<form class="inf-form" id="infRenew" novalidate>
+ <h4>You</h4><p class="q">How much have you sold online or shared products before?</p><div class="inf-chips">${Object.entries(c.experience).map(([k,l])=>chip('radio','experience',k,l,a.experience===k)).join('')}</div>
+ <h4>Your goals</h4><p class="q">What do you want from Glow Influencers? Pick any.</p><div class="inf-chips">${Object.entries(c.goals).map(([k,l])=>chip('checkbox','goals',k,l,(a.goals||[]).includes(k))).join('')}</div>
+ <label class="sm" for="rwGoals" style="display:block;margin-top:12px">Anything else you’re working toward? (optional)</label><textarea id="rwGoals" name="goals_text" maxlength="600">${h(a.goals_text||'')}</textarea>
+ <p class="q">How much time a week can you give it?</p><div class="inf-chips">${Object.entries(c.hours).map(([k,l])=>chip('radio','hours',k,l,a.hours===k)).join('')}</div>
+ <h4>Where you share</h4><div class="grid2">${[['instagram','Instagram','@yourname'],['tiktok','TikTok','@yourname'],['facebook','Facebook',''],['youtube','YouTube',''],['website','Website','yoursite.com'],['phone','Phone (optional)','']].map(([k,l,ph])=>`<label class="sm">${l}<input name="${k}" maxlength="160" value="${v(k)}" placeholder="${ph}" ${k==='phone'?'type="tel" autocomplete="tel"':''}></label>`).join('')}</div>
+ <p class="q">Where is most of your audience?</p><div class="inf-chips">${Object.entries(c.platforms).map(([k,l])=>chip('radio','main',k,l,a.main===k)).join('')}</div>
+ <p class="q">About how many followers there?</p><div class="inf-chips">${Object.entries(c.sizes).map(([k,l])=>chip('radio','audience_size',k,l,a.audience_size===k)).join('')}</div>
+ <label class="sm" for="rwAbout" style="display:block;margin-top:14px">How do you share Glow Lab today? (optional)</label><textarea id="rwAbout" name="about" maxlength="1200">${h(a.about||'')}</textarea>
+ <label class="inf-agree"><input type="checkbox" name="agree"><span>Ready to get your Glow On?</span></label><p class="sm inf-fine">By sending this you agree to present Glow Lab products for research use only, with no health claims.</p>
+ <p class="err" role="alert"></p><button class="go">Send my application</button></form>`}
+function renewData(f){const fd=new FormData(f),o={goals:fd.getAll('goals'),agree:!!f.agree.checked};for(const k of ['experience','hours','main','audience_size','goals_text','instagram','tiktok','facebook','youtube','website','phone','about'])o[k]=fd.get(k)||'';return o}
+function wireRenew(f,send,done){f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('.go'),err=f.querySelector('.err');b.disabled=true;err.textContent='';try{await send(renewData(f));done()}catch(x){err.textContent=x.message||'That did not go through. Try again.';b.disabled=false;err.scrollIntoView({block:'center',behavior:'smooth'})}}}
+function renewSheet(){const r=INF.d&&INF.d.renewal;if(!r)return;const el=document.createElement('div');el.className='inf-sheet';
+ el.innerHTML=`<div role="dialog" aria-modal="true" aria-label="Glow Influencers application"><h3>Your application</h3><p class="muted" style="margin:0">About 3 minutes. Due ${h(r.deadline_text)}.</p>${renewForm(r)}<button class="ghost" id="rwX" style="width:100%;margin-top:8px">Not now</button></div>`;
+ document.body.appendChild(el);el.querySelector('#rwX').onclick=()=>el.remove();
+ wireRenew(el.querySelector('#infRenew'),d=>api('/partner/inf/renew',d),()=>{el.remove();window.celebrate&&celebrate();window.toast&&toast('Application sent ✨');INF.load(true)})}
+// After the deadline: only the form.
+function renewGate(){const r=INF.d&&INF.d.renewal,g=$$('#infGate');if(!(r&&r.missed)){if(g)g.remove();return}if(g)return;
+ const el=document.createElement('div');el.id='infGate';el.className='inf-gate';el.innerHTML=`<div><div class="logo" style="text-align:center">GLOW <b>INFLUENCERS</b></div><p class="hello" style="text-align:center">One step to keep going, ${h(r.first)}</p><p class="center muted">Your application was due ${h(r.deadline_text)}. Your shop link is paused until you send it. It takes about 3 minutes.</p>${renewForm(r)}</div>`;
+ document.body.appendChild(el);wireRenew(el.querySelector('#infRenew'),d=>api('/partner/inf/renew',d),()=>{el.remove();window.celebrate&&celebrate();window.toast&&toast('Application sent ✨');INF.load(true)})}
+document.addEventListener('click',e=>{if(e.target.closest('[data-renew]'))renewSheet()});
+// From the email link.
+INF.renewPage=async token=>{const shell=inner=>{app.innerHTML=INF.authShell(inner)};const app=$$('#app');shell('<p class="center muted">Loading your application…</p>');
+ let r;try{r=await api('/partner/renew/check',{token})}catch(x){shell(`<p class="hello">This link has expired</p><p class="center">${h(x.message)}</p><p class="center"><a class="abtn" href="/influencers">Go to sign in</a></p>`);return}
+ if(r.status==='submitted'||r.status==='approved'||r.status==='declined'){shell(`<p class="hello">${r.status==='approved'?'You’re in ✨':'Thank you, '+h(r.first)}</p><p class="center">${r.status==='approved'?'Your application was approved. Sign in to your app to start.':r.status==='declined'?'Your application was reviewed. Thank you for everything you’ve shared.':'Your application is in. A real person on our team is looking it over, and your link and code keep working.'}</p><p class="center"><a class="abtn" href="/influencers">Open my app</a></p>`);return}
+ shell(`<p class="hello">Welcome, ${h(r.first)}</p><p class="center muted">Your Glow Influencers application. About 3 minutes${r.deadline_text?', due '+h(r.deadline_text):''}.</p>${renewForm(r)}`);
+ wireRenew($$('#infRenew'),d=>api('/partner/renew',{...d,token}),()=>{history.replaceState(null,'',location.pathname);window.celebrate&&celebrate();shell(`<p class="hello">Application sent ✨</p><p class="center">Thank you, ${h(r.first)}. A real person on our team will look it over soon, and we’ll email you. Your link and code keep working.</p><p class="center"><a class="abtn" href="/influencers">Open my app</a></p>`)})};
 })();

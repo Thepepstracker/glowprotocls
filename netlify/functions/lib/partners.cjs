@@ -262,6 +262,8 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
  if(path==='/partner/payout'||path==='/partner/payout/choose'){const a=await transaction(async s=>(await current(s,h)).a);if(progOf(a)==='zader')fail('Payouts for Zader Partners are coming later.',400);const P=require('./affiliate-payouts.cjs');
   return ok(path==='/partner/payout'?await P.partnerView(a):await transaction(s=>P.choose(s,a,body)))}
  // Glow Influencers (6 Dec 2026): levels, points, rewards, plan, advice. See influencers.cjs.
+ // Glow Influencers re-application from the emailed link (no sign-in; the link carries its own token).
+ if(path==='/partner/renew/check'||path==='/partner/renew')return ok(await require('./influencer-renewal.cjs').publicRoute(path,body,h));
  if(path==='/partner/inf'||path.startsWith('/partner/inf/')){const a=await transaction(async s=>(await current(s,h)).a);return ok(await require('./influencers.cjs').partnerRoute(path,body,a))}
  // everything below needs the partner signed in
  return ok(await transaction(async s=>{const {a}=await current(s,h);
@@ -271,5 +273,5 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
   if(path==='/partner/passkey/finish')return passkeyFinish(s,a,body,h);
   if(path==='/partner/passkey/remove'){const id=String(body.id||''),mine=(a.passkeys||[]).some(p=>p.id===id);if(!mine)fail('That device is already turned off.',404);a.passkeys=a.passkeys.filter(p=>p.id!==id);await s.put('partner_accounts',a.id,a);await s.remove('partner_passkeys',hash(id));return{ok:true,passkeys:publicKeys(a)}}
   fail('Endpoint not found.',404)}))}
-const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete','POST /admin/partners/nudge','GET /admin/partners/influencers','POST /admin/partners/influencers/done'];
+const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete','POST /admin/partners/nudge','GET /admin/partners/influencers','POST /admin/partners/influencers/done','GET /admin/partners/influencers/renewals','POST /admin/partners/influencers/renewals/decide','POST /admin/partners/influencers/renewals/extend'];
 module.exports={MANAGER_ROUTES,adminRoute,partnerRoute,zaderAdminRoute,zaderDashboard,zaderAppStatus,refresh,managerData,dashboard,cleanAffiliate,cleanOrder,tierOf,COOKIE,_setFetch:f=>{fetchHook=f}};

@@ -245,8 +245,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab]
 function celebrate(){if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const box=document.createElement('div');box.className='confetti';const colors=['#c9a24b','#e7cf8f','#f3b7a6','#9cc9a8','#231f1a'];
  for(let i=0;i<60;i++){const p=document.createElement('i');p.style.left=Math.random()*100+'%';p.style.background=colors[i%colors.length];p.style.animationDelay=Math.random()*0.8+'s';p.style.transform='rotate('+Math.random()*180+'deg)';box.appendChild(p)}document.body.appendChild(box);setTimeout(()=>box.remove(),3800)}
 // ---------- go ----------
-addEventListener('hashchange',()=>{if(/^#setup=/.test(location.hash))location.reload()}); // a setup link tapped while the app is open
-(function(){const m=location.hash.match(/^#setup=(\d{1,20}\.[A-Za-z0-9_-]{32})$/);if(m)return showSetup(m[1]);start()})();
+addEventListener('hashchange',()=>{if(/^#(setup|renew)=/.test(location.hash))location.reload()}); // a setup link tapped while the app is open
+(function(){const m=location.hash.match(/^#setup=(\d{1,20}\.[A-Za-z0-9_-]{32})$/);if(m)return showSetup(m[1]);const rn=location.hash.match(/^#renew=(\d{1,20}\.[A-Za-z0-9_-]{32})$/);if(rn&&window.INF)return INF.renewPage(rn[1]);start()})();
 </script>
 </body>
 </html>

@@ -57,7 +57,7 @@ function judge(tx,goOrders,storeById,t=now()){
 // as its own row (gid + preview:true) so the rest of the month can still be cash.
 function plan({tx,cache,orders,prefs,preview={},t=now()}){
  const goOrders=new Map((cache.orders||[]).map(o=>[o.id,o])),storeById=new Map((orders||[]).map(o=>[o.id,o])),affs=new Map((cache.affiliates||[]).map(a=>[a.id,a])),by=new Map();
- for(const x of tx||[]){const pv=!!(preview[x.gid]&&x.created&&x.created<preview[x.gid]),k=x.gid+(pv?':p':'');const r=by.get(k)||{gid:x.gid,preview:pv,due_cents:0,waiting_cents:0,tx_ids:[],waiting:[]};const j=judge(x,goOrders,storeById,t);
+ for(const x of tx||[]){const w=preview[x.gid],until=typeof w==='number'?w:w&&w.until,from=w&&typeof w==='object'?w.from||0:0,pv=!!(until&&x.created&&x.created>=from&&x.created<until),k=x.gid+(pv?':p':'');const r=by.get(k)||{gid:x.gid,preview:pv,due_cents:0,waiting_cents:0,tx_ids:[],waiting:[]};const j=judge(x,goOrders,storeById,t);
   if(j.ok){r.due_cents+=x.cents;r.tx_ids.push(x.tx_id)}else{r.waiting_cents+=x.cents;r.waiting.push({cents:x.cents,why:j.why})}by.set(k,r)}
  const out=[];for(const r of by.values()){const a=affs.get(r.gid)||{};const p=(prefs||{})[r.gid]||{};const cashOk=!r.preview&&r.due_cents>=CASH_MIN,cash=cashOk&&p.method==='cash'&&VIA[p.via]&&p.handle;
   out.push({...r,name:a.name||'',email:a.email||'',cash_ok:cashOk,method:cash?'cash':'points',via:cash?p.via:'',handle:cash?p.handle:'',chose:p.method||'',points:pointsFor(r.due_cents),points_value_cents:pointsValue(pointsFor(r.due_cents))})}
@@ -67,7 +67,7 @@ function plan({tx,cache,orders,prefs,preview={},t=now()}){
 // GoAffPro has not been told yet.
 async function load(t=now()){const u=await unpaid();const cache=await require('./partners.cjs').refresh(false).catch(()=>({affiliates:[],orders:[]}));
  return transaction(async s=>{const history=await s.list('aff_payouts'),taken=new Set();for(const r of history)if(r.status!=='failed')for(const id of r.tx_ids||[])taken.add(id);
-  return{u:{...u,tx:(u.tx||[]).filter(x=>!taken.has(x.tx_id))},cache,orders:await (s.listLite?s.listLite('orders'):s.list('orders')),prefs:Object.fromEntries((await s.list('aff_payout_prefs')).map(p=>[p.id,p])),preview:Object.fromEntries((await s.list('influencers')).filter(r=>r.preview_until).map(r=>[r.id,r.preview_until])),history,t}})}
+  return{u:{...u,tx:(u.tx||[]).filter(x=>!taken.has(x.tx_id))},cache,orders:await (s.listLite?s.listLite('orders'):s.list('orders')),prefs:Object.fromEntries((await s.list('aff_payout_prefs')).map(p=>[p.id,p])),preview:Object.fromEntries((await s.list('influencers')).filter(r=>r.preview_until).map(r=>[r.id,{from:r.preview_from||0,until:r.preview_until}])),history,t}})}
 
 // ---- Pay out (the 1st of each month, or Run now) ----
 async function pointsTo(s,email,name,pts,key,note){const accounts=require('./customer-accounts.cjs');let addr;try{addr=accounts.email(email)}catch{fail('No email for this affiliate in GoAffPro.',409)}
@@ -117,7 +117,7 @@ async function tell(r){if(!['points_added','sent'].includes(r.status)&&!(r.statu
 async function partnerView(a,t=now()){const x=await load(t),rows=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t}).filter(r=>r.gid===a.id),main=rows.find(r=>!r.preview),pv=rows.find(r=>r.preview);
  const me={due_cents:0,waiting_cents:0,waiting:[],points:0,points_value_cents:0,cash_ok:!!(main&&main.cash_ok),preview_cents:pv?pv.due_cents+pv.waiting_cents:0};for(const r of rows){me.due_cents+=r.due_cents;me.waiting_cents+=r.waiting_cents;me.waiting.push(...r.waiting);me.points+=r.points;me.points_value_cents+=r.points_value_cents}
  const p=x.prefs[a.id]||{};const hist=x.history.filter(r=>r.gid===a.id).sort((q,w)=>w.created-q.created).slice(0,12).map(r=>({month:r.month,cents:r.due_cents,method:r.method,points:r.points,points_value_cents:r.points_value_cents,via:VIA[r.via]||'',status:r.status,at:r.sent_at||r.points_at||r.created}));
- return{next:nextPayout(t),due_cents:me.due_cents,waiting_cents:me.waiting_cents,waiting_count:me.waiting.length,points:me.points,points_value_cents:me.points_value_cents,cash_min_cents:CASH_MIN,cash_ok:me.cash_ok,preview_cents:me.preview_cents,in_preview:!!(x.preview[a.id]&&t<x.preview[a.id]),bonus_pct:Math.round((PTS_PER_DOLLAR/BASE_PTS_PER_DOLLAR-1)*100),
+ return{next:nextPayout(t),due_cents:me.due_cents,waiting_cents:me.waiting_cents,waiting_count:me.waiting.length,points:me.points,points_value_cents:me.points_value_cents,cash_min_cents:CASH_MIN,cash_ok:me.cash_ok,preview_cents:me.preview_cents,in_preview:!!(x.preview[a.id]&&t>=(x.preview[a.id].from||0)&&t<x.preview[a.id].until),bonus_pct:Math.round((PTS_PER_DOLLAR/BASE_PTS_PER_DOLLAR-1)*100),
   choice:{method:p.method||'points',via:p.via||'',handle:p.handle||''},history:hist,updated:x.u.at,error:x.u.error||''}}
 async function choose(s,a,b){const method=b.method==='cash'?'cash':'points';const rec={id:a.id,method,via:'',handle:'',updated:now()};
  if(method==='cash'){if(!VIA[b.via])fail('Pick Zelle, Venmo or Cash App.');const h=handleOk(b.via,b.handle);if(!h)fail(b.via==='zelle'?'Enter the phone number or email your Zelle uses.':b.via==='venmo'?'Enter your Venmo @username.':'Enter your Cash App $cashtag.');rec.via=b.via;rec.handle=h}

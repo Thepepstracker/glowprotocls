@@ -1899,4 +1899,6 @@ small.ships-later{font-size:12px}
 .pm-wake{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;border:1px solid #e7cf8f;background:linear-gradient(135deg,#fff8e6,#fff);border-radius:16px;padding:14px 16px;margin:12px 0}
 .pm-wake h3{margin:0 0 4px;font-size:17px}.pm-wake p{margin:0;max-width:62ch}
 .pm-pay-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.pm-pay-row:first-of-type{border-top:0}
+/* Glow Influencers re-applications (6 Dec 2026) */
+.pm-rn{align-items:flex-start}.pm-rn>div:first-child{flex:1 1 320px;min-width:0}.pm-rn-ans{margin-top:6px;font-size:14px}.pm-rn-ans p{margin:2px 0}.pm-rn-send{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.pm-rn-pre{white-space:pre-wrap;font:inherit;font-size:14px;background:var(--cream,#faf7f1);border-radius:12px;padding:12px;margin:8px 0}.pm-rn-send .actions label{display:flex;align-items:center;gap:6px;font-weight:600}
 .pm-pay-row strong{display:block}.pm-pay-row span{color:var(--muted);font-size:14px}.pm-send{border-color:#e7cf8f}

@@ -95,6 +95,8 @@ async function tick(){
   try{await require('./affiliate-payouts.cjs').run();await require('./affiliate-payouts.cjs').retryGoAffPro()}catch(e){console.error('Affiliate payouts failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Glow Influencers (6 Dec 2026): influencer points for new orders every 10 minutes, levels on the 1st.
   try{await require('./influencers.cjs').sync()}catch(e){console.error('Influencer sync failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // Re-applications (6 Dec 2026): after the deadline, shop links pause for anyone who has not applied.
+  try{await require('./influencer-renewal.cjs').tick()}catch(e){console.error('Influencer re-application check failed.',{message:String(e&&e.message||e).slice(0,160)})}
   try{await require('./partner-push.cjs').tick()}catch(e){console.error('Partner alerts failed.',{message:String(e&&e.message||e).slice(0,160)})}
   try{await require('./smart-alerts.cjs').tick()}catch(e){console.error('Smart alerts failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // 4 PM close-out (6 Dec 2026): every box labelled, printed, packed and scanned out the door; phone alert either way.
