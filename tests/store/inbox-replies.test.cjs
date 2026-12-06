@@ -2,7 +2,7 @@
 // Buyer email replies (Jonah, 3 Dec 2026). Gmail and Claude are replaced by scripted stand-ins here.
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'glow-inbox-'));
-Object.assign(process.env,{STORE_LOCAL:'1',STORE_SQLITE_PATH:path.join(tmp,'db.sqlite'),STORE_ADMIN_PASSWORD:'owner-test-password',STORE_SESSION_SECRET:'inbox-tests-session-secret-32-chars!!',STORE_ORIGIN:'http://127.0.0.1:8787',STORE_EMAIL_ENABLED:'0',ANTHROPIC_API_KEY:'test-key',GMAIL_CLIENT_ID:'cid',GMAIL_CLIENT_SECRET:'csecret'});
+Object.assign(process.env,{STORE_LOCAL:'1',STORE_SQLITE_PATH:path.join(tmp,'db.sqlite'),STORE_ADMIN_PASSWORD:'owner-test-password',STORE_SESSION_SECRET:'inbox-tests-session-secret-32-chars!!',STORE_ORIGIN:'http://127.0.0.1:8787',STORE_EMAIL_ENABLED:'0',ANTHROPIC_API_KEY:'test-key',GMAIL_CLIENT_ID:'cid',GMAIL_CLIENT_SECRET:'csecret',INBOX_SETTLE_MINUTES:'0'});
 const {transaction}=require('../../netlify/functions/lib/store-db.cjs'),{handle}=require('../../netlify/functions/lib/store-core.cjs');
 const inbox=require('../../netlify/functions/lib/inbox-replies.cjs');
 const oldFetch=global.fetch;global.fetch=async u=>{throw new Error('unexpected fetch '+u)};
@@ -189,3 +189,37 @@ test('preview never ships anything; the voice knows what it can fix and the Skoo
  assert.match(inbox.VOICE,/WHAT YOU FIX YOURSELF/);assert.match(inbox.VOICE,/ship_replacement/);assert.match(inbox.VOICE,/add_to_order/);
  const cb=require('../../netlify/functions/lib/chatbot.cjs');assert.match(cb.facts({}),/skool\.com\/glow-lab-inner-circle-2611/);
  assert.deepEqual(inbox.ACTION_TOOLS.map(t=>t.name),['ship_replacement','add_to_order'])});
+
+// One reply per person (Jonah, 6 Dec 2026: "only one message is sent when needed"). Elizabeth sent 3 emails on 4 Dec and
+// got 3 replies in 6 minutes; now the replier waits until the person has been quiet, then answers everything once.
+test('two emails in a row from one buyer: nothing while they are still writing, then ONE reply that covers both',async()=>{
+ process.env.INBOX_SETTLE_MINUTES='8';
+ try{await transaction(async s=>s.put('orders','GLP-EVE0000001',{id:'GLP-EVE0000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:9000,customer:{name:'Eve Burst',email:'eve@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:2}],tracking:'1Z999AA10123456784'}));
+  const T0=NOON+3*3600;
+  mail.e1=msg('e1','te1',{from:'Eve Burst <eve@example.org>',subject:'Missing item',text:'My KPV is missing from the box.',date:T0*1000});threads.te1=['e1'];
+  mail.e2=msg('e2','te2',{from:'Eve Burst <eve@example.org>',subject:'one more thing',text:'Also the cap on the other one was loose.',date:(T0+120)*1000});threads.te2=['e2'];
+  const before=sent.length,calls=claudeCalls.length;
+  await inbox.run({t:T0+180});assert.equal(sent.length,before,'she wrote 1 minute ago: wait');assert.equal(claudeCalls.length,calls,'nothing written yet');
+  claudeScript.push(reply('Hi Eve,\n\nA new KPV is on its way, and I added a replacement for the loose one too.\n\nThanks for your patience!'),OK);
+  await inbox.run({t:T0+120+9*60});
+  assert.equal(sent.length,before+1,'one reply for both emails');assert.equal(sent[sent.length-1].threadId,'te2','in the thread of her newest email');
+  const prompt=claudeCalls[calls].messages[0].content;assert.match(prompt,/loose/);assert.match(prompt,/THEY ALSO SENT THESE[\s\S]*KPV is missing/,'the other email rides along');
+  assert.ok(modified.some(x=>x.id==='e1')&&modified.some(x=>x.id==='e2'),'both emails are labeled');
+  const n=sent.length;await inbox.run({t:T0+120+15*60});assert.equal(sent.length,n,'never answered again');
+  const v=await inbox.view();const r=v.replies.find(x=>x.to==='eve@example.org');assert.equal(r.status,'sent');assert.match(r.question,/missing[\s\S]*loose|loose[\s\S]*missing/)}
+ finally{process.env.INBOX_SETTLE_MINUTES='0'}});
+
+test('a later email from the same buyer: the reply knows what we already told her, and the voice bans stock lines',async()=>{
+ const T1=NOON+4*3600;mail.e3=msg('e3','te3',{from:'Eve Burst <eve@example.org>',subject:'still waiting',text:'Any update on my replacement?',date:T1*1000});threads.te3=['e3'];
+ claudeScript.push(reply('Hi Eve,\n\nIt ships today and you will get the tracking by email.\n\nHave a great evening!'),OK);const calls=claudeCalls.length;
+ await inbox.run({t:T1+60});const prompt=claudeCalls[calls].messages[0].content;
+ assert.match(prompt,/WHAT WE ALREADY TOLD THEM[\s\S]*A new KPV is on its way/);
+ const sys=JSON.stringify(claudeCalls[calls].system);assert.match(sys,/Never use these stock lines/);assert.match(sys,/Thank you for letting me know/);assert.match(sys,/answer all of them together in this one reply/);
+ const rv=JSON.stringify(claudeCalls[calls+1].system);assert.match(rv,/does not repeat what WHAT WE ALREADY TOLD THEM already said/)});
+
+test('asking again about something still waiting on Jonah is marked ASKED AGAIN in his alert',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-GAI0000001',{id:'GLP-GAI0000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:5000,customer:{name:'Gail Again',email:'gail@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:1}]});await s.put('inbox_replies','old-gail',{id:'old-gail',at:NOON+4*3600+30,day:new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}),to:'gail@example.org',status:'sent',needs_jonah:true,reason:'Refund question',reply:'I am looking into this personally.'})});
+ const T2=NOON+5*3600;mail.g9=msg('g9','tg9',{from:'Gail Again <gail@example.org>',subject:'refund?',text:'Did you look at my refund yet?',date:T2*1000});threads.tg9=['g9'];
+ const pushes=[];const wp=require('../../netlify/functions/lib/web-push.cjs');const keep=wp.sendAll;wp.sendAll=async m=>{pushes.push(m);return 1};
+ try{claudeScript.push(reply('Hi Gail,\n\nIt is still with Jonah today.\n\nThanks for your patience!',true,'Refund question'),OK);await inbox.run({t:T2+60});
+  assert.ok(pushes.some(p=>/ASKED AGAIN/.test(p.body)),'the alert says he asked again')}finally{wp.sendAll=keep}});

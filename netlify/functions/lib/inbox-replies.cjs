@@ -17,6 +17,8 @@
 //      tool would not do) still gets a warm reply saying Jonah is on it personally, and Jonah gets an email + phone alert.
 //      8 PM Eastern: one summary email of the day (replies, fixes, what needs him).
 // Limits: INBOX_DAILY_MAX replies a day (default 60), 3 per person a day, 2 per thread in 12 hours.
+// One reply per person (6 Dec 2026): emails from the same person are answered together once they have been quiet for
+// INBOX_SETTLE_MINUTES (default 8), and the reply knows what earlier automatic replies already told them.
 //
 // Routes (owner only):
 //   GET  /admin/inbox                 status + last 40 replies
@@ -41,6 +43,8 @@ const clientId=()=>String(process.env.GMAIL_CLIENT_ID||process.env.GOOGLE_CLIENT
 const clientSecret=()=>String(process.env.GMAIL_CLIENT_SECRET||process.env.GOOGLE_CLIENT_SECRET||'').trim();
 const inboxEmail=()=>String(process.env.INBOX_EMAIL||'jonah@glowglps.com').trim().toLowerCase();
 const fromName=()=>String(process.env.INBOX_FROM_NAME||'Jonah Szeder').replace(/["\r\n<>]/g,'').trim().slice(0,60)||'Jonah Szeder';
+// Minutes a person must be quiet before we answer, so two or three emails in a row get one reply (default 8).
+const settle=()=>{const v=Number(process.env.INBOX_SETTLE_MINUTES);return (Number.isFinite(v)&&v>=0&&v<=60?v:8)*60};
 const dailyMax=()=>Math.max(1,Math.min(500,Number(process.env.INBOX_DAILY_MAX)||60));
 // The best writer first; if the API key can't use it, fall back to the chat bot's model for the rest of the day.
 const model=()=>String(process.env.INBOX_MODEL||'claude-opus-5-5').trim();
@@ -147,8 +151,17 @@ I hope this helps!"
 I am so sorry to hear that your GHK-Cu arrived damaged. The GHK-Cu was a fierce warrior.
 Thank you for sending over the photos. I am going to get a replacement vial shipped out to you immediately. You will receive an automated email with the tracking information as soon as it leaves our shop.
 Thanks for your patience!"
+SOUND LIKE A PERSON, NOT A TEMPLATE (Jonah, 6 Dec 2026: "humanistic responses, more catered to me")
+- After the greeting, the first sentence is the answer or the news. Not a thank-you, not an apology first, unless something went wrong for them.
+- Never use these stock lines: "Thank you for letting me know", "I'm so sorry about all of this", "I apologize for any inconvenience", "rest assured", "please don't hesitate to reach out", "I understand your frustration", "I hope this email finds you well", "at your earliest convenience", "valued customer". Say it the way Jonah would say it out loud.
+- Say sorry once, in a few plain words, only when something actually went wrong. Never twice in one email, and never again if we already said sorry for the same thing (see WHAT WE ALREADY TOLD THEM).
+- Don't list back everything they told you. Name only what you are acting on.
+- Use their first name once (in the greeting). Vary the closing line; never reuse the closing from our last reply to them.
+WHAT WE ALREADY TOLD THEM
+- Read our earlier replies before writing. Never repeat the same explanation, apology or promise. If we already said Jonah is looking into it and nothing new has happened, don't say it again: give the one next step and when (for example "You'll have an email with tracking from us by tomorrow."), only if that is true; otherwise keep it to one honest line that it is still with Jonah today.
+- If several emails came from them, answer all of them together in this one reply.
 WHEN NO REPLY IS NEEDED
-- If their latest message only says thanks, ok, got it, sounds good, or a goodbye, with no question, no problem and nothing for us to do, do not write a reply: call send_reply with no_reply_needed true (body can be "-"). An extra email there is too much.
+- If their latest message only says thanks, ok, got it, sounds good, will do, perfect, a goodbye, or only confirms something we already know (for example "yes I sent the picture") with no new question, no new problem and nothing new for us to do, do not write a reply: call send_reply with no_reply_needed true (body can be "-"). An extra email there is too much. If they add something new (a new missing item, a new question), that needs a reply.
 ONLY THE TRUTH
 - Use only the facts given here: their orders (including the live UPS check), their Glow account, Jonah's product facts, the store facts, the FAQ, find_products and what your tools return. Never make up order details, tracking, dates, prices, stock, policies or promises. If a fact is not here, do not guess: say you will check and get back to them today.
 - WHAT YOU FIX YOURSELF (Jonah: "fix it and tell them"). Use the tool, then tell them plainly what was done, using the tool's own result:
@@ -178,6 +191,7 @@ Check every one of these:
 5. It never calls Glow Lab small, little, a family business or a startup, and never mentions our location.
 6. Voice (Jonah's real style): short (usually 2 to 4 sentences), upbeat and personal to this one customer; opens "Hey there <name>!" / "Hey <name>!" (or "Hi <name>," when something went wrong or it's about money); plain words for older readers; one short upbeat closing line; no sign-off or name at the end; no markdown, no emoji. Reads the room: one light, kind joke is fine only when the customer's own tone is light or playful; NO jokes when they are worried, frustrated or upset, or when it's about money, payments, late, missing or lost packages, or health. Remove a joke only if it doesn't fit the customer's mood.
 7. It only talks about this customer's own orders.
+8. It does not repeat what WHAT WE ALREADY TOLD THEM already said (the same apology, explanation or promise), and uses none of these stock lines: "Thank you for letting me know", "I'm so sorry about all of this", "I apologize for any inconvenience", "rest assured", "please don't hesitate to reach out", "I understand your frustration". Fix it if it does.
 Then call verdict:
 - ok true if it passes everything as written.
 - ok false with fixed_body: the corrected full email that fixes every problem, keeping the same voice and the same facts (never add a fact that isn't given).
@@ -202,18 +216,22 @@ async function claude(system,messages,tools=TOOLS,extra={}){const day=etDay(now(
  return claudeOnce(fallbackModel(),system,messages,tools,extra)}
 function cleanBody(t){let b=String(t||'').replace(/\r/g,'').replace(/\*\*(.+?)\*\*/g,'$1').replace(/^#+\s*/gm,'').replace(/\n{3,}/g,'\n\n').trim();
  b=b.replace(/\n+(warmly|best|thanks|thank you|sincerely|regards|kind regards|best regards),?\s*\n+\s*(jonah|glow lab)[\s\S]{0,80}$/i,'').trim();return b}
-async function write({thread,customerName,orders,settings,email,facts,note,account,dry=false}){
+async function write({thread,customerName,orders,settings,email,facts,note,account,dry=false,extra=[],told=[]}){
  const cb=require('./chatbot.cjs');const t=now();
  const sys=[{type:'text',text:VOICE+'\n\nTHE SITE\'S FAQ\n'+faqOnce(),cache_control:{type:'ephemeral'}},
   {type:'text',text:cb.facts(settings,t)+'\n- It is now '+etHour(t)+':00 Eastern.\n\nTHIS CUSTOMER\n- Email: '+email+(customerName?'\n- Name on their orders: '+customerName:'')+'\n- Their orders, newest first (real store data, with a live UPS check when there is a UPS tracking number):\n'+JSON.stringify(facts||orders.slice(0,8).map(orderFacts),null,1)
    +'\n\nTHEIR GLOW ACCOUNT (points and level)\n'+JSON.stringify(account||{note:'Not looked up.'},null,1)
    +'\n\nJONAH\'S PRODUCT FACTS (true; you may use them)\n'+((note&&note.facts)||'(none)')+'\n\nPROMISES YOU MAY MAKE (only these, exactly as written; whenever you make one, also set needs_jonah true with a reason saying exactly what Jonah must do, for example "Ship a replacement: GHK-Cu 50 mg for GLP-…")\n'+((note&&note.promises)||'(none)')}];
  const convo=thread.map(m=>(m.mine?'JONAH (earlier reply)':'CUSTOMER')+' · '+m.when+'\n'+m.text).join('\n\n---\n\n');
- const messages=[{role:'user',content:'Here is the email conversation, oldest first. Write Jonah\'s reply to the customer\'s latest message.\n\n'+convo}];
+ // One reply per person (Jonah, 6 Dec 2026: "only one message is sent when needed"): their other unanswered emails from the
+ // last two days ride along, and the model sees what we already told them so it never says the same thing twice.
+ const more=extra.length?'\n\nTHEY ALSO SENT THESE (separate emails, not answered yet; answer everything in this ONE reply):\n'+extra.map(x=>x.when+(x.subject?' · "'+x.subject+'"':'')+'\n'+x.text).join('\n\n---\n\n'):'';
+ const said=told.length?'\n\nWHAT WE ALREADY TOLD THEM (our automatic replies in the last 3 days, oldest first; do not repeat these apologies, explanations or promises):\n'+told.map(x=>x.when+'\n'+x.text).join('\n\n---\n\n'):'';
+ const messages=[{role:'user',content:'Here is the email conversation, oldest first. Write Jonah\'s ONE reply to this customer.\n\n'+convo+more+said}];
  const ctx={seen:[],show:[],ip:'inbox'},done=[];
  for(let round=0;round<5;round++){const j=await claude(sys,messages);const uses=(j.content||[]).filter(c=>c.type==='tool_use');
-  const send=uses.find(u=>u.name==='send_reply');if(send){if(send.input?.no_reply_needed===true&&send.input?.needs_jonah!==true&&!done.length)return{no_reply:true,body:'',needs_jonah:false,reason:'',sys,convo,actions:done};
-   const body=cleanBody(send.input?.body);if(body.length<20)throw new Error('Claude wrote an empty reply.');const refused=done.find(d=>!d.result?.ok);return{body:body.slice(0,4000),needs_jonah:send.input?.needs_jonah===true||!!refused,reason:String(send.input?.reason||'').slice(0,200)||(refused?String(refused.result?.why||'A fix could not be done by itself.').slice(0,200):''),sys,convo,actions:done}}
+  const send=uses.find(u=>u.name==='send_reply');if(send){if(send.input?.no_reply_needed===true&&send.input?.needs_jonah!==true&&!done.length)return{no_reply:true,body:'',needs_jonah:false,reason:'',sys,convo:convo+more+said,actions:done};
+   const body=cleanBody(send.input?.body);if(body.length<20)throw new Error('Claude wrote an empty reply.');const refused=done.find(d=>!d.result?.ok);return{body:body.slice(0,4000),needs_jonah:send.input?.needs_jonah===true||!!refused,reason:String(send.input?.reason||'').slice(0,200)||(refused?String(refused.result?.why||'A fix could not be done by itself.').slice(0,200):''),sys,convo:convo+more+said,actions:done}}
   if(!uses.length){const txt=(j.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n');messages.push({role:'assistant',content:j.content||[{type:'text',text:txt||'.'}]},{role:'user',content:'Please finish by calling send_reply with the full email.'});continue}
   messages.push({role:'assistant',content:j.content});
   const results=[];for(const u of uses){let out;try{out=u.name==='find_products'?await cb.runTool('find_products',u.input,ctx):ACTION_TOOLS.some(t=>t.name===u.name)?await runAction(u.name,u.input,{email,dry,done}):{error:'Not available.'}}catch(e){out={error:String(e.message).slice(0,120)}}results.push({type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out).slice(0,6000)})}
@@ -293,47 +311,65 @@ async function run({limit=6,t=now()}={}){
  const list=await gmail(conn,'/messages?maxResults=25&q='+encodeURIComponent('in:inbox newer_than:3d -from:me -label:"'+LABEL+'" -category:promotions -category:social -category:forums'));
  const ids=(list.messages||[]).map(m=>m.id);if(!ids.length)return{status:'ok',sent:0};
  const today=etDay(t);let sent=0,label=null;const flagged=[];
- for(const id of ids){if(sent>=limit)break;
+ // 1. Read every new message once and keep the real candidates (6 Dec 2026: grouped per person below).
+ const cands=[];
+ for(const id of ids){
   if(await transaction(s=>s.get(SEEN,id)))continue;
   const m=await gmail(conn,'/messages/'+id+'?format=full');const from=addressOf(hdr(m,'From'));
   if(!from||from===me||(m.labelIds||[]).includes('SENT')){await seen(id,{skip:'mine'});continue}
   // Only mail from the day before Gmail was connected onward: older threads were already handled by hand.
   if(Number(m.internalDate||0)/1000<(conn.connected||0)-86400){await seen(id,{skip:'before connecting',from});continue}
   if(isAutomatic(m)){await seen(id,{skip:'automatic',from});continue}
+  cands.push({id,m,from,at:Math.floor(Number(m.internalDate||0)/1000)})}
+ // 2. ONE reply per person (Jonah, 6 Dec 2026: "only one message is sent when needed"). People often send two or three
+ //    emails in a row (Elizabeth: 3 emails, 3 replies in 6 minutes on 4 Dec). Wait until they have been quiet for
+ //    INBOX_SETTLE_MINUTES, then answer everything they sent in one reply, in the thread of their newest email.
+ const groups=new Map();for(const c of cands){const g=groups.get(c.from)||[];g.push(c);groups.set(c.from,g)}
+ for(const [from,g] of groups){if(sent>=limit)break;
+  g.sort((a,b)=>a.at-b.at);const newest=g[g.length-1],m=newest.m,id=newest.id,allIds=g.map(c=>c.id);
+  if(t-newest.at<settle())continue; // still writing: answer on a later run, all at once
+  const seenAll=async rec=>{for(const x of allIds)await seen(x,rec)};
   const {orders,settings,log}=await transaction(async s=>({orders:await buyerOrders(s,from),settings:(await s.get('settings','main'))||{},log:await s.list(LOG)}));
-  if(!orders.length){await seen(id,{skip:'not a buyer'});continue}
+  if(!orders.length){await seenAll({skip:'not a buyer'});continue}
   // Already answered? If the newest message in the thread is ours (Jonah or a past auto-reply), there is nothing to do.
   const th=await gmail(conn,'/threads/'+m.threadId+'?format=full');const msgs=(th.messages||[]).sort((a,b)=>Number(a.internalDate)-Number(b.internalDate));
-  const last=msgs[msgs.length-1];if(last&&(last.id!==id)&&((last.labelIds||[]).includes('SENT')||addressOf(hdr(last,'From'))===me)){await seen(id,{skip:'already answered',from});continue}
+  const last=msgs[msgs.length-1];if(last&&(last.id!==id)&&((last.labelIds||[]).includes('SENT')||addressOf(hdr(last,'From'))===me)){await seenAll({skip:'already answered',from});continue}
   if(log.filter(r=>r.day===today&&r.status!=='no_reply').length>=dailyMax())return{status:'ok',sent,note:'daily limit'};
-  if(log.filter(r=>r.day===today&&r.to===from&&r.status!=='no_reply').length>=3){await seen(id,{skip:'3 today already',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Wrote again after 3 automatic replies today: please answer yourself.'});continue}
-  if(log.filter(r=>r.thread===m.threadId&&r.at>t-12*3600&&r.status!=='no_reply').length>=2){await seen(id,{skip:'thread limit',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Third message in this conversation in 12 hours: please answer yourself.'});continue}
-  const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),text:freshText(bodyText(x.payload))||'(no text)'}));
+  if(log.filter(r=>r.day===today&&r.to===from&&r.status!=='no_reply').length>=3){await seenAll({skip:'3 today already',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Wrote again after 3 automatic replies today: please answer yourself.'});continue}
+  if(log.filter(r=>r.thread===m.threadId&&r.at>t-12*3600&&r.status!=='no_reply').length>=2){await seenAll({skip:'thread limit',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Third message in this conversation in 12 hours: please answer yourself.'});continue}
+  const when=x=>new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:when(x),text:freshText(bodyText(x.payload))||'(no text)'}));
+  // Their other unanswered emails (other threads) ride along in this one reply.
+  const extra=g.filter(c=>c.m.threadId!==m.threadId).map(c=>({when:when(c.m),subject:hdr(c.m,'Subject').slice(0,120),text:freshText(bodyText(c.m.payload)).slice(0,1200)||'(no text)'}));
+  // What our automatic replies already told this person in the last 3 days.
+  const told=log.filter(r=>r.to===from&&r.status==='sent'&&r.at>t-3*86400).sort((a,b)=>a.at-b.at).slice(-4).map(r=>({when:new Date(r.at*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),text:String(r.reply||'').slice(0,900)}));
   const customerName=String(orders[0].customer?.name||nameOf(hdr(m,'From'))||'').slice(0,80);
-  const question=freshText(bodyText(m.payload)).slice(0,600);
+  const question=g.map(c=>freshText(bodyText(c.m.payload))).filter(Boolean).join(' / ').slice(0,600);
   let draft,check;try{const {facts,note,account}=await transaction(async s=>({facts:await enrich(s,orders),note:await notes(s),account:await accountOf(s,from)}));await liveUps(facts);
-   draft=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account});if(!draft.no_reply)check=await review(draft)}catch(e){
+   draft=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,extra,told});if(!draft.no_reply)check=await review(draft)}catch(e){
    const tries=await transaction(async s=>{const k='inbox_fail_'+id,r=(await s.get('integrations',k))||{id:k,n:0};r.n++;await s.put('integrations',k,r);return r.n});
-   if(tries>=3){await seen(id,{skip:'could not write',from});flagged.push({id,to:from,name:customerName,subject:hdr(m,'Subject'),reason:'The automatic reply could not be written ('+String(e.message).slice(0,80)+'). Please answer yourself.'})}continue}
+   if(tries>=3){await seenAll({skip:'could not write',from});flagged.push({id,to:from,name:customerName,subject:hdr(m,'Subject'),reason:'The automatic reply could not be written ('+String(e.message).slice(0,80)+'). Please answer yourself.'})}continue}
   const subject=/^re:/i.test(hdr(m,'Subject'))?hdr(m,'Subject'):'Re: '+(hdr(m,'Subject')||'Your Glow Lab order');
-  const base={in_reply_to:id,thread:m.threadId,at:now(),day:today,to:from,name:customerName,subject:subject.slice(0,200),question,orders:orders.slice(0,3).map(o=>o.id)};
+  const base={in_reply_to:id,thread:m.threadId,at:now(),day:today,to:from,name:customerName,subject:subject.slice(0,200),question,orders:orders.slice(0,3).map(o=>o.id),emails:allIds.length};
   // Only "thanks" / "ok": nothing goes out. Logged so Jonah can see it was read.
-  if(draft.no_reply){const rec={...base,id:'nr-'+id,status:'no_reply',reply:'',needs_jonah:false,reason:''};await transaction(async s=>{await s.put(LOG,rec.id,rec);await s.put(SEEN,id,{id,at:now(),skip:'no reply needed',from})});continue}
+  if(draft.no_reply){const rec={...base,id:'nr-'+id,status:'no_reply',reply:'',needs_jonah:false,reason:''};await transaction(async s=>{await s.put(LOG,rec.id,rec)});await seenAll({skip:'no reply needed',from});continue}
   const msgId=hdr(m,'Message-ID'),refs=[hdr(m,'References'),msgId].filter(Boolean).join(' ').trim();
   const sig=await signature(conn);
   const raw=mime({from:me,to:from,subject:subject.replace(/[\r\n]/g,' ').slice(0,200),inReplyTo:msgId,references:refs.slice(-900),text:check.body+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''),html:bodyHtml(check.body,sig)});
+  // Asked again about something already waiting on Jonah: say so in his alert, so it moves up.
+  const again=log.some(r=>r.to===from&&r.needs_jonah&&r.at>t-3*86400);
   if(check.action==='hold'){
    // The final check would not send it: saved as a Gmail draft in the thread for Jonah to fix and send.
    const d=await gmail(conn,'/drafts',{method:'POST',body:{message:{threadId:m.threadId,raw}}});
    const rec={...base,id:'held-'+(d.id||id),status:'held',reply:check.body,needs_jonah:true,reason:'Held as a draft: '+check.reason,problems:check.problems,actions:actionsOf(draft)};
-   await transaction(async s=>{await s.put(LOG,rec.id,rec);await s.put(SEEN,id,{id,at:now(),held:rec.id,from})});
-   flagged.push({id,to:from,name:customerName,subject:rec.subject,reason:'NOT sent, saved as a Gmail draft for you: '+check.reason+(rec.actions.some(a=>a.ok)?' (Already done: '+rec.actions.filter(a=>a.ok).map(a=>a.said).join('; ')+')':'')});continue}
+   await transaction(async s=>{await s.put(LOG,rec.id,rec)});await seenAll({held:rec.id,from});
+   flagged.push({id,to:from,name:customerName,subject:rec.subject,reason:(again?'ASKED AGAIN. ':'')+'NOT sent, saved as a Gmail draft for you: '+check.reason+(rec.actions.some(a=>a.ok)?' (Already done: '+rec.actions.filter(a=>a.ok).map(a=>a.said).join('; ')+')':'')});continue}
   const out=await gmail(conn,'/messages/send',{method:'POST',body:{threadId:m.threadId,raw}});
   sent++;
-  try{label=label||await labelId(conn);await gmail(conn,'/messages/'+id+'/modify',{method:'POST',body:{addLabelIds:[label]}})}catch(e){console.error('Inbox label failed.',{message:String(e.message).slice(0,120)})}
+  try{label=label||await labelId(conn);for(const x of allIds)await gmail(conn,'/messages/'+x+'/modify',{method:'POST',body:{addLabelIds:[label]}})}catch(e){console.error('Inbox label failed.',{message:String(e.message).slice(0,120)})}
   const rec={...base,id:out.id||id,status:'sent',reply:check.body,needs_jonah:draft.needs_jonah,reason:draft.reason,fixed_by_check:!!check.fixed,problems:check.problems,actions:actionsOf(draft)};
-  await transaction(async s=>{await s.put(LOG,rec.id,rec);await s.put(SEEN,id,{id,at:now(),replied:rec.id,from})});
-  if(draft.needs_jonah)flagged.push({id,to:from,name:customerName,subject:rec.subject,reason:draft.reason||'Needs your follow-up.'})}
+  await transaction(async s=>{await s.put(LOG,rec.id,rec)});await seenAll({replied:rec.id,from});
+  if(draft.needs_jonah)flagged.push({id,to:from,name:customerName,subject:rec.subject,reason:(again?'ASKED AGAIN (still waiting on you from an earlier email). ':'')+(draft.reason||'Needs your follow-up.')})}
  await alertJonah(flagged);
  await prune(t);
  return{status:'ok',sent}}
