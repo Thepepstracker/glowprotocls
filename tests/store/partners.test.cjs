@@ -48,7 +48,7 @@ test('manager approves a sign-up in GoAffPro and posts a message',async()=>{
  const m=(await call('/admin/partners/message',{title:'Holiday sale',body:'Our 12 days start Monday!'},manager)).body;assert.equal(m.message.by,'Fixture Manager');
 });
 test('affiliate sets up the app, sees only their own sales with buyers and products',async()=>{
- const inv=(await call('/admin/partners/invite',{goaffpro_id:'111',send_email:true},manager)).body;assert.equal(inv.emailed,true);const setup=inv.link.split('#setup=')[1];assert.match(sent.at(-1).text,/Glow Partners/);
+ const inv=(await call('/admin/partners/invite',{goaffpro_id:'111',send_email:true},manager)).body;assert.equal(inv.emailed,true);const setup=inv.link.split('#setup=')[1];assert.match(sent.at(-1).text,/Glow Influencers/);
  assert.equal((await call('/partner/setup/check',{setup})).body.first_name,'Carla');await assert.rejects(call('/partner/setup',{setup,password:'short'}),e=>e.status===400);
  partner=cookieOf(await call('/partner/setup',{setup,password:'carla long password'}));await assert.rejects(call('/partner/setup',{setup,password:'carla long password'}),e=>e.status===403,'one use');
  const d=(await call('/partner/me',null,partner)).body;const by=Object.fromEntries(d.sales.map(x=>[x.number,x]));

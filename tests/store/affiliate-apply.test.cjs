@@ -53,7 +53,7 @@ test('approve: added to GoAffPro already approved, shop link made, Glow Partners
  const r=await call('/admin/partners/application',{id,decision:'approve'},owner);assert.equal(r.status,200,JSON.stringify(r.body));
  assert.equal(created.length,1);assert.equal(created[0].email,'jamie@example.test');assert.equal(created[0].status,'approved');assert.equal(created[0].first_name,'Jamie');assert.equal(created[0].instagram,'@jamierivers');
  assert.equal(r.body.storefront,'jamie-rivers');const shop=await transaction(s=>s.get('affiliates','jamie-rivers'));assert.equal(shop.goaffpro_id,String(r.body.goaffpro_id));assert.equal(shop.commission_bps,1500);assert.equal(shop.active,1);
- assert.equal(r.body.invited,true);assert.ok(sent.slice(before).some(m=>m.to[0]==='jamie@example.test'&&/Glow Partners app is ready/.test(m.subject)));
+ assert.equal(r.body.invited,true);assert.ok(sent.slice(before).some(m=>m.to[0]==='jamie@example.test'&&/Glow Influencers app is ready/.test(m.subject)));
  const a=await transaction(s=>s.get('partner_applications',id));assert.equal(a.status,'approved');
  const again=await call('/admin/partners/application',{id,decision:'approve'},owner);assert.equal(again.status,409,'never twice');assert.equal(created.length,1)});
 

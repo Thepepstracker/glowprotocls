@@ -65,7 +65,7 @@ const ZID=/^z-[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const programOf=h=>brands.fromHeaders(h).id==='zader'?'zader':'glow';
 const progOf=a=>a&&a.program==='zader'?'zader':'glow';
 const emailKey=(program,email)=>program==='zader'?hash('zader:'+email):hash(email);
-const TXT={glow:{app:'Glow Partners',team:'Glow Lab'},zader:{app:'Zader Partners',team:'Zader Health'}};
+const TXT={glow:{app:'Glow Influencers',team:'Glow Lab'},zader:{app:'Zader Partners',team:'Zader Health'}};
 function nyMonth(t){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit'}).format(new Date(t*1000))}
 function nyDay(t){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t*1000))}
 const counted=o=>o.status!=='rejected';
@@ -109,7 +109,7 @@ function rpFor(h){const host=brands.hostOf(h['x-forwarded-host'])||brands.hostOf
  if(glow.has(host)||zader.has(host))return{rp:host.replace(/^www\./,''),origin:'https://'+host};
  if(process.env.STORE_LOCAL&&host==='zader.localhost')return{rp:host,origin:'http://'+host+(String(h['x-forwarded-host']||h.host||'').match(/:\d+$/)||[''])[0]};
  if(process.env.STORE_LOCAL&&(host==='localhost'||host==='127.0.0.1')){const o=origins();return{rp:host,origin:o&&new URL(o).hostname===host?o:'http://'+host+(String(h.host||'').match(/:\d+$/)||[''])[0]}}
- fail('Open the Glow Partners app on glowglps.com.',403)}
+ fail('Open the Glow Influencers app on glowglps.com.',403)}
 function signKey(){const k=process.env.STORE_SESSION_SECRET||'';if(k.length<32)fail('Partner sign-in is not configured.',503);return k}
 const sig=v=>crypto.createHmac('sha256',signKey()).update('partner:'+v).digest('base64url');
 const eq=(a,b)=>{const x=Buffer.from(String(a)),y=Buffer.from(String(b));return x.length===y.length&&crypto.timingSafeEqual(x,y)};
@@ -127,8 +127,8 @@ async function invite(s,body,actor){const id=str(body.goaffpro_id,40);if(!/^\d{1
  const a=(await s.get('partner_accounts',id))||{id,verified:false,auth_version:0,passkeys:[],created:now()};const token=crypto.randomBytes(24).toString('base64url');
  if(a.email&&a.email!==g.email){const old=await s.get('partner_emails',hash(a.email));if(old&&old.gid===id)await s.remove('partner_emails',hash(a.email))}
  Object.assign(a,{email:g.email,name:g.name,setup:{token_hash:hash(token),expires:now()+7*DAY},invited:now(),invited_by:actor,disabled:false});await s.put('partner_accounts',id,a);await s.put('partner_emails',hash(g.email),{gid:id});
- const link=setupUrl(a,token);let job=null;if(body.send_email===true&&emails.configuration().ready)job=await emails.enqueue(s,{id:'partner-setup-'+hash(token),kind:'partner_setup',to:g.email,related_id:id,setup_hash:hash(token),expires:a.setup.expires,subject:a.verified?'Reset your Glow Partners password':'Your Glow Partners app is ready',
-  content:emails.template('Your Glow Partners app.',['Hi '+(g.first_name||g.name)+',','Your own Glow Partners app is ready. It shows your sales, the people you have helped, your codes and your shop link, all in one place.','Tap the button below to choose your password. After that you can turn on Face ID or Touch ID so signing in is one tap. This link works for 7 days.'],link,a.verified?'Choose a new password':'Set up my app')});
+ const link=setupUrl(a,token);let job=null;if(body.send_email===true&&emails.configuration().ready)job=await emails.enqueue(s,{id:'partner-setup-'+hash(token),kind:'partner_setup',to:g.email,related_id:id,setup_hash:hash(token),expires:a.setup.expires,subject:a.verified?'Reset your Glow Influencers password':'Your Glow Influencers app is ready',
+  content:emails.template('Your Glow Influencers app.',['Hi '+(g.first_name||g.name)+',','Your own Glow Influencers app is ready. It starts with who we are and why we do what we do, then shows your sales, your level, your influencer points, your codes and your shop link, all in one place.','Tap the button below to choose your password. After that you can turn on Face ID or Touch ID so signing in is one tap. This link works for 7 days.'],link,a.verified?'Choose a new password':'Set up my app')});
  await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'app invite',who:g.name,goaffpro_id:id});return{link,job,expires:a.setup.expires,name:g.name,email:g.email,emailed:!!job}}
 async function setupCheck(s,body,h){const m=String(body.setup||'').match(/^(\d{1,20}|z-[a-z0-9]+(?:-[a-z0-9]+)*)\.([A-Za-z0-9_-]{32})$/);const a=m&&await s.get('partner_accounts',m[1]);if(!a||a.disabled||!a.setup||a.setup.expires<=now()||!eq(hash(m[2]),a.setup.token_hash))fail('This setup link has expired or was already used. Ask your '+TXT[progOf(a)].team+' affiliate manager for a new one.',403);if(h&&progOf(a)!==programOf(h))fail('Open this link on '+(progOf(a)==='zader'?'zaderhealth.com':'glowglps.com')+'.',403);return a}
 async function revoke(s,id){const a=await s.get('partner_accounts',id);if(!a)fail('That affiliate has no app login.',404);for(const p of a.passkeys||[])await s.remove('partner_passkeys',hash(p.id));Object.assign(a,{disabled:true,verified:false,password:null,passkeys:[]});a.auth_version=(a.auth_version||0)+1;delete a.setup;await s.put('partner_accounts',id,a);return{ok:true}}
@@ -160,7 +160,7 @@ const publicKeys=a=>(a.passkeys||[]).map(p=>({id:p.id,label:p.label,created:p.cr
 
 // ---------- Partner dashboard ----------
 // Only that one affiliate's own sales. Store orders add the products and catch sales GoAffPro has not shown yet.
-async function dashboard(s,a,cache){const t=now(),found=(cache.affiliates||[]).find(x=>x.id===a.id);if(cache.at&&(cache.affiliates||[]).length&&(!found||found.status!=='approved'))fail('Your Glow Partners app is paused right now. Please reach out to your Glow Lab affiliate manager.',403);const g=found||{id:a.id,name:a.name,first_name:firstName(a.name),email:a.email,earned:0,paid:0,pending:0};
+async function dashboard(s,a,cache){const t=now(),found=(cache.affiliates||[]).find(x=>x.id===a.id);if(cache.at&&(cache.affiliates||[]).length&&(!found||found.status!=='approved'))fail('Your Glow Influencers app is paused right now. Please reach out to your Glow Lab affiliate manager.',403);const g=found||{id:a.id,name:a.name,first_name:firstName(a.name),email:a.email,earned:0,paid:0,pending:0};
  const local=(await s.list('affiliates')).find(x=>String(x.goaffpro_id||'')===a.id&&(x.brand||'glow')==='glow'&&x.provider!=='native');
  const store=local?(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(o=>o.affiliate===local.slug&&o.is_test===false&&(o.brand||'glow')==='glow'):[];const byNumber=new Map(store.map(o=>[o.id,o]));
  const sales=[],seen=new Set();
@@ -261,6 +261,8 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
  // Payouts (6 Dec 2026): read outside one transaction (it loads GoAffPro and the store). See affiliate-payouts.cjs.
  if(path==='/partner/payout'||path==='/partner/payout/choose'){const a=await transaction(async s=>(await current(s,h)).a);if(progOf(a)==='zader')fail('Payouts for Zader Partners are coming later.',400);const P=require('./affiliate-payouts.cjs');
   return ok(path==='/partner/payout'?await P.partnerView(a):await transaction(s=>P.choose(s,a,body)))}
+ // Glow Influencers (6 Dec 2026): levels, points, rewards, plan, advice. See influencers.cjs.
+ if(path==='/partner/inf'||path.startsWith('/partner/inf/')){const a=await transaction(async s=>(await current(s,h)).a);return ok(await require('./influencers.cjs').partnerRoute(path,body,a))}
  // everything below needs the partner signed in
  return ok(await transaction(async s=>{const {a}=await current(s,h);
   // New-sale alerts on the partner's phone (6 Dec 2026, "smart alerts"). See partner-push.cjs.
@@ -269,5 +271,5 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
   if(path==='/partner/passkey/finish')return passkeyFinish(s,a,body,h);
   if(path==='/partner/passkey/remove'){const id=String(body.id||''),mine=(a.passkeys||[]).some(p=>p.id===id);if(!mine)fail('That device is already turned off.',404);a.passkeys=a.passkeys.filter(p=>p.id!==id);await s.put('partner_accounts',a.id,a);await s.remove('partner_passkeys',hash(id));return{ok:true,passkeys:publicKeys(a)}}
   fail('Endpoint not found.',404)}))}
-const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete','POST /admin/partners/nudge'];
+const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete','POST /admin/partners/nudge','GET /admin/partners/influencers','POST /admin/partners/influencers/done'];
 module.exports={MANAGER_ROUTES,adminRoute,partnerRoute,zaderAdminRoute,zaderDashboard,zaderAppStatus,refresh,managerData,dashboard,cleanAffiliate,cleanOrder,tierOf,COOKIE,_setFetch:f=>{fetchHook=f}};

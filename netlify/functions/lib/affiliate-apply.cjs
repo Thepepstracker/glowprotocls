@@ -37,7 +37,7 @@ async function apply(body,h){
    for(const to of emails.alertRecipients())jobs.push(await emails.enqueue(s,{id:'apply-alert-'+id+'-'+hash(to).slice(0,8),kind:'staff_alert',to,related_id:id,subject:'New affiliate application: '+name,content:emails.template('New affiliate application',['Name: '+name,'Email: '+email,phone&&'Phone: '+phone,[instagram&&'Instagram: '+instagram,tiktok&&'TikTok: '+tiktok,facebook&&'Facebook: '+facebook,website&&'Website: '+website].filter(Boolean).join(' · '),audience&&'Audience: '+audience,'About: '+about,'Approve or decline it in Management → Affiliates → Sign-ups.'].filter(Boolean),(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'')+'/store-next/admin?view=partners','Open Affiliates')}))}
   return{id,jobs:jobs.filter(Boolean)}});
  for(const j of out.jobs||[])await emails.safeDispatch(j);
- if(out.member)return{ok:true,message:'Good news: you’re already a Glow Lab partner! Look for your Glow Partners app email, or ask us for a new link.'};
+ if(out.member)return{ok:true,message:'Good news: you’re already a Glow Lab partner! Look for your Glow Influencers app email, or ask us for a new link.'};
  return{ok:true,message:out.already?'Thanks! We already have your application, and we’ll be in touch soon.':'Thank you! Your application is in. Check your email: we just sent you a note, and we’ll be in touch soon.'}}
 
 function listFor(all){const pending=all.filter(a=>a.status==='pending').sort((a,b)=>b.created-a.created),done=all.filter(a=>a.status!=='pending').sort((a,b)=>(b.decided||0)-(a.decided||0)).slice(0,15);

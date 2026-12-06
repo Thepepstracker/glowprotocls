@@ -53,11 +53,13 @@ function judge(tx,goOrders,storeById,t=now()){
  return{ok:false,why:o.status==='shipped'?'Order '+o.id+' is on its way':'Order '+o.id+' has not shipped yet'}}
 
 // Everyone's payout as it stands right now.
-function plan({tx,cache,orders,prefs,t=now()}){
+// Glow Influencers (6 Dec 2026): commission earned during an influencer's preview month is always store credit (points), kept
+// as its own row (gid + preview:true) so the rest of the month can still be cash.
+function plan({tx,cache,orders,prefs,preview={},t=now()}){
  const goOrders=new Map((cache.orders||[]).map(o=>[o.id,o])),storeById=new Map((orders||[]).map(o=>[o.id,o])),affs=new Map((cache.affiliates||[]).map(a=>[a.id,a])),by=new Map();
- for(const x of tx||[]){const r=by.get(x.gid)||{gid:x.gid,due_cents:0,waiting_cents:0,tx_ids:[],waiting:[]};const j=judge(x,goOrders,storeById,t);
-  if(j.ok){r.due_cents+=x.cents;r.tx_ids.push(x.tx_id)}else{r.waiting_cents+=x.cents;r.waiting.push({cents:x.cents,why:j.why})}by.set(x.gid,r)}
- const out=[];for(const r of by.values()){const a=affs.get(r.gid)||{};const p=(prefs||{})[r.gid]||{};const cashOk=r.due_cents>=CASH_MIN,cash=cashOk&&p.method==='cash'&&VIA[p.via]&&p.handle;
+ for(const x of tx||[]){const pv=!!(preview[x.gid]&&x.created&&x.created<preview[x.gid]),k=x.gid+(pv?':p':'');const r=by.get(k)||{gid:x.gid,preview:pv,due_cents:0,waiting_cents:0,tx_ids:[],waiting:[]};const j=judge(x,goOrders,storeById,t);
+  if(j.ok){r.due_cents+=x.cents;r.tx_ids.push(x.tx_id)}else{r.waiting_cents+=x.cents;r.waiting.push({cents:x.cents,why:j.why})}by.set(k,r)}
+ const out=[];for(const r of by.values()){const a=affs.get(r.gid)||{};const p=(prefs||{})[r.gid]||{};const cashOk=!r.preview&&r.due_cents>=CASH_MIN,cash=cashOk&&p.method==='cash'&&VIA[p.via]&&p.handle;
   out.push({...r,name:a.name||'',email:a.email||'',cash_ok:cashOk,method:cash?'cash':'points',via:cash?p.via:'',handle:cash?p.handle:'',chose:p.method||'',points:pointsFor(r.due_cents),points_value_cents:pointsValue(pointsFor(r.due_cents))})}
  return out.sort((a,b)=>b.due_cents-a.due_cents)}
 
@@ -65,7 +67,7 @@ function plan({tx,cache,orders,prefs,t=now()}){
 // GoAffPro has not been told yet.
 async function load(t=now()){const u=await unpaid();const cache=await require('./partners.cjs').refresh(false).catch(()=>({affiliates:[],orders:[]}));
  return transaction(async s=>{const history=await s.list('aff_payouts'),taken=new Set();for(const r of history)if(r.status!=='failed')for(const id of r.tx_ids||[])taken.add(id);
-  return{u:{...u,tx:(u.tx||[]).filter(x=>!taken.has(x.tx_id))},cache,orders:await (s.listLite?s.listLite('orders'):s.list('orders')),prefs:Object.fromEntries((await s.list('aff_payout_prefs')).map(p=>[p.id,p])),history,t}})}
+  return{u:{...u,tx:(u.tx||[]).filter(x=>!taken.has(x.tx_id))},cache,orders:await (s.listLite?s.listLite('orders'):s.list('orders')),prefs:Object.fromEntries((await s.list('aff_payout_prefs')).map(p=>[p.id,p])),preview:Object.fromEntries((await s.list('influencers')).filter(r=>r.preview_until).map(r=>[r.id,r.preview_until])),history,t}})}
 
 // ---- Pay out (the 1st of each month, or Run now) ----
 async function pointsTo(s,email,name,pts,key,note){const accounts=require('./customer-accounts.cjs');let addr;try{addr=accounts.email(email)}catch{fail('No email for this affiliate in GoAffPro.',409)}
@@ -80,12 +82,12 @@ async function run({t=now(),force=false,by='autopilot'}={}){
  const e=et(t);if(!force&&(e.d!==1||e.min<RUN_MIN))return{status:'waiting',next:nextPayout(t).date};
  const month=e.month;if(!force){const st=await transaction(s=>s.get('integrations','aff_payout_run'));if(st&&st.month===month&&st.done)return{status:'done',month}}
  await unpaid({force:true});const x=await load(t);if(x.u.error)return{status:'error',message:x.u.error};
- const list=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,t}).filter(r=>r.due_cents>0);const done=[];
- for(const r of list){const id=month+':'+r.gid;const have=await transaction(s=>s.get('aff_payouts',id));if(have&&have.status!=='failed')continue;
+ const list=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t}).filter(r=>r.due_cents>0);const done=[];
+ for(const r of list){const id=month+':'+r.gid+(r.preview?':p':'');const have=await transaction(s=>s.get('aff_payouts',id));if(have&&have.status!=='failed')continue;
   const rec={id,month,gid:r.gid,name:r.name,email:r.email,due_cents:r.due_cents,tx_ids:r.tx_ids,method:r.method,via:r.via,handle:r.handle,points:r.method==='points'?r.points:0,points_value_cents:r.method==='points'?r.points_value_cents:0,created:now(),by,status:'working'};
   await transaction(s=>s.put('aff_payouts',id,rec));
   try{if(r.method==='points'){if(!r.email)throw new Error('No email for this affiliate in GoAffPro.');
-    await transaction(s=>pointsTo(s,r.email,r.name,r.points,'aff-payout:'+month+':'+r.gid,'Affiliate payout '+month+': '+money(r.due_cents)+' commission paid as points (25% more)'));
+    await transaction(s=>pointsTo(s,r.email,r.name,r.points,'aff-payout:'+month+':'+r.gid+(r.preview?':p':''),'Affiliate payout '+month+': '+money(r.due_cents)+(r.preview?' preview-month':'')+' commission paid as points (25% more)'));
     rec.status='points_added';rec.points_at=now();
     try{rec.goaffpro_payment=await tellGoAffPro(rec,'Glow Points',rec.points+' points ('+money(rec.points_value_cents)+' to spend) on '+r.email);rec.goaffpro_at=now()}catch(err){rec.goaffpro_error=String(err.message).slice(0,160)}}
    else rec.status='to_send';}
@@ -112,19 +114,20 @@ async function tell(r){if(!['points_added','sent'].includes(r.status)&&!(r.statu
  try{await require('./web-push.cjs').sendTo('partner_push_subs',x=>x.gid===r.gid,{title:r.status==='points_added'?'💸 Payout: '+r.points.toLocaleString('en-US')+' Glow Points':r.status==='sent'?'💸 Payout sent: '+money(r.due_cents):'💸 Payout on its way: '+money(r.due_cents),body:r.status==='points_added'?'Worth '+money(r.points_value_cents)+' to spend. 25% more than cash.':'By '+VIA[r.via]+' to '+r.handle,url:'/store-next/partners.html?app=1',tag:'payout-'+r.id})}catch{}}
 
 // ---- Glow Partners app ----
-async function partnerView(a,t=now()){const x=await load(t),me=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,t}).find(r=>r.gid===a.id)||{due_cents:0,waiting_cents:0,waiting:[],points:0,points_value_cents:0,cash_ok:false,method:'points',chose:''};
+async function partnerView(a,t=now()){const x=await load(t),rows=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t}).filter(r=>r.gid===a.id),main=rows.find(r=>!r.preview),pv=rows.find(r=>r.preview);
+ const me={due_cents:0,waiting_cents:0,waiting:[],points:0,points_value_cents:0,cash_ok:!!(main&&main.cash_ok),preview_cents:pv?pv.due_cents+pv.waiting_cents:0};for(const r of rows){me.due_cents+=r.due_cents;me.waiting_cents+=r.waiting_cents;me.waiting.push(...r.waiting);me.points+=r.points;me.points_value_cents+=r.points_value_cents}
  const p=x.prefs[a.id]||{};const hist=x.history.filter(r=>r.gid===a.id).sort((q,w)=>w.created-q.created).slice(0,12).map(r=>({month:r.month,cents:r.due_cents,method:r.method,points:r.points,points_value_cents:r.points_value_cents,via:VIA[r.via]||'',status:r.status,at:r.sent_at||r.points_at||r.created}));
- return{next:nextPayout(t),due_cents:me.due_cents,waiting_cents:me.waiting_cents,waiting_count:me.waiting.length,points:me.points,points_value_cents:me.points_value_cents,cash_min_cents:CASH_MIN,cash_ok:me.cash_ok,bonus_pct:Math.round((PTS_PER_DOLLAR/BASE_PTS_PER_DOLLAR-1)*100),
+ return{next:nextPayout(t),due_cents:me.due_cents,waiting_cents:me.waiting_cents,waiting_count:me.waiting.length,points:me.points,points_value_cents:me.points_value_cents,cash_min_cents:CASH_MIN,cash_ok:me.cash_ok,preview_cents:me.preview_cents,in_preview:!!(x.preview[a.id]&&t<x.preview[a.id]),bonus_pct:Math.round((PTS_PER_DOLLAR/BASE_PTS_PER_DOLLAR-1)*100),
   choice:{method:p.method||'points',via:p.via||'',handle:p.handle||''},history:hist,updated:x.u.at,error:x.u.error||''}}
 async function choose(s,a,b){const method=b.method==='cash'?'cash':'points';const rec={id:a.id,method,via:'',handle:'',updated:now()};
  if(method==='cash'){if(!VIA[b.via])fail('Pick Zelle, Venmo or Cash App.');const h=handleOk(b.via,b.handle);if(!h)fail(b.via==='zelle'?'Enter the phone number or email your Zelle uses.':b.via==='venmo'?'Enter your Venmo @username.':'Enter your Cash App $cashtag.');rec.via=b.via;rec.handle=h}
  await s.put('aff_payout_prefs',a.id,rec);return{ok:true,choice:{method:rec.method,via:rec.via,handle:rec.handle}}}
 
 // ---- Management (owner and full staff; never the Affiliate Manager) ----
-async function adminView(t=now()){const x=await load(t),list=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,t});
+async function adminView(t=now()){const x=await load(t),list=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t});
  const hist=x.history.sort((a,b)=>b.created-a.created);
  return{next:nextPayout(t),updated:x.u.at,error:x.u.error||'',cash_min_cents:CASH_MIN,pts_per_dollar:PTS_PER_DOLLAR,
-  upcoming:list.filter(r=>r.due_cents>0||r.waiting_cents>0).map(r=>({gid:r.gid,name:r.name,email:r.email,due_cents:r.due_cents,waiting_cents:r.waiting_cents,method:r.method,via:VIA[r.via]||'',handle:r.handle,points:r.points,points_value_cents:r.points_value_cents,cash_ok:r.cash_ok,chose:r.chose})),
+  upcoming:list.filter(r=>r.due_cents>0||r.waiting_cents>0).map(r=>({gid:r.gid,name:r.name+(r.preview?' (preview month)':''),preview:!!r.preview,email:r.email,due_cents:r.due_cents,waiting_cents:r.waiting_cents,method:r.method,via:VIA[r.via]||'',handle:r.handle,points:r.points,points_value_cents:r.points_value_cents,cash_ok:r.cash_ok,chose:r.chose})),
   to_send:hist.filter(r=>r.status==='to_send').map(r=>({id:r.id,name:r.name,cents:r.due_cents,via:VIA[r.via]||'',handle:r.handle,month:r.month})),
   needs_look:hist.filter(r=>r.status==='failed'||r.goaffpro_error&&!r.goaffpro_at).map(r=>({id:r.id,name:r.name,cents:r.due_cents,error:r.error||r.goaffpro_error})),
   history:hist.slice(0,60).map(r=>({id:r.id,month:r.month,name:r.name,cents:r.due_cents,method:r.method,points:r.points,via:VIA[r.via]||'',status:r.status,at:r.sent_at||r.points_at||r.created}))}}

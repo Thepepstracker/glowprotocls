@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="light">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Glow Partners"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#faf7f2">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Glow Influencers"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#faf7f2">
 <link rel="manifest" href="/store-next/partners.webmanifest"><link rel="apple-touch-icon" href="/img/store-app-192.png">
-<title>Glow Partners · Glow Lab</title>
-<!-- Glow Partners (Jonah, 28 Nov 2026): each affiliate's own app. Their sales, the people they've helped (name, email and
+<title>Glow Influencers · Glow Lab</title>
+<!-- Glow Influencers (renamed from Glow Partners 6 Dec 2026; the program itself lives in influencers.js). (Jonah, 28 Nov 2026): each affiliate's own app. Their sales, the people they've helped (name, email and
      what they bought), their codes and shop link, milestones, notes from the team and a "did you know". Signs in with a
      password, then Face ID / Touch ID (passkeys). Talks only to /api/partner/*; it has no way to reach management. -->
 <style>
@@ -67,9 +67,10 @@ nav.tabs button svg{width:24px;height:24px}nav.tabs button[aria-current="page"]{
 </style>
 </head>
 <body>
-<div id="app"><div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div><p class="center muted">Loading…</p></div></div>
+<div id="app"><div class="auth"><div class="logo">GLOW <b>INFLUENCERS</b></div><p class="center muted">Loading…</p></div></div>
 <div id="toast" class="toast hide" role="status" aria-live="polite"></div>
 <script src="/store-next/vendor/qrcode-generator.js" defer></script>
+<script src="/store-next/influencers.js"></script>
 <script>
 'use strict';
 // ---------- helpers ----------
@@ -88,7 +89,7 @@ const b64d=s=>{s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';r
 const UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1),MAC=/Macintosh/.test(UA)&&!IOS,ANDROID=/Android/.test(UA);
 const FACE=IOS?'Face ID':MAC?'Touch ID':ANDROID?'your fingerprint':'your device lock';
 async function canFace(){try{return !!window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()}catch{return false}}
-const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>'};
+const ICON={rise:'<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',sales:'<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',share:'<path d="M12 3v12M7 8l5-5 5 5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>',me:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/>'};
 const svg=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k]}</svg>`;
 
 // ---------- "Did you know?" (checked 28 Nov 2026 against the source named on each line) ----------
@@ -111,7 +112,7 @@ const todayIdx=n=>{const d=new Date(),k=d.getFullYear()*372+d.getMonth()*31+d.ge
 const S={d:null,tab:store.get('gp_tab')||'home',q:'',face:false};
 
 // ---------- sign in / set up ----------
-function authShell(inner){app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div>${inner}</div>`}
+function authShell(inner){if(window.INF){app.innerHTML=INF.authShell(inner);return}app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>INFLUENCERS</b></div>${inner}</div>`}
 async function showLogin(msg){const face=await canFace(),known=store.get('gp_face')==='1';
  authShell(`<p class="hello">Welcome back</p><p class="center muted">Your sales, your people and your shop link, all in one place.</p>
  ${face?`<button class="face" id="faceIn">Sign in with ${FACE}</button>${known?'':`<p class="center muted" style="font-size:14px;margin:0">Works after you turn it on in the app.</p>`}<div class="or">or use your password</div>`:''}
@@ -124,7 +125,7 @@ async function faceSignIn(btn){btn.disabled=true;try{const o=await call('/partne
   await call('/partner/passkey/login',{challenge_id:o.challenge_id,id:a.id,client_data:b64e(a.response.clientDataJSON),auth_data:b64e(a.response.authenticatorData),signature:b64e(a.response.signature)});store.set('gp_face','1');await start()}
  catch(x){btn.disabled=false;const m=x&&x.name==='NotAllowedError'?FACE+' was canceled. Try again, or use your password.':x.message||'That did not work. Use your password.';const e=$('#login .err');if(e)e.textContent=m}}
 async function showSetup(setup){let who;try{who=await call('/partner/setup/check',{setup})}catch(x){authShell(`<p class="hello">This link has expired</p><p class="center">${esc(x.message)}</p><p class="center"><button class="ghost" id="toLogin">Go to sign in</button></p>`);$('#toLogin').onclick=()=>{history.replaceState(null,'',location.pathname);showLogin()};return}
- authShell(`<p class="hello">${who.reset?'Choose a new password':'Welcome, '+esc(who.first_name||who.name)}</p><p class="center muted">${who.reset?'For '+esc(who.email):'This is your own Glow Partners app. Choose a password to finish setting it up.'}</p>
+ authShell(`<p class="hello">${who.reset?'Choose a new password':'Welcome, '+esc(who.first_name||who.name)}</p><p class="center muted">${who.reset?'For '+esc(who.email):'This is your own Glow Influencers app. Choose a password to finish setting it up.'}</p>
  <form id="setup"><input type="email" autocomplete="username" value="${esc(who.email)}" hidden><label for="p1">Choose a password</label><input id="p1" type="password" autocomplete="new-password" minlength="10" required><p class="muted" style="font-size:14px;margin:6px 0 0">At least 10 characters. A short sentence is easy to remember.</p><label for="p2">Type it again</label><input id="p2" type="password" autocomplete="new-password" minlength="10" required><p class="err" role="alert"></p><button style="width:100%">${who.reset?'Save my new password':'Finish setting up'}</button></form>`);
  $('#setup').onsubmit=async e=>{e.preventDefault();const err=$('#setup .err'),b=$('#setup button');if($('#p1').value!==$('#p2').value){err.textContent='The two passwords don’t match.';return}b.disabled=true;
   try{await call('/partner/setup',{setup,password:$('#p1').value});store.set('gp_email',who.email);history.replaceState(null,'',location.pathname);S.justSetUp=true;await start()}catch(x){err.textContent=x.message;b.disabled=false}}}
@@ -136,7 +137,7 @@ async function turnOnFace(btn){if(btn)btn.disabled=true;try{const o=await call('
  catch(x){if(btn)btn.disabled=false;toast(x&&x.name==='NotAllowedError'?FACE+' was canceled.':x&&x.name==='InvalidStateError'?FACE+' is already on for this device.':x.message||'That did not work.')}}
 
 // ---------- the app ----------
-async function start(){try{S.d=await call('/partner/me')}catch(x){if(x.status===401)return showLogin();app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div><p class="center">${esc(x.message)}</p><p class="center"><button id="retry">Try again</button></p></div>`;$('#retry').onclick=start;return}
+async function start(){try{S.d=await call('/partner/me')}catch(x){if(x.status===401)return showLogin();app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>INFLUENCERS</b></div><p class="center">${esc(x.message)}</p><p class="center"><button id="retry">Try again</button></p></div>`;$('#retry').onclick=start;return}
  S.face=await canFace();render();if(S.d.new_sales>0)celebrate();badge();live()}
 // ---------- live (6 Dec 2026: "live widgets + badges", "smart alerts", "speed") ----------
 // The numbers refresh by themselves every minute while the app is open (never while you are typing). A new sale celebrates.
@@ -168,12 +169,12 @@ async function payPaint(force){const el=$('#payout');if(!el)return;if(!PAY||forc
  const due=p.due_cents,hist=(p.history||[]).slice(0,4).map(h=>`<div><span>${esc(new Date(h.month+'-02').toLocaleDateString('en-US',{month:'short',year:'numeric'}))}</span><span>${h.method==='points'?pts(h.points)+' points ('+money(h.points_value_cents)+')':money(h.cents)+' '+esc(h.via)+(h.status==='sent'?' ✓':' · sending')}</span></div>`).join('');
  let body='';
  if(!due&&!p.waiting_cents)body=`<p class="note">Nothing waiting yet. Every sale through your link adds to your next payout.</p>`;
- else if(!p.cash_ok)body=`<div class="opt pts on"><b>Paid in Glow Points</b><span class="big">${pts(p.points)} points</span><span>Worth <b>${money(p.points_value_cents)}</b> to spend at Glow Lab · ${p.bonus_pct}% more than ${money(due)}</span></div><p class="note">Cash payouts start at ${money(p.cash_min_cents)}. Under that, your earnings come as Glow Points, with ${p.bonus_pct}% extra.</p>`;
+ else if(!p.cash_ok)body=`<div class="opt pts on"><b>Paid in Glow Points</b><span class="big">${pts(p.points)} points</span><span>Worth <b>${money(p.points_value_cents)}</b> to spend at Glow Lab · ${p.bonus_pct}% more than ${money(due)}</span></div><p class="note">${p.in_preview?'This is your preview month: your earnings come as Glow Points, with '+p.bonus_pct+'% extra. After it, cash or points is your choice.':'Cash payouts start at '+money(p.cash_min_cents)+'. Under that, your earnings come as Glow Points, with '+p.bonus_pct+'% extra.'}</p>`;
  else{const c=p.choice||{},cashOn=c.method==='cash';const via=payVia||c.via||'zelle';
   body=`<button class="opt pts${cashOn?'':' on'}" data-pay="points"><span class="tag">BEST VALUE · +${p.bonus_pct}%</span><b>${cashOn?'':'✓ '}Glow Points</b><span class="big">${pts(p.points)} points</span><span>Worth <b>${money(p.points_value_cents)}</b> to spend. That’s ${money(p.points_value_cents-due)} more than cash.</span></button>
   <button class="opt cash${cashOn?' on':''}" data-pay="cash"><b>${cashOn?'✓ ':''}Cash</b><span class="big">${money(due)}</span><span>${cashOn&&c.handle?'By '+esc({zelle:'Zelle',venmo:'Venmo',cashapp:'Cash App'}[c.via])+' to '+esc(c.handle):'By Zelle, Venmo or Cash App'}</span></button>
   <form class="cashform" id="cashForm" ${S.payCash?'':'hidden'}><div class="vias">${[['zelle','Zelle'],['venmo','Venmo'],['cashapp','Cash App']].map(([k,l])=>`<button type="button" data-via="${k}" aria-pressed="${via===k}" class="ghost">${l}</button>`).join('')}</div><input id="payHandle" autocomplete="off" placeholder="${via==='zelle'?'Zelle phone or email':via==='venmo'?'Venmo @username':'Cash App $cashtag'}" value="${esc(c.via===via?c.handle:'')}"><button>Send my payout by ${via==='zelle'?'Zelle':via==='venmo'?'Venmo':'Cash App'}</button><p class="err" role="alert"></p></form>`}
- el.innerHTML=`<div class="card pay"><h2>💸 Your next payout <small>${esc(p.next.text)}</small></h2><div class="amt">${money(due)}</div><p class="note">${p.waiting_cents?money(p.waiting_cents)+' more is waiting for its orders to be delivered, so it joins a later payout.':'From orders that are paid and delivered.'}</p>${body}${hist?`<div class="hist">${hist}</div>`:''}${p.error?`<p class="note">${esc(p.error)}</p>`:''}</div>`;
+ el.innerHTML=`<div class="card pay"><h2>💸 Your next payout <small>${esc(p.next.text)}</small></h2><div class="amt">${money(due)}</div><p class="note">${p.waiting_cents?money(p.waiting_cents)+' more is waiting for its orders to be delivered, so it joins a later payout.':'From orders that are paid and delivered.'}</p>${body}${p.preview_cents&&!p.in_preview?`<p class="note">${money(p.preview_cents)} of this is from your preview month, so it comes as Glow Points.</p>`:''}${hist?`<div class="hist">${hist}</div>`:''}${p.error?`<p class="note">${esc(p.error)}</p>`:''}</div>`;
  el.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{buzz();if(b.dataset.pay==='points'){S.payCash=false;try{const r=await call('/partner/payout/choose',{method:'points'});PAY.choice=r.choice;toast('Glow Points it is ✨ '+pts(PAY.points)+' points')}catch(x){toast(x.message)}payPaint()}else{S.payCash=true;payPaint()}});
  el.querySelectorAll('[data-via]').forEach(b=>b.onclick=()=>{payVia=b.dataset.via;payPaint()});
  const f=$('#cashForm');if(f)f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector('button:not([data-via])');btn.disabled=true;try{const r=await call('/partner/payout/choose',{method:'cash',via:payVia||'zelle',handle:$('#payHandle').value});PAY.choice=r.choice;S.payCash=false;buzz();toast('Cash it is. You can switch back to points any time before '+PAY.next.text+'.');payPaint()}catch(x){f.querySelector('.err').textContent=x.message;btn.disabled=false}}}
@@ -198,14 +199,14 @@ function homeTab(){const d=S.d,m=d.money,me=d.me,fact=FACTS[todayIdx(FACTS.lengt
  const faceCard=S.face&&!(d.passkeys||[]).length&&store.get('gp_face_skip')!=='1'?`<div class="card"><h2>Sign in faster</h2><p style="margin:0 0 10px">Turn on ${FACE} and you won’t need your password next time.</p><button id="faceOn">Turn on ${FACE}</button> <button class="link" id="faceSkip">Not now</button></div>`:'';
  const msg=d.messages[0];
  return `${welcome}${special}${fresh}<p class="hello">${greet()}, ${esc(first(me.first_name||me.name))}</p><p class="sub">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',timeZone:'America/New_York'})}</p>
- ${d.errors&&d.errors.sync?`<p class="muted" style="font-size:14px">${esc(d.errors.sync)}</p>`:''}
+ ${window.INF?'<div id="inf-home"></div>':''}${d.errors&&d.errors.sync?`<p class="muted" style="font-size:14px">${esc(d.errors.sync)}</p>`:''}
  <div class="card"><h2>${new Date().toLocaleDateString('en-US',{month:'long',timeZone:'America/New_York'})} so far</h2><div class="big"><div><span>Sales</span><strong>${m.month_sales}</strong><small>${money(m.month_cents)} sold</small></div><div><span>You earned</span><strong>${money(m.month_commission)}</strong><small>this month</small></div></div>${vs?`<p class="muted" style="margin:10px 0 0;font-size:15px">${esc(vs)}</p>`:''}
  <div class="row3"><div><b>${money(m.waiting)}</b><span>waiting to be paid</span></div><div><b>${money(m.paid)}</b><span>paid to you</span></div><div><b>${money(m.earned)}</b><span>earned all time</span></div></div></div>
  ${!/zader/.test(location.hostname)?'<div id="payout"></div>':''}${faceCard}${milestones(m)}
  ${msg?`<div class="card"><h2>From the Glow Lab team</h2>${d.messages.slice(0,S.allMsgs?20:2).map(x=>`<div class="msg"><strong>${esc(x.title)}</strong><p>${esc(x.body)}</p><small>${esc(day(x.created))}</small></div>`).join('')}${d.messages.length>2&&!S.allMsgs?`<button class="link" id="allMsgs">See all ${d.messages.length} notes</button>`:''}</div>`:''}
  ${d.checkins.length?`<div class="card"><h2>Say hi</h2><p class="muted" style="margin:0 0 6px;font-size:15px">It’s been a few weeks for these lovely people.</p>${d.checkins.map(c=>`<div class="person"><div><strong>${esc(c.name||c.email)}</strong><small>${itemsText(c.items)} · ${c.days} days ago</small></div>${c.email?`<a class="abtn" href="${esc(thankYou({buyer:c.name,email:c.email,items:c.items},true))}">Check in</a>`:''}</div>`).join('')}</div>`:''}
  <div class="card fact"><h2>Did you know?</h2><p>${esc(fact[0])}</p><small>Source: ${esc(fact[1])}</small></div>
- <div class="card"><h2>Today’s tip</h2><p style="margin:0">${esc(tip)}</p></div>
+ ${window.INF?'':`<div class="card"><h2>Today’s tip</h2><p style="margin:0">${esc(tip)}</p></div>`}
  <p class="center muted" style="font-size:13px">Updated ${d.updated?esc(new Date(d.updated*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):'just now'} · <button class="link" id="reload" style="font-size:13px">Refresh</button></p>`}
 function salesTab(){const d=S.d,q=S.q.trim().toLowerCase(),list=d.sales.filter(s=>!q||[s.buyer,s.email,s.number,...(s.items||[]).map(i=>i.name)].join(' ').toLowerCase().includes(q));let out='',cur='';
  for(const s of list){const mn=monthName(s.date);if(mn!==cur){cur=mn;const ms=list.filter(x=>monthName(x.date)===mn&&(x.state==='counted'||x.state==='adding'));out+=`<div class="month">${esc(mn)}<span>${ms.length} sale${ms.length===1?'':'s'} · ${money(ms.reduce((n,x)=>n+x.commission,0))} earned</span></div>`}
@@ -224,19 +225,19 @@ function shareTab(){const me=S.d.me;const url=me.storefront_url;let qr='';try{if
  <div class="card"><h2>Sharing tips</h2><ul class="tips">${TIPS.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`}
 function meTab(){const d=S.d,me=d.me,keys=d.passkeys||[],standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
  return `<p class="hello">${esc(me.name)}</p><p class="sub">${esc(me.email)}${me.joined?' · with Glow Lab since '+esc(new Date(me.joined*1000).toLocaleDateString('en-US',{month:'long',year:'numeric'})):''}</p>
- <div class="card"><h2>${FACE}</h2>${keys.length?keys.map(k=>`<div class="person"><div><strong>${esc(k.label)}</strong><small>Turned on ${esc(day(k.created))}${k.used?' · last used '+esc(day(k.used)):''}</small></div><button class="ghost" data-unkey="${esc(k.id)}">Turn off</button></div>`).join(''):`<p style="margin:0 0 10px">${S.face?'Sign in with one look or one touch instead of your password.':'This device can’t use '+FACE+' sign-in. Your password still works.'}</p>`}${S.face?`<button ${keys.length?'class="ghost"':''} id="faceOn" style="margin-top:8px">${keys.length?'Add this device':'Turn on '+FACE}</button>`:''}</div>
+ ${window.INF?'<div id="inf-me"></div>':''}<div class="card"><h2>${FACE}</h2>${keys.length?keys.map(k=>`<div class="person"><div><strong>${esc(k.label)}</strong><small>Turned on ${esc(day(k.created))}${k.used?' · last used '+esc(day(k.used)):''}</small></div><button class="ghost" data-unkey="${esc(k.id)}">Turn off</button></div>`).join(''):`<p style="margin:0 0 10px">${S.face?'Sign in with one look or one touch instead of your password.':'This device can’t use '+FACE+' sign-in. Your password still works.'}</p>`}${S.face?`<button ${keys.length?'class="ghost"':''} id="faceOn" style="margin-top:8px">${keys.length?'Add this device':'Turn on '+FACE}</button>`:''}</div>
  ${!/zader/.test(location.hostname)?`<div class="card" id="saleAlerts"><h2>New-sale alerts</h2><p style="margin:0 0 10px" id="saText">${standalone?'Checking this phone…':'Put the app on your home screen first, then turn these on here.'}</p><div id="saBtns"></div></div>`:''}
  ${standalone?'':`<div class="card"><h2>Put it on your home screen</h2>${IOS?'<p style="margin:0">In Safari, tap the <b>Share</b> button (the square with the arrow), then <b>Add to Home Screen</b>. It opens like an app.</p>':'<p style="margin:0">Open your browser menu and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>'}</div>`}
  <div class="card"><h2>Need anything?</h2><p style="margin:0">Your Glow Lab affiliate manager is here for you. Questions about your codes, your link or a sale, just reach out.</p></div>
  <button class="ghost" style="width:100%" id="out">Sign out</button><p class="center muted" style="font-size:13px;margin-top:14px">Numbers come from GoAffPro${d.updated?' · updated '+esc(new Date(d.updated*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):''}</p>`}
-function render(){const tabs=[['home','Home'],['sales','Sales'],['share','Share'],['me','Me']];if(!tabs.some(t=>t[0]===S.tab))S.tab='home';
- const body=S.tab==='sales'?salesTab():S.tab==='share'?shareTab():S.tab==='me'?meTab():homeTab();
- app.innerHTML=`<div class="top"><div class="logo">GLOW <b>PARTNERS</b></div></div><main class="wrap">${body}</main><nav class="tabs">${tabs.map(([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${svg(k)}${l}</button>`).join('')}</nav>`;
+function render(){const tabs=window.INF?[['home','Home'],['rise','Rise'],['sales','Sales'],['share','Share'],['me','Me']]:[['home','Home'],['sales','Sales'],['share','Share'],['me','Me']];if(!tabs.some(t=>t[0]===S.tab))S.tab='home';
+ const body=S.tab==='rise'&&window.INF?INF.tab():S.tab==='sales'?salesTab():S.tab==='share'?shareTab():S.tab==='me'?meTab():homeTab();
+ app.innerHTML=`<div class="top"><div class="logo">GLOW <b>INFLUENCERS</b></div></div><main class="wrap">${body}</main><nav class="tabs" style="grid-template-columns:repeat(${tabs.length},1fr)">${tabs.map(([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':''}>${svg(k)}${l}</button>`).join('')}</nav>`;
  const q=$('#q');if(q)q.oninput=()=>{S.q=q.value;const pos=q.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(pos,pos)};
  const fo=$('#faceOn');if(fo)fo.onclick=()=>turnOnFace(fo);const fs=$('#faceSkip');if(fs)fs.onclick=()=>{store.set('gp_face_skip','1');render()};
  const sb=$('#shareBtn');if(sb)sb.onclick=()=>navigator.share({title:'Glow Lab',text:'Here’s my Glow Lab shop:',url:S.d.me.storefront_url}).catch(()=>{});
  const am=$('#allMsgs');if(am)am.onclick=()=>{S.allMsgs=true;render()};const rl=$('#reload');if(rl)rl.onclick=async()=>{rl.disabled=true;rl.textContent='Refreshing…';await start()};
- if(S.tab==='me')saPaint();if(S.tab==='home')payPaint();
+ if(S.tab==='me')saPaint();if(S.tab==='home')payPaint();if(window.INF)INF.afterRender();
  const out=$('#out');if(out)out.onclick=async()=>{await call('/partner/logout',{}).catch(()=>{});S.d=null;showLogin()}}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab],[data-go]');if(t&&S.d){S.tab=t.dataset.tab||t.dataset.go;store.set('gp_tab',S.tab);render();scrollTo(0,0);return}
  const c=e.target.closest('[data-copy]');if(c)return copy(c.dataset.copy,c.dataset.what);

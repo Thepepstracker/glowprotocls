@@ -93,6 +93,8 @@ async function tick(){
   // Smart alerts (6 Dec 2026): stock to order now, live milestones, back-in-stock for customers who asked.
   // Affiliate payouts (6 Dec 2026): the 1st of each month after 9 AM Eastern; GoAffPro records retried hourly.
   try{await require('./affiliate-payouts.cjs').run();await require('./affiliate-payouts.cjs').retryGoAffPro()}catch(e){console.error('Affiliate payouts failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // Glow Influencers (6 Dec 2026): influencer points for new orders every 10 minutes, levels on the 1st.
+  try{await require('./influencers.cjs').sync()}catch(e){console.error('Influencer sync failed.',{message:String(e&&e.message||e).slice(0,160)})}
   try{await require('./partner-push.cjs').tick()}catch(e){console.error('Partner alerts failed.',{message:String(e&&e.message||e).slice(0,160)})}
   try{await require('./smart-alerts.cjs').tick()}catch(e){console.error('Smart alerts failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // 4 PM close-out (6 Dec 2026): every box labelled, printed, packed and scanned out the door; phone alert either way.
