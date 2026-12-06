@@ -78,8 +78,10 @@ test('a missing-item email the helper could not fix becomes a Packing card; a re
  const chat={id:'m4',at:T-1800,name:'Pat',question:'When does my order ship?',needs_jonah:true,reason:'Asked about a refund',orders:[],actions:[]};
  const old={...refused,id:'m5',at:T-6*86400};
  let q=pq.wanted([o],null,[],[refused,flagged,done,chat,old]).filter(x=>x.kind==='missing_email');
- assert.deepEqual(q.map(x=>x.key),['missing_email:m1','missing_email:m2']);
- assert.match(q[0].body,/KLOW was missing/);assert.match(q[0].body,/Not sent by itself/);assert.match(q[1].body,/Left for you/);
+ // Two emails about the same order are one card (6 Dec 2026): the newest, with the count.
+ assert.deepEqual(q.map(x=>x.key),['missing_email:m1']);
+ assert.match(q[0].body,/^Emailed 2 times\. Newest: “My KLOW was missing/);assert.match(q[0].body,/Not sent by itself/);
+ assert.match(pq.wanted([o],null,[],[flagged]).find(x=>x.kind==='missing_email').body,/Left for you/);
  assert.deepEqual(q[0].options.map(x=>x.key),['sent','notneeded']);
  const covered={...o,replacements:[{n:1,created:T-600}]};
  assert.equal(pq.wanted([covered],null,[],[refused,flagged]).filter(x=>x.kind==='missing_email').length,0,'a replacement made after the email covers it');

@@ -13,7 +13,7 @@ async function route(path,body,h,method,{session}){
  if(path!=='/admin/printed')return null;
  const who=await transaction(async s=>{const sid=await session(s,h);return (await s.get('sessions',sid))?.staff_id||'owner'});
  const ok=b=>({status:200,headers:{},body:b});
- if(method==='GET')return ok(await transaction(async s=>{const cut=now()-KEEP,out={};for(const r of await s.list('print_log'))if((r.updated||0)>=cut)out[r.id]={label:r.label||null,slip:r.slip||null};return{printed:out}}));
+ if(method==='GET')return ok(await transaction(async s=>{const cut=now()-KEEP,out={};for(const r of await s.list('print_log'))if((r.updated||0)>=cut)out[r.id]={label:r.label||null,slip:r.slip||null,...(r.feed?{feed:r.feed}:{})};return{printed:out}}));
  if(method==='POST'){
   const what=String(body.what||''),via=String(body.via||'printer'),ids=[...new Set((Array.isArray(body.ids)?body.ids:[body.id]).map(x=>String(x||'').toUpperCase()))].filter(x=>ID.test(x)).slice(0,100);
   if(!WHAT.includes(what))bad('Say label or slip.');if(!VIA.includes(via))bad('Unknown print method.');if(!ids.length)bad('No order to mark.');

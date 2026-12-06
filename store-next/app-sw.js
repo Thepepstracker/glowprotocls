@@ -22,7 +22,21 @@ self.addEventListener('notificationclick', e => {
   })());
 });
 const OFFLINE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+APP.name+'</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:'+APP.bg+';font:17px -apple-system,system-ui,sans-serif;color:'+APP.fg+';text-align:center}h1{font-size:22px;margin:0 0 8px}p{color:'+APP.sub+';margin:0 0 22px;padding:0 30px}button{background:'+APP.btn+';color:'+APP.btnText+';border:0;border-radius:12px;padding:14px 26px;font:600 16px system-ui}</style><div><h1>No connection</h1><p>The '+APP.name+' app needs the internet. Check your Wi-Fi or signal.</p><button onclick="location.reload()">Try again</button></div>';
+// Speed (Jonah, 6 Dec 2026: "Face ID + speed"). The app's own files (scripts, styles, fonts, icons, photos) still come from
+// the network every time, so a change shows at once; but when the signal is slow or gone, this phone's last copy is used
+// after 2.5 seconds, so the app still opens. Pages, prices, stock and orders are never cached.
+const FILES = 'glow-files-v1', STATIC = /^\/(store-next\/(app\.js|styles\.css|language\.js|referral\.js|pace\.js|brand-zader\.css|vendor\/[\w.-]+)|img\/[\w\/.-]+\.(png|jpe?g|webp|svg)|fonts\/[\w\/.-]+)$/;
+function fileFirst(req) {
+  return new Promise(resolve => {
+    let done = false; const cached = caches.open(FILES).then(c => c.match(req)).catch(() => null);
+    const t = setTimeout(async () => { const c = await cached; if (c && !done) { done = true; resolve(c); } }, 2500);
+    fetch(req).then(r => { if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(FILES).then(c => c.put(req, copy)).catch(() => {}); } clearTimeout(t); if (!done) { done = true; resolve(r); } })
+      .catch(async () => { clearTimeout(t); const c = await cached; if (!done) { done = true; resolve(c || Response.error()); } });
+  });
+}
+const isFile = req => { if (req.method !== 'GET') return false; const u = new URL(req.url); return u.origin === self.location.origin && STATIC.test(u.pathname) && !u.search; };
 self.addEventListener('fetch', e => {
+  if (isFile(e.request)) return e.respondWith(fileFirst(e.request));
   if (e.request.mode !== 'navigate' || new URL(e.request.url).pathname.startsWith('/store-next/admin')) return;
   e.respondWith(fetch(e.request).catch(() => new Response(OFFLINE, {headers: {'Content-Type': 'text/html; charset=utf-8'}})));
 });

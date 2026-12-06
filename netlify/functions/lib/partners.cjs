@@ -74,13 +74,14 @@ function tierOf(sales30,last,t){if(!last)return{key:'new',label:'Not started yet
 // ---------- Manager side ----------
 async function managerData(s,cache){
  const t=now(),local=(await s.list('affiliates')).filter(a=>(a.brand||'glow')==='glow'&&a.provider!=='native'),byGid=new Map(local.filter(a=>a.goaffpro_id).map(a=>[String(a.goaffpro_id),a]));
- const accts=new Map((await s.list('partner_accounts')).map(a=>[a.id,a]));const storeItems=new Map((await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(o=>(o.brand||'glow')==='glow').map(o=>[o.id,(o.items||[]).map(i=>({name:str(i.name,120),qty:i.quantity||1}))]));const byAff=new Map();for(const o of cache.orders||[]){if(!counted(o))continue;const l=byAff.get(o.affiliate_id)||[];l.push(o);byAff.set(o.affiliate_id,l)}
+ const accts=new Map((await s.list('partner_accounts')).map(a=>[a.id,a])),nudges=new Map((await s.list('partner_nudges')).map(n=>[n.id,n]));const storeItems=new Map((await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(o=>(o.brand||'glow')==='glow').map(o=>[o.id,(o.items||[]).map(i=>({name:str(i.name,120),qty:i.quantity||1}))]));const byAff=new Map();for(const o of cache.orders||[]){if(!counted(o))continue;const l=byAff.get(o.affiliate_id)||[];l.push(o);byAff.set(o.affiliate_id,l)}
  const month=nyMonth(t),rows=[];
  for(const a of (cache.affiliates||[]).filter(a=>a.status==='approved')){const list=byAff.get(a.id)||[],d30=list.filter(o=>o.created>=t-30*DAY),last=list.reduce((m,o)=>Math.max(m,o.created),0),mon=list.filter(o=>nyMonth(o.created)===month),acct=accts.get(a.id),store=byGid.get(a.id),tr=(cache.traffic||{})[a.id]||{d30:0,d7:0};
   const products=new Map();for(const o of d30)for(const i of (storeItems.get(o.number)||o.items))products.set(i.name,(products.get(i.name)||0)+i.qty);
   rows.push({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,ref_code:a.ref_code,storefront:store?store.slug:'',storefront_active:!!(store&&store.active),joined:a.approved_at||a.created_at,
    sales_30:d30.length,sales_30_cents:d30.reduce((n,o)=>n+o.total,0),commission_30_cents:d30.reduce((n,o)=>n+o.commission,0),sales_month:mon.length,sales_month_cents:mon.reduce((n,o)=>n+o.total,0),sales_all:list.length,sales_all_cents:list.reduce((n,o)=>n+o.total,0),
    last_sale:last,days_quiet:last?Math.floor((t-last)/DAY):null,clicks_30:tr.d30,clicks_7:tr.d7,tier:tierOf(d30.length,last,t),top_products:[...products].sort((x,y)=>y[1]-x[1]).slice(0,3).map(([name,qty])=>({name,qty})),
+   nudged:nudges.has(a.id)?{at:nudges.get(a.id).at,kind:nudges.get(a.id).kind}:null,
    app:acct?(acct.verified?{state:'active',last_login:acct.last_login||0,face_id:(acct.passkeys||[]).length>0}:{state:'invited',invited:acct.invited||0}):{state:'none'}})}
  const rank={hot:0,selling:1,slowing:2,quiet:3,new:4};rows.sort((a,b)=>rank[a.tier.key]-rank[b.tier.key]||b.sales_30_cents-a.sales_30_cents||b.last_sale-a.last_sale||a.name.localeCompare(b.name));
  const pending=(cache.affiliates||[]).filter(a=>a.status==='pending').sort((a,b)=>b.created_at-a.created_at).map(a=>({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,facebook:a.facebook,website:a.website,note:a.note,signed_up:a.created_at}));
@@ -233,6 +234,8 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  if(path==='/admin/partners/application')return require('./affiliate-apply.cjs').decide(body,actor,{refresh,invite});
  if(path==='/admin/partners/invite'){await refresh(false);const r=await transaction(s=>invite(s,body,actor));if(r.job)await emails.safeDispatch(r.job);delete r.job;return r}
  if(path==='/admin/partners/revoke'){const id=str(body.goaffpro_id,40);return transaction(async s=>{const r=await revoke(s,id);await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'turned off app login',goaffpro_id:id});return r})}
+ // Wake up the quiet ones (6 Dec 2026): a starter kit or a we-miss-you email, at most every 14 days. See affiliate-nudge.cjs.
+ if(path==='/admin/partners/nudge')return require('./affiliate-nudge.cjs').nudge({ids:body.ids,kind:body.kind,actor});
  if(path==='/admin/partners/message')return transaction(s=>message(s,body,actor));
  if(path==='/admin/partners/message/delete'){const id=str(body.id,40);return transaction(async s=>{if(!await s.get('partner_messages',id))fail('That message is already gone.',404);await s.remove('partner_messages',id);return{ok:true}})}
  fail('Endpoint not found.',404)}
@@ -255,11 +258,16 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
  if(path==='/partner/passkey/login-start')return ok(await transaction(async s=>{await limit(s,'pk-ip:'+ip,30);return loginStart(s,h)}));
  if(path==='/partner/passkey/login')return ok({ok:true},await transaction(s=>loginFinish(s,body,h)));
  if(path==='/partner/logout'){await transaction(async s=>{const c=await current(s,h,true);if(c)await s.remove('partner_sessions',c.sid)});return ok({ok:true},clearCookie())}
+ // Payouts (6 Dec 2026): read outside one transaction (it loads GoAffPro and the store). See affiliate-payouts.cjs.
+ if(path==='/partner/payout'||path==='/partner/payout/choose'){const a=await transaction(async s=>(await current(s,h)).a);if(progOf(a)==='zader')fail('Payouts for Zader Partners are coming later.',400);const P=require('./affiliate-payouts.cjs');
+  return ok(path==='/partner/payout'?await P.partnerView(a):await transaction(s=>P.choose(s,a,body)))}
  // everything below needs the partner signed in
  return ok(await transaction(async s=>{const {a}=await current(s,h);
+  // New-sale alerts on the partner's phone (6 Dec 2026, "smart alerts"). See partner-push.cjs.
+  if(path.startsWith('/partner/push/'))return require('./partner-push.cjs').route(s,a,path,body);
   if(path==='/partner/passkey/start')return passkeyStart(s,a,h);
   if(path==='/partner/passkey/finish')return passkeyFinish(s,a,body,h);
   if(path==='/partner/passkey/remove'){const id=String(body.id||''),mine=(a.passkeys||[]).some(p=>p.id===id);if(!mine)fail('That device is already turned off.',404);a.passkeys=a.passkeys.filter(p=>p.id!==id);await s.put('partner_accounts',a.id,a);await s.remove('partner_passkeys',hash(id));return{ok:true,passkeys:publicKeys(a)}}
   fail('Endpoint not found.',404)}))}
-const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete'];
+const MANAGER_ROUTES=['GET /admin/partners','POST /admin/partners/refresh','POST /admin/partners/decide','POST /admin/partners/application','POST /admin/partners/invite','POST /admin/partners/revoke','POST /admin/partners/message','POST /admin/partners/message/delete','POST /admin/partners/nudge'];
 module.exports={MANAGER_ROUTES,adminRoute,partnerRoute,zaderAdminRoute,zaderDashboard,zaderAppStatus,refresh,managerData,dashboard,cleanAffiliate,cleanOrder,tierOf,COOKIE,_setFetch:f=>{fetchHook=f}};

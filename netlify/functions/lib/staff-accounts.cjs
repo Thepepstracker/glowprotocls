@@ -17,5 +17,5 @@ async function authRoute(path,body,h,method){if(method!=='POST')return null;cons
  if(path==='/staff/reset'){const address=accounts.email(body.email);await limit('reset-ip:'+ip);await limit('reset-email:'+address);const job=await transaction(async s=>{const a=await s.get('staff',hash(address));if(!a?.active||!emails.configuration().ready||(a.last_invite||0)>now()-300)return null;a.last_invite=now();return issue(s,a)});await emails.safeDispatch(job);return{status:200,headers:{},body:{ok:true,message:'If this email has management access, a private setup or reset link will arrive shortly.'}}}
  return null;
 }
-module.exports={authRoute,invite,publicStaff,roleOf};
+module.exports={authRoute,invite,publicStaff,roleOf,newSession};
 

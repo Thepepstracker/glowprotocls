@@ -1876,3 +1876,27 @@ small.ships-later{font-size:12px}
 .sm-loading p{margin:6px 0 0}
 @media (max-width:640px){.sm-sup-h{flex-wrap:wrap}.sm-sup-h span{flex-basis:100%;order:3}}
 .sm-more{display:block;margin:12px auto 0;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:600 13px Inter,system-ui,sans-serif;color:var(--gold-dark);cursor:pointer}.sm-more:hover{background:var(--cream)}
+/* ===== Phone apps (6 Dec 2026): Face ID, live numbers, smart alerts ===== */
+.fx-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;border-radius:14px;background:#141414;color:#fff;border:0;font-size:17px;font-weight:700;margin:4px 0 6px}
+.fx-btn span{font-size:20px}.fx-note{margin:0 0 4px;text-align:center;font-size:13px;color:var(--muted)}
+.fx-or{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin:10px 0 12px}.fx-or::before,.fx-or::after{content:"";flex:1;height:1px;background:var(--line)}
+.fx-card h2{margin:0 0 6px}.fx-devs{list-style:none;margin:8px 0 12px;padding:0}.fx-devs li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}.fx-devs li:first-child{border-top:0}.fx-devs small{display:block;color:var(--muted);font-size:12px}
+.pz{margin:10px 0 16px;border:1px solid var(--line);border-radius:18px;background:linear-gradient(180deg,#fffdf8,#fff);padding:12px;transition:box-shadow .3s}
+.pz.pz-bump{animation:pzBump .9s ease}@keyframes pzBump{0%{box-shadow:0 0 0 0 rgba(201,162,75,.55)}100%{box-shadow:0 0 0 14px rgba(201,162,75,0)}}
+.pz-load{color:var(--muted);font-size:14px;padding:8px}
+.pz-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(min-width:720px){.pz-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.pz-t{display:block;border-radius:14px;background:#fff;border:1px solid var(--line);padding:10px 12px;color:inherit;text-decoration:none;min-width:0}
+.pz-t small{display:block;font-size:12px;color:var(--muted);font-weight:600;letter-spacing:.02em}.pz-t strong{display:block;font-size:24px;line-height:1.15;margin:2px 0;font-variant-numeric:tabular-nums}.pz-t em{display:block;font-style:normal;font-size:12px;line-height:1.3;color:var(--muted)}
+.pz-t.up em{color:#1f7a3a}.pz-t.down em{color:#9a6b12}.pz-t.warn strong{color:#9a6b12}.pz-t.bad{border-color:#f3a59e;background:#fff6f5}.pz-t.bad strong{color:#b42318}.pz-t.ok strong{color:#1f7a3a}
+.pz-live{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:#1b1b1b;color:#fff;font-weight:700;text-decoration:none;font-size:14px}.pz-live i{width:9px;height:9px;border-radius:50%;background:#ff4d3d;animation:pzDot 1.2s infinite}
+.pz-foot{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--muted)}.pz-foot i{width:7px;height:7px;border-radius:50%;background:#c9c2b4}.pz-foot i.on{background:#2fa35b;animation:pzDot 2s infinite}
+@keyframes pzDot{50%{opacity:.35}}
+.pa-form{margin-top:12px;border-top:1px solid var(--line);padding-top:10px;display:grid;gap:4px}.pa-row{display:flex;gap:12px;align-items:flex-start;padding:8px 0}.pa-row input[type=checkbox]{width:22px;height:22px;flex:none;margin-top:2px}
+.pa-row b{display:block;font-size:15px}.pa-row small{display:block;color:var(--muted);font-size:12px}.pa-sel{justify-content:space-between;align-items:center}.pa-sel select{font-size:16px;padding:8px;border-radius:10px}
+.pa-money{display:flex;align-items:center;gap:4px}.pa-money input{width:90px;font-size:16px;padding:8px;border-radius:10px}.pa-quiet{display:flex;align-items:center;gap:8px;padding:0 0 6px 34px}.pa-quiet input{font-size:16px;padding:6px;border-radius:10px}
+@media(prefers-reduced-motion:reduce){.pz.pz-bump,.pz-live i,.pz-foot i.on{animation:none}}
+/* Affiliates: wake up the quiet ones + payouts (6 Dec 2026) */
+.pm-wake{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center;border:1px solid #e7cf8f;background:linear-gradient(135deg,#fff8e6,#fff);border-radius:16px;padding:14px 16px;margin:12px 0}
+.pm-wake h3{margin:0 0 4px;font-size:17px}.pm-wake p{margin:0;max-width:62ch}
+.pm-pay-row{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.pm-pay-row:first-of-type{border-top:0}
+.pm-pay-row strong{display:block}.pm-pay-row span{color:var(--muted);font-size:14px}.pm-send{border-color:#e7cf8f}

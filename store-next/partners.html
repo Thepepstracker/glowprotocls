@@ -26,6 +26,15 @@ label{display:block;font-weight:600;margin:14px 0 6px}
 .hello{font-family:"Cormorant Garamond",Georgia,serif;font-size:32px;line-height:1.15;margin:6px 0 2px}
 .sub{color:var(--muted);margin:0 0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin:0 0 14px;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+/* Payouts (6 Dec 2026): points are the bright choice, cash the plain one */
+.pay h2{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.pay h2 small{font-size:13px;color:var(--muted);font-weight:600}
+.pay .amt{font-size:34px;font-weight:700;margin:2px 0 0;font-variant-numeric:tabular-nums}.pay .note{font-size:14px;color:var(--muted);margin:4px 0 12px}
+.opt{display:block;width:100%;text-align:left;border:2px solid var(--line);border-radius:16px;padding:14px;margin:0 0 10px;background:#fff;color:var(--ink);position:relative;min-height:0}
+.opt b{display:block;font-size:17px}.opt span{display:block;font-size:14px;color:var(--muted);margin-top:2px}.opt.on{border-color:var(--ink)}
+.opt.pts{background:linear-gradient(135deg,#fff8e6,#fff);border-color:#e7cf8f}.opt.pts.on{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,162,75,.22)}
+.opt.pts .big{font-size:26px;font-weight:800;color:var(--gold-d);display:block;margin:4px 0 0}.opt .tag{position:absolute;top:-10px;right:12px;background:var(--gold);color:#fff;font-size:12px;font-weight:800;border-radius:20px;padding:3px 10px;letter-spacing:.03em}
+.opt.cash .big{font-size:20px;font-weight:700;display:block;margin:4px 0 0}.cashform{display:grid;gap:8px;margin:0 0 10px}.cashform[hidden]{display:none}.opt span b{display:inline;font-size:inherit;color:var(--ink)}.cashform .vias{display:flex;gap:6px}.cashform .vias button{flex:1;min-height:40px;padding:6px}.cashform .vias button[aria-pressed=true]{background:var(--ink);color:#fff}
+.pay .hist{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}.pay .hist div{display:flex;justify-content:space-between;font-size:14px;padding:4px 0}
 .card h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px;font-weight:700}
 .big{display:grid;grid-template-columns:1fr 1fr;gap:10px}.big div{background:var(--cream);border-radius:16px;padding:14px}.big span{display:block;font-size:13px;color:var(--muted)}.big strong{display:block;font-size:26px;line-height:1.2}.big small{font-size:13px;color:var(--muted)}
 .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}.row3 div{text-align:center;padding:10px 4px;border-radius:14px;border:1px solid var(--line)}.row3 b{display:block;font-size:18px}.row3 span{font-size:12px;color:var(--muted)}
@@ -128,7 +137,46 @@ async function turnOnFace(btn){if(btn)btn.disabled=true;try{const o=await call('
 
 // ---------- the app ----------
 async function start(){try{S.d=await call('/partner/me')}catch(x){if(x.status===401)return showLogin();app.innerHTML=`<div class="auth"><div class="logo">GLOW <b>PARTNERS</b></div><p class="center">${esc(x.message)}</p><p class="center"><button id="retry">Try again</button></p></div>`;$('#retry').onclick=start;return}
- S.face=await canFace();render();if(S.d.new_sales>0)celebrate()}
+ S.face=await canFace();render();if(S.d.new_sales>0)celebrate();badge();live()}
+// ---------- live (6 Dec 2026: "live widgets + badges", "smart alerts", "speed") ----------
+// The numbers refresh by themselves every minute while the app is open (never while you are typing). A new sale celebrates.
+// The app icon shows how many new sales came in since you last looked.
+function badge(){try{if(!('setAppBadge' in navigator))return;const n=S.d&&S.d.new_sales||0;n?navigator.setAppBadge(n):navigator.clearAppBadge()}catch{}}
+let liveT=null;function live(){if(liveT)return;liveT=setInterval(async()=>{if(document.hidden||!S.d)return;if(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;
+ try{const d=await call('/partner/me'),before=(S.d.sales||[]).length,sig=x=>JSON.stringify([x.sales&&x.sales.length,x.me&&x.me.earned,x.me&&x.me.pending,x.new_sales,x.updated]);if(sig(d)===sig(S.d))return;
+  const y=scrollY;S.d=d;render();scrollTo(0,y);badge();if((d.sales||[]).length>before){celebrate();buzz();toast('New sale 🎉')}}catch{}},60000)}
+function buzz(){try{if(navigator.vibrate){navigator.vibrate(15);return}if(IOS){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');l.appendChild(i);l.style.cssText='position:fixed;left:-99px;opacity:0';document.body.appendChild(l);l.click();setTimeout(()=>l.remove(),50)}}catch{}}
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('nav.tabs button'))buzz()},true);
+// Sale alerts on this phone (server: partner-push.cjs).
+const SA_OK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function saReg(){return navigator.serviceWorker.register('/store-next/partners-sw.js',{scope:'/store-next/partners.html'})}
+async function saSub(){const r=await navigator.serviceWorker.getRegistration('/store-next/partners.html');return r&&await r.pushManager.getSubscription()}
+async function saPaint(){const t=$('#saText'),b=$('#saBtns');if(!t||!b)return;const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;if(!standalone&&IOS)return;
+ if(!SA_OK()){t.textContent='This phone can’t show alerts.';return}if(Notification.permission==='denied'){t.textContent='Alerts are blocked. Turn them on in Settings → Notifications → Glow Partners.';return}
+ let on=false;try{const sub=await saSub();on=!!sub&&(await call('/partner/push/status',{endpoint:sub.endpoint})).on}catch{}
+ t.textContent=on?'✅ On. You get an alert the moment someone buys with your link or code.':'Get an alert the moment someone buys with your link or code.';
+ b.innerHTML=on?'<button class="ghost" id="saOff">Turn off</button>':'<button id="saOn">Turn on sale alerts</button>';
+ const x=$('#saOn');if(x)x.onclick=async()=>{x.disabled=true;try{if(await Notification.requestPermission()!=='granted')throw new Error('Alerts were not allowed on this phone.');const reg=await saReg();await navigator.serviceWorker.ready;const key=(await call('/partner/push/key',{})).public;
+   const sub=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64d(key)});await call('/partner/push/subscribe',{subscription:sub.toJSON()});buzz();toast('Sale alerts are on ✓')}catch(e){toast(e.message||'That did not work.')}saPaint()};
+ const y=$('#saOff');if(y)y.onclick=async()=>{y.disabled=true;try{const sub=await saSub();if(sub){await call('/partner/push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe()}toast('Sale alerts are off')}catch(e){toast(e.message)}saPaint()}}
+if('serviceWorker' in navigator&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone))saReg().catch(()=>{});
+// ---------- payouts (6 Dec 2026: "they can see how much their payout will be … hint more towards the points") ----------
+// Under $150: paid in Glow Points. $150 or more: points (25% more, the bright choice) or cash by Zelle, Venmo or Cash App.
+let PAY=null,payVia='';
+const pts=n=>Number(n||0).toLocaleString('en-US');
+async function payPaint(force){const el=$('#payout');if(!el)return;if(!PAY||force){try{PAY=await call('/partner/payout',{})}catch(x){el.innerHTML='';return}}const p=PAY;if(!$('#payout'))return;
+ const due=p.due_cents,hist=(p.history||[]).slice(0,4).map(h=>`<div><span>${esc(new Date(h.month+'-02').toLocaleDateString('en-US',{month:'short',year:'numeric'}))}</span><span>${h.method==='points'?pts(h.points)+' points ('+money(h.points_value_cents)+')':money(h.cents)+' '+esc(h.via)+(h.status==='sent'?' ✓':' · sending')}</span></div>`).join('');
+ let body='';
+ if(!due&&!p.waiting_cents)body=`<p class="note">Nothing waiting yet. Every sale through your link adds to your next payout.</p>`;
+ else if(!p.cash_ok)body=`<div class="opt pts on"><b>Paid in Glow Points</b><span class="big">${pts(p.points)} points</span><span>Worth <b>${money(p.points_value_cents)}</b> to spend at Glow Lab · ${p.bonus_pct}% more than ${money(due)}</span></div><p class="note">Cash payouts start at ${money(p.cash_min_cents)}. Under that, your earnings come as Glow Points, with ${p.bonus_pct}% extra.</p>`;
+ else{const c=p.choice||{},cashOn=c.method==='cash';const via=payVia||c.via||'zelle';
+  body=`<button class="opt pts${cashOn?'':' on'}" data-pay="points"><span class="tag">BEST VALUE · +${p.bonus_pct}%</span><b>${cashOn?'':'✓ '}Glow Points</b><span class="big">${pts(p.points)} points</span><span>Worth <b>${money(p.points_value_cents)}</b> to spend. That’s ${money(p.points_value_cents-due)} more than cash.</span></button>
+  <button class="opt cash${cashOn?' on':''}" data-pay="cash"><b>${cashOn?'✓ ':''}Cash</b><span class="big">${money(due)}</span><span>${cashOn&&c.handle?'By '+esc({zelle:'Zelle',venmo:'Venmo',cashapp:'Cash App'}[c.via])+' to '+esc(c.handle):'By Zelle, Venmo or Cash App'}</span></button>
+  <form class="cashform" id="cashForm" ${S.payCash?'':'hidden'}><div class="vias">${[['zelle','Zelle'],['venmo','Venmo'],['cashapp','Cash App']].map(([k,l])=>`<button type="button" data-via="${k}" aria-pressed="${via===k}" class="ghost">${l}</button>`).join('')}</div><input id="payHandle" autocomplete="off" placeholder="${via==='zelle'?'Zelle phone or email':via==='venmo'?'Venmo @username':'Cash App $cashtag'}" value="${esc(c.via===via?c.handle:'')}"><button>Send my payout by ${via==='zelle'?'Zelle':via==='venmo'?'Venmo':'Cash App'}</button><p class="err" role="alert"></p></form>`}
+ el.innerHTML=`<div class="card pay"><h2>💸 Your next payout <small>${esc(p.next.text)}</small></h2><div class="amt">${money(due)}</div><p class="note">${p.waiting_cents?money(p.waiting_cents)+' more is waiting for its orders to be delivered, so it joins a later payout.':'From orders that are paid and delivered.'}</p>${body}${hist?`<div class="hist">${hist}</div>`:''}${p.error?`<p class="note">${esc(p.error)}</p>`:''}</div>`;
+ el.querySelectorAll('[data-pay]').forEach(b=>b.onclick=async()=>{buzz();if(b.dataset.pay==='points'){S.payCash=false;try{const r=await call('/partner/payout/choose',{method:'points'});PAY.choice=r.choice;toast('Glow Points it is ✨ '+pts(PAY.points)+' points')}catch(x){toast(x.message)}payPaint()}else{S.payCash=true;payPaint()}});
+ el.querySelectorAll('[data-via]').forEach(b=>b.onclick=()=>{payVia=b.dataset.via;payPaint()});
+ const f=$('#cashForm');if(f)f.onsubmit=async e=>{e.preventDefault();const btn=f.querySelector('button:not([data-via])');btn.disabled=true;try{const r=await call('/partner/payout/choose',{method:'cash',via:payVia||'zelle',handle:$('#payHandle').value});PAY.choice=r.choice;S.payCash=false;buzz();toast('Cash it is. You can switch back to points any time before '+PAY.next.text+'.');payPaint()}catch(x){f.querySelector('.err').textContent=x.message;btn.disabled=false}}}
 function greet(){const h=Number(new Date().toLocaleString('en-US',{hour:'numeric',hour12:false,timeZone:'America/New_York'}));return h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
 const STATE={counted:['Counted','p-counted'],adding:['Being added','p-adding'],unpaid:['Waiting for payment','p-unpaid'],not_counted:['Not counted','p-not_counted']};
 const itemsText=items=>(items||[]).map(i=>esc(i.name)+(i.qty>1?' × '+i.qty:'')).join(', ');
@@ -153,7 +201,7 @@ function homeTab(){const d=S.d,m=d.money,me=d.me,fact=FACTS[todayIdx(FACTS.lengt
  ${d.errors&&d.errors.sync?`<p class="muted" style="font-size:14px">${esc(d.errors.sync)}</p>`:''}
  <div class="card"><h2>${new Date().toLocaleDateString('en-US',{month:'long',timeZone:'America/New_York'})} so far</h2><div class="big"><div><span>Sales</span><strong>${m.month_sales}</strong><small>${money(m.month_cents)} sold</small></div><div><span>You earned</span><strong>${money(m.month_commission)}</strong><small>this month</small></div></div>${vs?`<p class="muted" style="margin:10px 0 0;font-size:15px">${esc(vs)}</p>`:''}
  <div class="row3"><div><b>${money(m.waiting)}</b><span>waiting to be paid</span></div><div><b>${money(m.paid)}</b><span>paid to you</span></div><div><b>${money(m.earned)}</b><span>earned all time</span></div></div></div>
- ${faceCard}${milestones(m)}
+ ${!/zader/.test(location.hostname)?'<div id="payout"></div>':''}${faceCard}${milestones(m)}
  ${msg?`<div class="card"><h2>From the Glow Lab team</h2>${d.messages.slice(0,S.allMsgs?20:2).map(x=>`<div class="msg"><strong>${esc(x.title)}</strong><p>${esc(x.body)}</p><small>${esc(day(x.created))}</small></div>`).join('')}${d.messages.length>2&&!S.allMsgs?`<button class="link" id="allMsgs">See all ${d.messages.length} notes</button>`:''}</div>`:''}
  ${d.checkins.length?`<div class="card"><h2>Say hi</h2><p class="muted" style="margin:0 0 6px;font-size:15px">It’s been a few weeks for these lovely people.</p>${d.checkins.map(c=>`<div class="person"><div><strong>${esc(c.name||c.email)}</strong><small>${itemsText(c.items)} · ${c.days} days ago</small></div>${c.email?`<a class="abtn" href="${esc(thankYou({buyer:c.name,email:c.email,items:c.items},true))}">Check in</a>`:''}</div>`).join('')}</div>`:''}
  <div class="card fact"><h2>Did you know?</h2><p>${esc(fact[0])}</p><small>Source: ${esc(fact[1])}</small></div>
@@ -177,6 +225,7 @@ function shareTab(){const me=S.d.me;const url=me.storefront_url;let qr='';try{if
 function meTab(){const d=S.d,me=d.me,keys=d.passkeys||[],standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
  return `<p class="hello">${esc(me.name)}</p><p class="sub">${esc(me.email)}${me.joined?' · with Glow Lab since '+esc(new Date(me.joined*1000).toLocaleDateString('en-US',{month:'long',year:'numeric'})):''}</p>
  <div class="card"><h2>${FACE}</h2>${keys.length?keys.map(k=>`<div class="person"><div><strong>${esc(k.label)}</strong><small>Turned on ${esc(day(k.created))}${k.used?' · last used '+esc(day(k.used)):''}</small></div><button class="ghost" data-unkey="${esc(k.id)}">Turn off</button></div>`).join(''):`<p style="margin:0 0 10px">${S.face?'Sign in with one look or one touch instead of your password.':'This device can’t use '+FACE+' sign-in. Your password still works.'}</p>`}${S.face?`<button ${keys.length?'class="ghost"':''} id="faceOn" style="margin-top:8px">${keys.length?'Add this device':'Turn on '+FACE}</button>`:''}</div>
+ ${!/zader/.test(location.hostname)?`<div class="card" id="saleAlerts"><h2>New-sale alerts</h2><p style="margin:0 0 10px" id="saText">${standalone?'Checking this phone…':'Put the app on your home screen first, then turn these on here.'}</p><div id="saBtns"></div></div>`:''}
  ${standalone?'':`<div class="card"><h2>Put it on your home screen</h2>${IOS?'<p style="margin:0">In Safari, tap the <b>Share</b> button (the square with the arrow), then <b>Add to Home Screen</b>. It opens like an app.</p>':'<p style="margin:0">Open your browser menu and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>'}</div>`}
  <div class="card"><h2>Need anything?</h2><p style="margin:0">Your Glow Lab affiliate manager is here for you. Questions about your codes, your link or a sale, just reach out.</p></div>
  <button class="ghost" style="width:100%" id="out">Sign out</button><p class="center muted" style="font-size:13px;margin-top:14px">Numbers come from GoAffPro${d.updated?' · updated '+esc(new Date(d.updated*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):''}</p>`}
@@ -187,6 +236,7 @@ function render(){const tabs=[['home','Home'],['sales','Sales'],['share','Share'
  const fo=$('#faceOn');if(fo)fo.onclick=()=>turnOnFace(fo);const fs=$('#faceSkip');if(fs)fs.onclick=()=>{store.set('gp_face_skip','1');render()};
  const sb=$('#shareBtn');if(sb)sb.onclick=()=>navigator.share({title:'Glow Lab',text:'Here’s my Glow Lab shop:',url:S.d.me.storefront_url}).catch(()=>{});
  const am=$('#allMsgs');if(am)am.onclick=()=>{S.allMsgs=true;render()};const rl=$('#reload');if(rl)rl.onclick=async()=>{rl.disabled=true;rl.textContent='Refreshing…';await start()};
+ if(S.tab==='me')saPaint();if(S.tab==='home')payPaint();
  const out=$('#out');if(out)out.onclick=async()=>{await call('/partner/logout',{}).catch(()=>{});S.d=null;showLogin()}}
 document.addEventListener('click',async e=>{const t=e.target.closest('[data-tab],[data-go]');if(t&&S.d){S.tab=t.dataset.tab||t.dataset.go;store.set('gp_tab',S.tab);render();scrollTo(0,0);return}
  const c=e.target.closest('[data-copy]');if(c)return copy(c.dataset.copy,c.dataset.what);

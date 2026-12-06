@@ -54,8 +54,46 @@ async function send(sub, message, k, fetchImpl = fetch) {
   return r.status;
 }
 
-// Sends to every saved phone. Phones the push service says are gone (404/410) are removed.
-async function sendAll(message, fetchImpl = fetch) { return sendTo('push_subs', null, message, fetchImpl); }
+// Smart alerts (Jonah, 6 Dec 2026): each Glow Admin phone picks what it hears about, and quiet hours.
+//   orders    new orders: 'all', 'big' (at or over big_cents) or 'off'
+//   packing   packing questions, labels, printing, UPS problems, the 4 PM close-out
+//   messages  customer emails and chat that need a person
+//   stock     a product about to run out (order it now)
+//   live      live-show milestones
+//   quiet     quiet hours (Eastern) silence everything; quiet_big lets big orders through
+// A phone set up before this keeps getting everything (the defaults), so nothing goes silent by surprise.
+const PREF_DEFAULT = {orders: 'all', big_cents: 25000, packing: true, messages: true, stock: true, live: true, quiet: false, quiet_from: 22 * 60, quiet_to: 7 * 60, quiet_big: true};
+const KIND_NAMES = ['orders', 'packing', 'messages', 'stock', 'live', 'test'];
+function kindOf(m) {
+  if (KIND_NAMES.includes(m.kind)) return m.kind;
+  if (m.order) return 'orders';
+  const tag = String(m.tag || ''), url = String(m.url || '');
+  if (tag === 'test') return 'test';
+  if (/#inbox|#chat/.test(url) || tag === 'inbox') return 'messages';
+  return 'packing';
+}
+function prefsOf(sub) { const p = {...PREF_DEFAULT, ...(sub.prefs || {})}; if (!['all', 'big', 'off'].includes(p.orders)) p.orders = 'all'; return p; }
+function etMinute(t = now()) { const p = {}; new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).formatToParts(new Date(t * 1000)).forEach(x => p[x.type] = x.value); return Number(p.hour) * 60 + Number(p.minute); }
+const inQuiet = (p, m) => p.quiet && (p.quiet_from <= p.quiet_to ? m >= p.quiet_from && m < p.quiet_to : m >= p.quiet_from || m < p.quiet_to);
+function wants(sub, message, t = now()) {
+  const p = prefsOf(sub), kind = kindOf(message), big = kind === 'orders' && (message.total || 0) >= p.big_cents;
+  if (kind === 'test') return true;
+  if (kind === 'orders') { if (p.orders === 'off' || (p.orders === 'big' && !big)) return false; }
+  else if (p[kind] === false) return false;
+  if (inQuiet(p, etMinute(t)) && !(big && p.quiet_big)) return false;
+  return true;
+}
+function cleanPrefs(b) {
+  const p = {...PREF_DEFAULT}, n = (v, lo, hi, d) => { v = Math.round(Number(v)); return Number.isFinite(v) && v >= lo && v <= hi ? v : d; };
+  if (['all', 'big', 'off'].includes(b?.orders)) p.orders = b.orders;
+  p.big_cents = n(b?.big_cents, 1000, 10000000, PREF_DEFAULT.big_cents);
+  for (const k of ['packing', 'messages', 'stock', 'live', 'quiet', 'quiet_big']) if (typeof b?.[k] === 'boolean') p[k] = b[k];
+  p.quiet_from = n(b?.quiet_from, 0, 1439, PREF_DEFAULT.quiet_from); p.quiet_to = n(b?.quiet_to, 0, 1439, PREF_DEFAULT.quiet_to);
+  return p;
+}
+
+// Sends to every saved phone that wants this kind of alert. Phones the push service says are gone (404/410) are removed.
+async function sendAll(message, fetchImpl = fetch) { const t = now(); return sendTo('push_subs', sub => wants(sub, message, t), message, fetchImpl); }
 async function sendTo(col, pick, message, fetchImpl = fetch) {
   const {subs, k} = await transaction(async s => ({subs: (await s.list(col)).filter(x => !pick || pick(x)), k: await keys(s)}));
   const gone = [], results = [];
@@ -177,10 +215,18 @@ async function route(path, body, who) {
     const sub = body?.subscription || {}, e = String(sub.endpoint || '');
     if (!okEndpoint(e) || typeof sub.keys?.p256dh !== 'string' || typeof sub.keys?.auth !== 'string' || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 100) throw Object.assign(new Error('This phone could not be set up for alerts.'), {status: 400});
     const id = hash(e).slice(0, 40);
-    await transaction(async s => s.put('push_subs', id, {id, endpoint: e, keys: {p256dh: sub.keys.p256dh, auth: sub.keys.auth}, by: who || 'owner', device: String(body.device || '').slice(0, 60), created: now()}));
+    await transaction(async s => { const old = await s.get('push_subs', id); await s.put('push_subs', id, {id, endpoint: e, keys: {p256dh: sub.keys.p256dh, auth: sub.keys.auth}, by: who || 'owner', device: String(body.device || '').slice(0, 60), created: old?.created || now(), ...(old?.prefs ? {prefs: old.prefs} : {})}); });
     return {ok: true, id};
   }
   if (path === '/admin/push/unsubscribe') { const id = hash(String(body?.endpoint || '')).slice(0, 40); await transaction(async s => s.remove('push_subs', id)); return {ok: true}; }
+  if (path === '/admin/push/prefs') {
+    const id = hash(String(body?.endpoint || '')).slice(0, 40);
+    return transaction(async s => {
+      const sub = await s.get('push_subs', id); if (!sub) throw Object.assign(new Error('Turn on alerts on this phone first.'), {status: 404});
+      if (body.prefs) { sub.prefs = cleanPrefs(body.prefs); await s.put('push_subs', id, sub); }
+      return {prefs: prefsOf(sub)};
+    });
+  }
   if (path === '/admin/push/test') return sendAll({title: 'Order alerts are on', body: 'You will get one of these for every new order.', url: '/store-next/admin', tag: 'test'});
   if (path === '/admin/push/status') return transaction(async s => ({phones: (await s.list('push_subs')).map(x => ({by: x.by, device: x.device, created: x.created}))}));
   if (path === '/admin/push/customers') return transaction(async s => { const c = await s.list('cust_push_subs'); return {phones: c.length, orders: c.filter(x => x.orders !== false).length, deals: c.filter(x => x.deals).length}; });
@@ -188,4 +234,4 @@ async function route(path, body, who) {
   return null;
 }
 
-module.exports = {keys, encrypt, vapid, send, sendAll, sendTo, tick, customerTick, customerRoute, broadcast, start, stop, route, alertFor, counts, STAGES};
+module.exports = {wants, prefsOf, cleanPrefs, kindOf, PREF_DEFAULT, keys, encrypt, vapid, send, sendAll, sendTo, tick, customerTick, customerRoute, broadcast, start, stop, route, alertFor, counts, STAGES};

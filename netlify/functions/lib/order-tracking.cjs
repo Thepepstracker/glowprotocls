@@ -85,7 +85,7 @@ const etTime=t=>t?new Date(t*1000).toLocaleTimeString('en-US',{timeZone:'America
 function readShippo(t){
  const out=t.state==='delivered'?'delivered':(t.sub==='out_for_delivery'||/out for delivery/i.test(t.details||''))&&t.state!=='exception'?'out_for_delivery'
   :t.state==='in_transit'?'in_transit':t.state==='pre_transit'?'label_created':t.state==='exception'?'exception':'not_found';
- return{state:out,source:'shippo',status_text:String(t.details||'').slice(0,160),scheduled_date:out==='in_transit'||out==='out_for_delivery'?etDate(t.eta):null,rescheduled:false,window:'',
+ return{state:out,source:'shippo',sub:String(t.sub||'').slice(0,40),status_text:String(t.details||'').slice(0,160),scheduled_date:out==='in_transit'||out==='out_for_delivery'?etDate(t.eta):null,rescheduled:false,window:'',
   delivered_date:out==='delivered'?etDate(t.delivered_at||t.last_at):null,delivered_time:out==='delivered'?etTime(t.delivered_at||t.last_at):null,delivered_location:'',last_location:String(t.location||'').slice(0,80),
   last_at:t.last_at||null,checked_at:now()};
 }

@@ -1,0 +1,125 @@
+'use strict';
+// Packing day (Jonah, 6 Dec 2026: "update the packing area … not only functionality but also dependability … so that we
+// dont miss orders as much and continue to shrink our margin of error and human factor").
+//
+// 1. OUT THE DOOR. Every box's shipping label is scanned with a phone as it goes on the UPS pile. A box with a label that was
+//    never scanned out (and that UPS has not scanned either) shows on Packing Check, so a labelled box can't sit on a shelf
+//    unseen (Cassie W. and Monica F. in September, Carrie W. in November). Scanning a cancelled label says so out loud:
+//    "OLD LABEL — put the new one on".
+// 2. 4 PM CLOSE-OUT. Once a day at 4 PM Eastern: every paid order has a label, every label is printed, every box is packed
+//    and scanned out. Phone alert either way ("✅ All out" or the short list), email to the team only when something is left.
+// 3. SUCCESS RATE. Of the boxes that went out in the last 30 days, how many came back as a problem: a customer email about a
+//    missing, broken or wrong item or a box that never came (read from the buyer email helper's log), or a replacement box.
+const {transaction}=require('./store-db.cjs');
+const now=()=>Math.floor(Date.now()/1000);
+const bad=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
+let OUT_FROM=1796590800; // 6 Dec 2026 4 PM ET: boxes labelled before this went out before scanning existed
+const CLOSE_MIN=16*60,WINDOW=30*86400;
+const first=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p.at(-1)[0].toUpperCase()+'.':p[0]||'Customer'};
+const where=c=>[c?.city,c?.state].filter(Boolean).join(', ');
+const clean=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function et(t=now()){const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t*1000)).forEach(x=>p[x.type]=x.value);return{date:p.year+'-'+p.month+'-'+p.day,min:Number(p.hour)*60+Number(p.minute)}}
+const MOVING=['in_transit','out_for_delivery','delivered','exception'];
+// The carrier has the box: any scan at all.
+function carrierHas(x){const d=x?.delivery||{},t=x?.track||{};return !!(d.first_scan_at||d.delivered||t.first_scan_at||MOVING.includes(d.state)||MOVING.includes(t.state))}
+const live=o=>o&&o.is_test===false&&!o.legacy_import;
+
+// Every box that has a label right now: store orders, replacement boxes (<order>-R<n>) and boxes sent by hand (SHIP-…).
+function boxes(orders,manuals){const out=[];
+ for(const o of orders){if(!live(o))continue;const c=o.customer||{};
+  if(o.status==='shipped'&&(o.shipment?.tracking||o.tracking))out.push({kind:'order',id:o.id,order:o,tracking:clean(o.shipment?.tracking||o.tracking),made:o.shipment?.label_created_at||0,name:c.name||'',where:where(c),out:o.out||null,packed:!!o.packed,scanned:carrierHas(o),relabel:o.relabel||null});
+  for(const r of o.replacements||[])if(r.tracking&&!r.canceled)out.push({kind:'replacement',id:o.id+'-R'+r.n,order:o,n:r.n,tracking:clean(r.tracking),made:r.created||0,name:c.name||'',where:where(c),out:r.out||null,packed:!!r.packed,scanned:carrierHas({track:r.track})})}
+ for(const m of manuals||[]){if(m.status==='canceled'||!m.tracking)continue;const t=m.to||{};
+  out.push({kind:'manual',id:m.id,manual:m,tracking:clean(m.tracking),made:m.label_created_at||m.created||0,name:t.name||'',where:where(t),out:m.out||null,packed:!!m.packed,scanned:carrierHas(m)})}
+ return out}
+
+// A scanned barcode → its box. UPS labels carry the 1Z number; USPS labels carry "420" + ZIP + the tracking number, so a
+// tracking number that ends the scanned code matches too.
+function match(code,list){const c=clean(code);if(c.length<10)return null;
+ return list.find(b=>b.tracking===c)||list.find(b=>b.tracking.length>=12&&c.endsWith(b.tracking))||null}
+function oldLabel(code,orders){const c=clean(code);if(c.length<10)return null;
+ for(const o of orders){if(!live(o))continue;for(const v of o.voided_labels||[]){const t=clean(v.tracking);if(t.length>=10&&(c===t||(t.length>=12&&c.endsWith(t))))return{o,tracking:t}}}return null}
+
+// Scan one box out. Returns what to say (green or red) for the phone.
+async function scanOut(code,who){
+ const raw=String(code||'').trim().slice(0,200);if(!raw)bad('Scan the shipping label.');
+ if(/\/unbox\/|\/store-next\//i.test(raw))return{ok:false,bad:'slip',say:'That’s the packing slip. Scan the barcode on the shipping label.'};
+ return transaction(async s=>{const orders=await (s.listLite?s.listLite('orders'):s.list('orders')),manuals=await s.list('manual_shipments');
+  const b=match(raw,boxes(orders,manuals));
+  if(!b){const cx=orders.find(x=>live(x)&&x.status==='canceled'&&match(raw,[{tracking:clean(x.shipment?.tracking||x.tracking)}]));
+   if(cx)return{ok:false,bad:'canceled',id:cx.id,name:first(cx.customer?.name),say:'STOP. '+first(cx.customer?.name)+'’s order was canceled. Don’t ship this box.'};
+   const v=oldLabel(raw,orders);if(v){const o=await s.get('orders',v.o.id),c=o.customer||{},cur=o.shipment?.tracking||o.tracking||'';
+    return{ok:false,bad:'old_label',id:o.id,name:first(c.name),say:'OLD LABEL. '+first(c.name)+'’s label '+v.tracking.slice(-6)+' was cancelled. Peel it off'+(cur?' and put the new label ('+String(cur).slice(-6)+') on.':'. A new label is needed first.'),current:cur}}
+   const o=orders.find(x=>live(x)&&clean(x.id)===clean(raw));if(o)return{ok:false,bad:o.status==='paid'?'no_label':'wrong_code',id:o.id,name:first(o.customer?.name),say:o.status==='paid'?first(o.customer?.name)+'’s order has no label yet. It can’t go out.':'Scan the barcode on the shipping label, not the order number.'};
+   return{ok:false,bad:'unknown',say:'No box has that label. Is it one of ours? Try again, or check the label.'}}
+  const t=now(),rec={at:t,by:who||'staff',tracking:b.tracking};let already=null;
+  if(b.kind==='order'){const o=await s.get('orders',b.id);already=o.out||null;if(!already)o.out=rec;delete o.relabel;await s.put('orders',o.id,o)}
+  else if(b.kind==='replacement'){const o=await s.get('orders',b.order.id);const r=(o.replacements||[]).find(x=>x.n===b.n);already=r.out||null;if(!already)r.out=rec;await s.put('orders',o.id,o)}
+  else{const m=await s.get('manual_shipments',b.id);already=m.out||null;if(!already)m.out=rec;await s.put('manual_shipments',m.id,m)}
+  const warn=!b.packed&&b.kind!=='manual'?'Not marked packed: make sure everything is in it.':'';
+  return{ok:true,id:b.id,kind:b.kind,name:first(b.name),where:b.where,already:!!already,warn,say:(already?'Already out · ':'✅ Out · ')+first(b.name)+(b.where?' · '+b.where:'')}})}
+
+// Undo a scan (the box came back off the pile).
+async function undoOut(id,who){id=String(id||'').toUpperCase().slice(0,60);
+ return transaction(async s=>{const m=id.match(/^(.+)-R(\d+)$/);
+  if(/^SHIP-/.test(id)){const x=await s.get('manual_shipments',id);if(!x)bad('Not found.',404);delete x.out;await s.put('manual_shipments',id,x)}
+  else if(m){const o=await s.get('orders',m[1]);const r=(o?.replacements||[]).find(x=>x.n===Number(m[2]));if(!r)bad('Not found.',404);delete r.out;await s.put('orders',o.id,o)}
+  else{const o=await s.get('orders',id);if(!o)bad('Not found.',404);delete o.out;await s.put('orders',o.id,o)}
+  return{ok:true}})}
+
+// Labelled boxes that have not gone out the door (and the carrier has not scanned), from when scanning began.
+function notOut(list,t=now()){return list.filter(b=>!b.out&&!b.scanned&&b.made>=OUT_FROM&&b.made>t-14*86400).sort((a,b)=>a.made-b.made)}
+
+// How the day stands. dl = label run state, pl = print log records.
+function day({orders,manuals,printLog,t=now()}){
+ const ld=require('./label-deadline.cjs'),{todo,stopped}=ld.sort(orders),list=boxes(orders,manuals),pls=new Map((printLog||[]).map(r=>[r.id,r]));
+ const today=et(t).date,isToday=ts=>ts&&et(ts).date===today;
+ const waiting=notOut(list,t);
+ const notPrinted=list.filter(b=>b.kind==='order'&&!b.scanned&&!b.out&&b.made>=OUT_FROM&&b.made>t-3*86400&&!(pls.get(b.id)?.label));
+ const notPacked=list.filter(b=>b.kind==='order'&&!b.scanned&&!b.out&&!b.packed&&b.made>=OUT_FROM&&b.made>t-7*86400);
+ const outToday=list.filter(b=>b.out&&isToday(b.out.at)).length;
+ const relabel=list.filter(b=>b.relabel&&!b.scanned&&!b.out);
+ const row=b=>({id:b.id,kind:b.kind,name:first(b.name),where:b.where,tracking:b.tracking,made:b.made,packed:b.packed});
+ return{date:today,minute:et(t).min,close_min:CLOSE_MIN,out_today:outToday,
+  no_label:todo.map(o=>({id:o.id,name:first(o.customer?.name),where:where(o.customer)})),stopped:stopped.map(r=>({id:r.o.id,name:first(r.o.customer?.name),why:r.why})),
+  not_printed:notPrinted.map(row),not_packed:notPacked.map(row),not_out:waiting.map(row),relabel:relabel.map(b=>({...row(b),old:String(b.relabel.old||'').slice(-6)}))}}
+const allClear=d=>!d.no_label.length&&!d.not_printed.length&&!d.not_packed.length&&!d.not_out.length;
+
+// Success rate, backed by the customers' own emails.
+const PROBLEM=/\b(missing|broke|broken|crack|cracked|leak|leaking|wrong (item|product|one|order)|did ?n[o']?t (get|receive|come)|never (got|received|came|arrived)|was ?n[o']?t in|not in (the|my) (box|package)|damaged|shattered|lost|empty (box|package))\b/i;
+function successRate({orders,inbox,t=now()}){
+ const shipped=orders.filter(o=>live(o)&&!o.manual&&['shipped'].includes(o.status)&&(o.shipment?.label_created_at||0)>t-WINDOW&&(o.shipment?.label_created_at||0)<=t-86400);
+ const ids=new Set(shipped.map(o=>o.id)),probs=new Map();
+ for(const r of inbox||[]){const txt=String(r.question||'')+' '+String(r.subject||'');if(!PROBLEM.test(txt))continue;
+  const oid=(r.orders||[]).find(x=>ids.has(x));if(!oid||probs.has(oid))continue;probs.set(oid,{id:oid,why:'Emailed: “'+String(r.question||r.subject||'').replace(/\s+/g,' ').slice(0,110)+'”',at:r.at||0})}
+ for(const o of shipped)for(const r of o.replacements||[])if(!probs.has(o.id))probs.set(o.id,{id:o.id,why:'Replacement box'+(r.note?': '+String(r.note).slice(0,90):''),at:r.created||0});
+ const n=shipped.length,p=probs.size;
+ return{days:30,boxes:n,problems:p,rate:n?Math.round(1000*(n-p)/n)/10:null,list:[...probs.values()].sort((a,b)=>b.at-a.at).slice(0,25).map(x=>{const o=shipped.find(y=>y.id===x.id);return{...x,name:first(o?.customer?.name)}})}}
+
+async function load(){return transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),manuals:await s.list('manual_shipments'),printLog:await s.list('print_log'),inbox:await s.list('inbox_replies').catch(()=>[])}))}
+async function view(){const x=await load();const d=day(x);return{...d,all_clear:allClear(d),success:successRate(x),closeout:await transaction(s=>s.get('integrations','packing_closeout'))}}
+
+// Once a day at 4 PM Eastern (Autopilot pass). Never on weekends: nothing ships.
+async function closeout({at=now(),force=false}={}){
+ const t=et(at),wd=new Date(t.date+'T12:00:00Z').getUTCDay();if(!force&&(t.min<CLOSE_MIN||wd===0||wd===6))return{status:'waiting'};
+ const st=await transaction(s=>s.get('integrations','packing_closeout'));if(!force&&st?.date===t.date)return{status:'done'};
+ const x=await load(),d=day({...x,t:at}),clear=allClear(d);
+ await transaction(s=>s.put('integrations','packing_closeout',{id:'packing_closeout',date:t.date,at,clear,counts:{no_label:d.no_label.length,not_printed:d.not_printed.length,not_packed:d.not_packed.length,not_out:d.not_out.length,out_today:d.out_today}}));
+ const lines=[...d.no_label.map(r=>'NO LABEL: '+r.name+' · '+r.id),...d.not_printed.map(r=>'LABEL NOT PRINTED: '+r.name+' · '+r.id),...d.not_packed.map(r=>'NOT PACKED: '+r.name+' · '+r.id),...d.not_out.filter(r=>!d.not_packed.some(p=>p.id===r.id)).map(r=>'NOT SCANNED OUT: '+r.name+' · '+r.id+(r.packed?' (packed)':''))];
+ const title=clear?'✅ All out today · '+d.out_today+' box'+(d.out_today===1?'':'es'):'⛔ 4 PM: '+lines.length+' box'+(lines.length===1?'':'es')+' not out';
+ try{await require('./web-push.cjs').sendAll({title,body:clear?'Every paid order has a label, printed, packed and scanned out.':lines.slice(0,4).join(' · ').slice(0,200),url:'/store-next/packing.html#day',tag:'closeout'})}catch{}
+ if(!clear){const emails=require('./store-email.cjs');
+  const jobs=await transaction(async s=>{const out=[];for(const to of emails.alertRecipients())out.push(await emails.enqueue(s,{id:'closeout-'+t.date+'-'+to.replace(/[^a-z0-9]/g,'').slice(0,20),kind:'staff_alert',to,related_id:'closeout',subject:title,content:emails.template('4 PM close-out',['Everything that should be out the door today and isn’t yet:',...lines.slice(0,40),'Open Packing Check: '+(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'')+'/store-next/packing.html#day'],null,null)}));return out.filter(Boolean)});
+  for(const j of jobs)await emails.safeDispatch(j)}
+ return{status:'sent',clear,lines:lines.length}}
+
+async function route(path,body,h,method,{session}){
+ if(!['/admin/packing/day','/admin/packing/out','/admin/packing/out-undo'].includes(path))return null;
+ const who=await transaction(async s=>{const sid=await session(s,h);return (await s.get('sessions',sid))?.staff_id||'owner'});
+ const ok=b=>({status:200,headers:{'Cache-Control':'no-store'},body:b});
+ if(path==='/admin/packing/day'&&method==='GET')return ok(await view());
+ if(path==='/admin/packing/out'&&method==='POST')return ok(await scanOut(body.code,who));
+ if(path==='/admin/packing/out-undo'&&method==='POST')return ok(await undoOut(body.id,who));
+ bad('Not found.',404)}
+
+module.exports={route,scanOut,undoOut,day,successRate,closeout,boxes,match,notOut,carrierHas,get OUT_FROM(){return OUT_FROM},_from:t=>{OUT_FROM=t},_et:et};

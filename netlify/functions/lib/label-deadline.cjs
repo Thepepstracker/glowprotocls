@@ -37,8 +37,9 @@ function sort(orders){const todo=[],stopped=[];
   (why?stopped:todo).push(why?{o,why}:o)}
  todo.sort((a,b)=>(a.paid||0)-(b.paid||0));return{todo,stopped}}
 const SECOND_CAP=1999;
-async function buyOne(o,shippo){let svc=defaultService(o),last=null;const quotes=[],tried=[];let again=(o.shippo_needs_review||o.shippo_status==='needs_review')&&(billingStop(o)||carrierStop(o));
- for(let i=0;i<6;i++){const r=again&&shippo.retry?await shippo.retry(o.id,{manual:true,auto:true,servicelevel:svc}):await shippo.buy(o.id,{manual:true,auto:true,servicelevel:svc});again=false;last=r;
+// byHand: a staff click (Packing question "Buy new label" / "Can't find it"): may replace a voided label, same price rules.
+async function buyOne(o,shippo,{byHand=false}={}){let svc=defaultService(o),last=null;const quotes=[],tried=[];let again=(o.shippo_needs_review||o.shippo_status==='needs_review')&&(billingStop(o)||carrierStop(o));const auto=!byHand;
+ for(let i=0;i<6;i++){const r=again&&shippo.retry?await shippo.retry(o.id,{manual:true,auto,servicelevel:svc}):await shippo.buy(o.id,{manual:true,auto,servicelevel:svc});again=false;last=r;
   if(r.status==='needs_review'&&/billing issue/i.test(String(r.message||'')))break; // Shippo billing: stop here, the alert says so
   if(r.status==='synced')return{ok:true,svc,refused:tried};
   if(r.status==='price_check'){if(r.cents)quotes.push({svc,cents:r.cents});if(NEXT[svc]){svc=NEXT[svc];continue}}
@@ -48,7 +49,7 @@ async function buyOne(o,shippo){let svc=defaultService(o),last=null;const quotes
   break}
  // Nothing under $15.99: the cheapest service, if it is under $20.
  if(last?.status==='price_check'&&quotes.length){const best=quotes.slice().sort((a,b)=>a.cents-b.cents)[0];
-  if(best.cents<=SECOND_CAP){const r=await shippo.buy(o.id,{manual:true,auto:true,servicelevel:best.svc,cap_cents:SECOND_CAP});if(r.status==='synced')return{ok:true,svc:best.svc,over16:best.cents,refused:tried};last=r}
+  if(best.cents<=SECOND_CAP){const r=await shippo.buy(o.id,{manual:true,auto,servicelevel:best.svc,cap_cents:SECOND_CAP});if(r.status==='synced')return{ok:true,svc:best.svc,over16:best.cents,refused:tried};last=r}
   else return{ok:false,svc:best.svc,cents:best.cents,over20:true,why:'Cheapest label is '+NAME[best.svc]+' $'+(best.cents/100).toFixed(2)+', over $20: needs you'}}
  if(tried.length&&refused(last?.message))return{ok:false,svc,nocarrier:true,refused:tried,why:'No carrier would take it: '+tried.map(t=>NAME[t.svc]||t.svc).join(', ')+'. '+String(tried.at(-1).why).replace(/^Shippo could not buy the label: /,'').slice(0,140)};
  return{ok:false,svc,why:last?.message||'Shippo did not buy it',status:last?.status||'failed'}}
@@ -82,4 +83,5 @@ async function route(path,body,h,method,{session}){if(path!=='/admin/label-deadl
  if(method==='POST'&&body?.run===true){const r=await run({force:true});return{status:200,headers:{},body:{...r,state:await state()}}}
  const x=await state(),t=et(),{todo,stopped}=sort(await transaction(s=>s.list('orders')));
  return{status:200,headers:{},body:{today:t.date,minute:t.min,opens:START_MIN,deadline:END_MIN,state:x.date===t.date?x:null,need:todo.map(o=>({id:o.id,name:o.customer?.name||'',state:o.customer?.state||'',paid:o.paid,svc:defaultService(o),why:x.date===t.date&&x.failed?.[o.id]||''})),stopped:stopped.map(r=>({id:r.o.id,name:r.o.customer?.name||'',why:r.why}))}}}
-module.exports={run,route,sort,doNotShip,defaultService,buyOne,refused,state,NAME,_et:et};
+const refusedOrBilling=o=>billingStop(o)||carrierStop(o);
+module.exports={run,route,sort,doNotShip,defaultService,buyOne,refused,refusedOrBilling,state,NAME,_et:et};

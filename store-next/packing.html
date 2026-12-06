@@ -424,6 +424,16 @@ body.clean .order.done .oh .who{display:inline;margin-left:8px}
 .needs .line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 2px 12px;font-size:16px}
 .needs .line b{font-size:20px}
 .needs .line .ok{color:#1f7a3a}.needs .line .warn{color:#b42318}
+/* Out the door + the day (6 Dec 2026) */
+.needs .outbtn{background:#1b1b1b;color:#fff;border:0;border-radius:22px;padding:8px 16px;font-size:16px;font-weight:800}
+.needs .daybtn{border-radius:20px;padding:4px 12px;font-weight:700;background:#eef8f0;border:1px solid #9fd3ad;color:#1f5f30}.needs .daybtn.warn{background:#fff1f0;border-color:#f3a59e;color:#8f1c12}
+.day{border:1px solid #e7e0d2;border-radius:14px;background:#fff;padding:12px 14px;margin:0 0 14px}.day h3{margin:10px 0 6px;font-size:16px}.day h3:first-child{margin-top:0}
+.day ul{list-style:none;margin:0;padding:0}.day li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 0;border-top:1px solid #f1ece2;font-size:15px}.day li:first-child{border-top:0}
+.day li small{color:#6b6459}.day .red{color:#b42318;font-weight:700}.day .grn{color:#1f7a3a;font-weight:700}.day .relab{background:#fff1f0;border:1px solid #f3a59e;border-radius:10px;padding:8px 10px;margin:0 0 8px;color:#8f1c12;font-weight:700}
+.relabline{background:#fff1f0;border:1px solid #f3a59e;color:#8f1c12;border-radius:10px;padding:6px 10px;margin:6px 0;font-weight:700}
+.pk-out .fr{width:86vw;max-width:560px;height:34vmin;max-height:240px;top:36%}
+.pk-out .res{margin:0 0 10px;border-radius:14px;padding:14px;font-size:20px;font-weight:800;line-height:1.25;background:rgba(255,255,255,.12)}.pk-out .res.ok{background:#1f7a3a}.pk-out .res.bad{background:#b42318}.pk-out .res small{display:block;font-size:15px;font-weight:600;margin-top:4px}
+.pk-out .cnt{font-size:16px;margin:0 0 8px;opacity:.95}.pk-out .last{list-style:none;margin:8px 0 0;padding:0;max-height:22vh;overflow:auto;text-align:left;font-size:15px}.pk-out .last li{display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-top:1px solid rgba(255,255,255,.18)}.pk-out .last button{background:transparent;border:1px solid rgba(255,255,255,.5);color:#fff;border-radius:8px;padding:2px 8px}
 .needs .line .more{margin-left:auto}
 .needs .q{display:grid;grid-template-columns:1fr auto;gap:8px 16px;align-items:center;border:2px solid #f0b429;background:#fffaeb;border-radius:12px;padding:12px 14px;margin:0 0 8px}
 .needs .q.local{border-color:#9db4ff;background:#f3f6ff}
@@ -1128,7 +1138,7 @@ function card(o){
   if(o.manual&&hasLabel(o))ship=ship.slice(0,-6)+manualEmailBtn(o)+'</div>';
   return '<section class="order s-'+packState(o)+(done?' done':'')+(blk?' blocked':'')+(goFirstIds[o.id]&&!done?' gofirst':'')+'" data-id="'+esc(o.id)+'"><div class="oh"><div><span class="oid">'+esc(o.id)+'</span>'+statusTag(o)+speedTag(o)+tags+'<div class="who">'+esc(c.name)+'</div><div class="addr">'+esc([c.address,c.address2,c.city,(c.state||'')+' '+(c.zip||'')].filter(Boolean).join(', '))+'</div>'+(o.replacement||o.manual?'':'<div class="sees">👀 Customer sees: <b>'+esc(custSees(o))+'</b></div>')+''+referLine(o)+'</div><div class="small">'+(o.manual?'Made':'Paid')+' '+esc(when(paidAt))+' · '+ago(paidAt)+' ago<br>'+u+' item'+(u===1?'':'s')+' total</div></div>'
     +(o.replacement?'<div class="small">Why: '+esc(o.replacement)+'</div>':'')+(o.manual?'<div class="small">'+esc(manualWhy(o.manual))+'</div>':'')+'<ul class="items">'+rows+'</ul>'
-    +shirtLine(o)+(notes.length?'<div class="note">'+notes.map(esc).join('<br>')+'</div>':'')
+    +relabLine(o)+shirtLine(o)+(notes.length?'<div class="note">'+notes.map(esc).join('<br>')+'</div>':'')
     +ship+printBadges(o)+'<div class="foot"><span class="state'+(done?' ok':'')+'">'+(heldAll(o)?'⏳ On hold: everything in this order is still on the way ('+esc(heldNames(o))+'). Nothing to pack yet.':done?'✅ All '+u+' in the bag. '+(o.hold&&o.hold.lines&&o.hold.lines.length?'('+esc(heldNames(o))+' ships later.) ':'')+(hasLabel(o)?'Put the label on.':'Ready for its label.'):blk?'⛔ Waiting on: '+esc(blockedItems(o).map(function(i){return i.name}).join(', ')):n+' of '+u+' checked')+'</span>'+'<span class="btns">'+(o.replacement?'':'<button data-slip="'+esc(o.id)+'" title="Print a packing slip for this box">🧾 Slip</button> ')+(n?'<button data-reset="'+esc(o.id)+'">Start over</button> ':'')+(o.manual?'<button data-sncancel="'+esc(o.id)+'" title="Cancel this shipment: voids the label in Shippo (if bought) and puts the items back in stock">Cancel shipment</button> ':'')+'<button data-skip="'+esc(o.id)+'">'+(isSkipped(o)?'Un-skip':'Skip for now')+'</button></span></div></section>';
 }
 // What to pull off the shelf for one order line: a kit of 10 is 10 of that vial; a bundle is the vials inside it.
@@ -1617,9 +1627,12 @@ function markPrinted(id){printedIds[id]=Date.now();var keep={},cut=Date.now()-21
 function syncAutoPrint(){var b=document.getElementById('autoprint');if(!b)return;b.setAttribute('aria-pressed',String(autoPrint));b.textContent=autoPrint?'🖨️ Auto-print ON':'🖨️ Auto-print off'}
 // Replacement boxes the buyer emails and the chat sent by themselves (4 Dec 2026) print through the Mac helper's print
 // feed; this page prints one only as a back-up, if it is still not printed 10 minutes after it was bought.
-function autoPrintNew(){if(!autoPrint||apBusy||!printLogLoaded)return;var next=orders.find(function(o){return o.is_test===false&&(o.replacement?!!o.auto&&(o.created||0)<nowS()-600:o.status==='shipped')&&hasLabel(o)&&!isDone(o)&&!printedIds[o.id]&&!(printLog[o.id]&&printLog[o.id].label)});if(!next)return;apBusy=true;
+// The Mac helper prints new labels and slips from the store by itself (print feed, 6 Dec 2026). This page is the back-up:
+// a store label only once it is 5 minutes old, never while the helper has it (feed mark under 10 minutes old).
+function feedHas(o){var f=(printLog[o.id]||{}).feed;return !!(f&&f.at>nowS()-600)}
+function autoPrintNew(){if(!autoPrint||apBusy||!printLogLoaded)return;var next=orders.find(function(o){return o.is_test===false&&(o.replacement?!!o.auto&&(o.created||0)<nowS()-600:o.status==='shipped'&&((o.shipment&&o.shipment.label_created_at)||0)<nowS()-300)&&hasLabel(o)&&!isDone(o)&&!printedIds[o.id]&&!(printLog[o.id]&&printLog[o.id].label)&&!feedHas(o)});if(!next)return;apBusy=true;
   // A replacement may have just printed through the Mac helper: read the print log fresh first.
-  (next.replacement?fetchPrintLog():Promise.resolve()).then(function(){if(printLog[next.id]&&printLog[next.id].label){apBusy=false;render();return}markPrinted(next.id);
+  fetchPrintLog().then(function(){if(feedHas(next)){apBusy=false;return}if(printLog[next.id]&&printLog[next.id].label){apBusy=false;render();return}markPrinted(next.id);
   return sendToPrinter(next.id,null,{}).catch(function(){}).then(function(){setTimeout(function(){apBusy=false;autoPrintNew()},4000)})})}
 // For Claude's scheduled jobs: window.glowPrint.label(id) / .slip(id).
 window.glowPrint={label:function(id,slip){return sendToPrinter(id,null,{slip:slip!==false})},slip:sendSlip};
@@ -1905,6 +1918,62 @@ function scanOpen(){scanClose();var ov=document.createElement('div');ov.classNam
       scanRaf=requestAnimationFrame(tick)},function(){msg('The scanner didn’t load. Check the Wi-Fi, or type the order number below.')})
   },function(e){msg(e&&e.name==='NotAllowedError'?'The camera is blocked. On the iPad: Settings → Safari → Camera → Allow, then try again. Or type the order number below.':'Couldn’t open the camera. Type the order number below.')})}
 
+// ---- Out the door + the day (Jonah, 6 Dec 2026: "more dependability … so that we dont miss orders") ----
+// Every box's shipping label is scanned with the phone camera as it goes on the UPS pile. Packing Check then knows which
+// labelled boxes never went out, says so before UPS comes, and the 4 PM close-out checks it once more. A cancelled label
+// is caught at the door ("OLD LABEL"). The day panel also shows the success rate from customers' own emails.
+var day=null,dayOpen=false,outRecent=[],outSeen={},outStream=null,outRaf=0,outBusy=false;
+function fetchDay(){return fetch('/api/admin/packing/day',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d){day=d;needsBox();outCount()}},function(){})}
+function relabLine(o){return o.relabel&&o.status==='shipped'?'<div class="relabline">♻️ This box may still have the CANCELLED label (…'+esc(String(o.relabel.old||'').slice(-6))+'). Peel it off and put the new label on (…'+esc(String(o.tracking||(o.shipment&&o.shipment.tracking)||'').slice(-6))+').</div>':''}
+function dayLine(){if(!day)return '';var n=day.not_out.length,s=day.success||{};
+  return '<button type="button" class="outbtn" id="outOpen">🚪 Out the door</button><button type="button" class="daybtn'+(n||day.relabel.length?' warn':'')+'" id="dayToggle" aria-expanded="'+(dayOpen==='dayToggle')+'">'+(n?'🚪 '+n+' not out yet':'✅ '+day.out_today+' out today')+'</button>'
+   +(s.rate!=null?'<button type="button" class="daybtn" id="rateToggle" aria-expanded="'+(dayOpen==='rateToggle')+'" title="Boxes in the last 30 days with no problem email and no replacement">📈 '+s.rate+'% right</button>':'')}
+function dayRows(list,extra){return '<ul>'+list.map(function(r){return '<li><b>'+esc(r.name)+'</b><small>'+esc(r.where||'')+'</small><small>'+esc(r.id)+'</small>'+(extra?extra(r):'')+'</li>'}).join('')+'</ul>'}
+function dayPanel(){if(!dayOpen||!day)return '';var h='<div class="day">';
+  if(dayOpen==='rateToggle'){var s=day.success||{};h+='<h3>📈 '+(s.rate==null?'—':s.rate+'%')+' of boxes went right · last 30 days</h3><p class="small">'+s.boxes+' boxes shipped, '+s.problems+' came back as a problem: the customer emailed about something missing, broken, wrong or not arriving, or a replacement box was sent.</p>';
+    if((s.list||[]).length)h+='<ul>'+s.list.map(function(x){return '<li><b>'+esc(x.name)+'</b><small>'+esc(x.id)+'</small><small>'+esc(x.why)+'</small></li>'}).join('')+'</ul>';return h+'</div>'}
+  var c=day.closeout,t=day.minute>=day.close_min;
+  if(day.relabel.length)h+=day.relabel.map(function(r){return '<div class="relab">♻️ '+esc(r.name)+' · '+esc(r.id)+': the box may still wear the cancelled label …'+esc(r.old)+'. Put the new label on (…'+esc(String(r.tracking).slice(-6))+').</div>'}).join('');
+  h+='<h3>'+(day.not_out.length?'<span class="red">🚪 '+day.not_out.length+' labelled box'+(day.not_out.length===1?'':'es')+' not scanned out</span>':'<span class="grn">✅ Every labelled box is out the door</span>')+' · '+day.out_today+' out today</h3>';
+  if(day.not_out.length)h+=dayRows(day.not_out,function(r){return '<small>'+(r.kind==='replacement'?'replacement · ':r.kind==='manual'?'sent by hand · ':'')+(r.packed?'packed':'<span class="red">not packed</span>')+' · label …'+esc(String(r.tracking).slice(-6))+'</small>'});
+  if(day.no_label.length)h+='<h3 class="red">🏷️ '+day.no_label.length+' paid without a label</h3>'+dayRows(day.no_label);
+  if(day.not_printed.length)h+='<h3 class="red">🖨️ '+day.not_printed.length+' label'+(day.not_printed.length===1?'':'s')+' never printed</h3>'+dayRows(day.not_printed);
+  if(day.not_packed.length)h+='<h3 class="red">📦 '+day.not_packed.length+' labelled but not packed</h3>'+dayRows(day.not_packed);
+  h+='<p class="small">4 PM close-out: '+(c&&c.date===day.date?(c.clear?'✅ all out':'⛔ '+((c.counts.not_out||0)+(c.counts.no_label||0))+' left at 4 PM')+' · phone alert sent':t?'runs now':'phones get the result at 4 PM (weekdays)')+'.</p>';
+  return h+'</div>'}
+function outCount(){var el=document.querySelector('.pk-out .cnt');if(el&&day)el.textContent=day.out_today+' out today'+(day.not_out.length?' · '+day.not_out.length+' still to go':' · nothing left 🎉')}
+function outSay(t,cls,sub){var el=document.querySelector('.pk-out .res');if(!el)return;el.className='res'+(cls?' '+cls:'');el.innerHTML=esc(t)+(sub?'<small>'+esc(sub)+'</small>':'')}
+function outList(){var ul=document.querySelector('.pk-out .last');if(!ul)return;ul.innerHTML=outRecent.slice(0,8).map(function(r){return '<li><span>'+(r.ok?'':'⛔ ')+esc(r.say)+'</span>'+(r.ok&&!r.already&&r.id?'<button type="button" data-outundo="'+esc(r.id)+'">Undo</button>':'')+'</li>'}).join('')}
+function outHit(code){code=String(code||'').trim();if(!code||outBusy)return;var k=code.toUpperCase(),t=Date.now(),prev=outSeen[k];outSeen[k]=t;if(prev&&t-prev<4000)return;outBusy=true; // a label held in view counts once; take it away 4 s to scan it againif(navigator.vibrate)navigator.vibrate(40);
+  fetch('/api/admin/packing/out',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({code:code})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})}).then(function(x){outBusy=false;var d=x.d||{};
+    if(!x.ok){outSay(d.error||'The store did not answer. Try again.','bad');beepBad();return}
+    if(d.ok){outSay(d.say,'ok',d.warn||'');beepOk()}else{outSay(d.say,'bad');beepBad();if(navigator.vibrate)navigator.vibrate([90,60,90])}
+    outRecent.unshift(d);outList();fetchDay()},function(){outBusy=false;outSay('Could not reach the store. Check the Wi-Fi and scan again.','bad');beepBad()})}
+function outClose(){if(outRaf)cancelAnimationFrame(outRaf);outRaf=0;if(outStream){outStream.getTracks().forEach(function(t){t.stop()});outStream=null}var o=document.querySelector('.pk-out');if(o)o.remove();fetchOrders(true)}
+function loadZXing(){if(window.ZXing)return Promise.resolve();return new Promise(function(ok,no){var sc=document.createElement('script');sc.src='/store-next/vendor/zxing-library-0.21.3.min.js';sc.onload=function(){window.ZXing?ok():no()};sc.onerror=no;document.head.appendChild(sc)})}
+function outOpen(){scanClose();outClose();var ov=document.createElement('div');ov.className='pk-scan pk-out';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Out the door: scan each shipping label');
+  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>🚪 Out the door</h3><p class="cnt"></p><div class="res">Hold the barcode on each box’s shipping label inside the box.</div>'
+   +'<form><input name="c" placeholder="Or type tracking #" autocomplete="off" autocapitalize="characters"><button>Out</button></form><ul class="last"></ul></div>';
+  document.body.appendChild(ov);outCount();outList();
+  ov.querySelector('.x').addEventListener('click',outClose);
+  ov.querySelector('form').addEventListener('submit',function(e){e.preventDefault();var v=e.target.elements.c.value;e.target.elements.c.value='';outSeen={};outHit(v)});
+  ov.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-outundo]');if(!b)return;b.disabled=true;
+    fetch('/api/admin/packing/out-undo',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:b.dataset.outundo})}).then(function(r){if(!r.ok)throw 0;outRecent=outRecent.filter(function(x){return x.id!==b.dataset.outundo});outSeen={};outList();outSay('Undone. That box is not out.','');fetchDay()}).catch(function(){b.disabled=false;toast('Could not undo')})});
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){outSay('This device can’t open the camera here. Type the tracking number below.','bad');return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(stream){
+    if(!document.body.contains(ov)){stream.getTracks().forEach(function(t){t.stop()});return}outStream=stream;var video=ov.querySelector('video');video.srcObject=stream;video.play().catch(function(){});
+    // Shipping labels carry a 1D barcode (Code 128). The phone's own reader when it has one, otherwise ZXing.
+    var detP=('BarcodeDetector' in window&&BarcodeDetector.getSupportedFormats)?BarcodeDetector.getSupportedFormats().then(function(f){return f.indexOf('code_128')>=0?new BarcodeDetector({formats:['code_128','code_39','qr_code']}):null},function(){return null}):Promise.resolve(null);
+    detP.then(function(det){return det?det:loadZXing().then(function(){return null})}).then(function(det){var cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),busy=false,last=0,rd=null;
+      if(!det){var Z=window.ZXing,hints=new Map();hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39]);hints.set(Z.DecodeHintType.TRY_HARDER,true);rd=new Z.MultiFormatReader();rd.setHints(hints)}
+      var tick=function(now){if(!outStream)return;outRaf=requestAnimationFrame(tick);if(busy||now-last<140||video.readyState<2)return;last=now;busy=true;
+        var done=function(t){busy=false;if(t)outHit(t)};
+        if(det){det.detect(video).then(function(r){var x=(r||[]).find(function(b){return b.format!=='qr_code'})||r[0];done(x&&x.rawValue)},function(){busy=false})}
+        else{var w=video.videoWidth,h=video.videoHeight,k=Math.min(1,1280/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);cx.drawImage(video,0,0,cv.width,cv.height);var txt=null;
+          try{var Z=window.ZXing;txt=rd.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){}finally{try{rd.reset()}catch(e){}}done(txt)}};
+      outRaf=requestAnimationFrame(tick)},function(){outSay('The scanner didn’t load. Check the Wi-Fi, or type the tracking number below.','bad')})
+  },function(e){outSay(e&&e.name==='NotAllowedError'?'The camera is blocked. On the phone: Settings → Safari → Camera → Allow, then try again. Or type the tracking number below.':'Couldn’t open the camera. Type the tracking number below.','bad')})}
+
 // ---- Clean packing + questions (Jonah, 4 Dec 2026: "the problems need to be able to fix themselves or ask questions") ----
 // One line of status, then only what needs a person (one question, answer buttons), then the boxes. The label run fixes
 // what it can by itself (another carrier, the cheapest label up to $19.99) and lists it under "Fixed by itself".
@@ -1917,12 +1986,12 @@ function fetchQuestions(){return fetch('/api/admin/packing/questions',{headers:{
 function answerQ(id,key,b){if(qBusy[id])return;qBusy[id]=1;if(b)b.disabled=true;
   fetch('/api/admin/packing/answer',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:id,key:key})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})})
   .then(function(x){delete qBusy[id];if(x.ok){if(x.d.questions)qs=x.d;toast('✅ '+(x.d.said||'Done'));fetchOrders(true)}else{if(b)b.disabled=false;toast(x.d.error||x.d.message||'Not done');fetchQuestions()}needsBox()},function(){delete qBusy[id];if(b)b.disabled=false;toast('Could not reach the store')})}
-function unprintedOpen(){return orders.filter(function(o){return hasLabel(o)&&!isDone(o)&&!(printLog[o.id]||{}).label&&!o.replacement})}
+function unprintedOpen(){return orders.filter(function(o){return hasLabel(o)&&!isDone(o)&&!(printLog[o.id]||{}).label&&!o.replacement&&!feedHas(o)&&((o.shipment&&o.shipment.label_created_at)||0)<nowS()-180})}
 function needsBox(){var el=document.getElementById('needs');if(!el)return;if(!lastLoad){el.innerHTML='';return}
   var todo=orders.filter(function(o){return !isSkipped(o)&&!isDone(o)&&!heldAll(o)}),ready=todo.filter(function(o){return hasLabel(o)&&(printLog[o.id]||{}).label&&!isBlocked(o)}).length,unp=unprintedOpen().length;
   var d=deadline,need=d&&d.need?d.need.length:0,mins=d?d.minute:0,labelTxt=!need?'<span class="ok">✅ Every paid order has a label</span>':mins<13*60?'🏷️ '+need+' get a label at 1 PM':mins<16*60?'🏷️ '+need+' label'+(need===1?'':'s')+' buying now':'<span class="warn">🏷️ '+need+' still without a label</span>';
   var printTxt=unp?(autoPrint?'🖨️ Printing '+unp+' label'+(unp===1?'':'s'):'🖨️ '+unp+' label'+(unp===1?'':'s')+' not printed'):'';
-  var h='<div class="line"><span><b>'+todo.length+'</b> box'+(todo.length===1?'':'es')+' to pack</span><span>'+ready+' ready to pack</span><span>'+labelTxt+'</span>'+(printTxt?'<span>'+printTxt+'</span>':'')+'<button type="button" class="mini more" id="cleanToggle">'+(clean?'⋯ More':'✕ Less')+'</button></div>';
+  var h='<div class="line"><span><b>'+todo.length+'</b> box'+(todo.length===1?'':'es')+' to pack</span><span>'+ready+' ready to pack</span><span>'+labelTxt+'</span>'+(printTxt?'<span>'+printTxt+'</span>':'')+dayLine()+'<button type="button" class="mini more" id="cleanToggle">'+(clean?'⋯ More':'✕ Less')+'</button></div>';
   var list=(qs.questions||[]).slice();
   // A question only this computer can answer: labels not printed and auto-print is off here.
   var local=unp&&!autoPrint&&!(ls(apNoK,0)>Date.now()-86400000);
@@ -1934,14 +2003,15 @@ function needsBox(){var el=document.getElementById('needs');if(!el)return;if(!la
     list.forEach(function(q){h+='<div class="q"><div><h3>'+esc(q.title)+(q.order_id?' <span class="small">'+esc(q.order_id)+'</span>':'')+'</h3><p>'+esc(q.body)+'</p></div><div class="a">'+(q.options||[]).map(function(o){return o.href?'<a href="'+esc(o.href)+'" target="_blank" rel="noopener">'+esc(o.label)+' ↗</a>':'<button type="button" class="'+esc(o.style||'')+'" data-qa="'+esc(q.id)+'" data-qk="'+esc(o.key)+'"'+(qBusy[q.id]?' disabled':'')+'>'+esc(o.label)+'</button>'}).join('')+'</div></div>'})}
   var fx=qs.fixed||[],an=qs.answered||[];
   if(fx.length||an.length)h+='<details><summary>🛠️ Fixed by itself today: '+fx.length+(an.length?' · answered: '+an.length:'')+'</summary><ul>'+fx.map(function(f){return '<li><b>'+esc(f.name||f.id)+'</b> '+esc(f.id)+': '+esc(f.text)+'</li>'}).join('')+an.map(function(a){return '<li>'+esc(a.title)+' → '+esc(a.answer)+'</li>'}).join('')+'</ul></details>';
-  el.innerHTML=h}
+  h+=dayPanel();el.innerHTML=h}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button');if(!b)return;
+  if(b.id==='outOpen'){outOpen();return}if(b.id==='dayToggle'||b.id==='rateToggle'){dayOpen=dayOpen===b.id?false:b.id;needsBox();if(dayOpen)fetchDay();return}
   if(b.dataset.qa){answerQ(b.dataset.qa,b.dataset.qk,b);return}
   if(b.id==='qToggle'){qOpen=!qOpen;needsBox();return}
   if(b.id==='cleanToggle'){clean=!clean;lsSet(CLEANK,clean);applyClean();render();window.scrollTo({top:0});return}
   if(b.dataset.apyes){autoPrint=true;lsSet(APK,true);syncAutoPrint();toast('Auto-print is ON here. Unprinted labels print one at a time.');needsBox();autoPrintNew();return}
   if(b.dataset.apno){lsSet(apNoK,Date.now());needsBox();return}});
-applyClean();fetchQuestions();setInterval(function(){if(!document.hidden)fetchQuestions()},30000);
+applyClean();fetchQuestions();fetchDay();setInterval(function(){if(!document.hidden){fetchQuestions();fetchDay()}},30000);if(location.hash==='#day')dayOpen='dayToggle';
 if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname))window.__pk=function(){return{orders:orders,isDone:isDone,packV:packV,isBlocked:isBlocked,fetchOrders:fetchOrders,scanOpen:scanOpen,scanHit:scanHit,setPackMode:function(v){scanPackMode=v}}};// local test hook only
 document.getElementById('scanSlip').addEventListener('click',scanOpen);document.getElementById('nowScan').addEventListener('click',scanOpen);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.querySelector('.pk-scan'))scanClose()});

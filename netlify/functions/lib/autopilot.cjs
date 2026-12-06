@@ -90,6 +90,13 @@ async function tick(){
   try{await require('./pay-first.cjs').sweep()}catch(e){console.error('Pay-first sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // 4 PM label guarantee (3 Dec 2026): 1:00–3:55 PM Eastern, every paid order gets a label. Always runs; no switch.
   try{await require('./label-deadline.cjs').run()}catch(e){console.error('Label deadline failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // Smart alerts (6 Dec 2026): stock to order now, live milestones, back-in-stock for customers who asked.
+  // Affiliate payouts (6 Dec 2026): the 1st of each month after 9 AM Eastern; GoAffPro records retried hourly.
+  try{await require('./affiliate-payouts.cjs').run();await require('./affiliate-payouts.cjs').retryGoAffPro()}catch(e){console.error('Affiliate payouts failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  try{await require('./partner-push.cjs').tick()}catch(e){console.error('Partner alerts failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  try{await require('./smart-alerts.cjs').tick()}catch(e){console.error('Smart alerts failed.',{message:String(e&&e.message||e).slice(0,160)})}
+  // 4 PM close-out (6 Dec 2026): every box labelled, printed, packed and scanned out the door; phone alert either way.
+  try{await require('./packing-day.cjs').closeout()}catch(e){console.error('Close-out failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Packing questions (4 Dec 2026): what the label run could not fix by itself becomes one question with answer buttons.
   try{await require('./packing-questions.cjs').scan()}catch(e){console.error('Packing questions failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Customer fixes (4 Dec 2026): add-ons paid on Stripe are recorded; unpaid ones come back off after the hour. Always runs.

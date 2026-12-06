@@ -153,6 +153,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(catalogImage&&method==='GET'){const image=await transaction(s=>s.get('catalog_images',catalogImage[1]));if(!image)fail('Image not found.',404);return{status:200,headers:{'Cache-Control':'public, max-age=31536000, immutable'},body:{_binary:image.data,_type:image.mime}}}
  {const bk=await require('./backup-pull.cjs').route(path,method,h,{transaction,now:clock});if(bk)return bk}
  const staffAuth=await staff.authRoute(path,body,h,method);if(staffAuth)return staffAuth;
+ {const pk=await require('./passkeys.cjs').publicRoute(path,body,h,method);if(pk)return pk} // Face ID sign-in (6 Dec 2026)
  // Check every management route before early shipping/email/integration handlers.
  // The restricted role gets a small explicit allowlist; future endpoints default to denied.
  let affiliateManager=false;
@@ -178,12 +179,14 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // app. /partner/* uses its own cookie and sessions; no /admin route accepts it, and it can only read that affiliate's sales.
  // Zader Partners admin (owner / full staff only: the Affiliate Manager allowlist above never includes these paths).
  if(path.startsWith('/admin/zader-partners')){const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await partners.zaderAdminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
- if(path.startsWith('/admin/partners')){if(brands.fromHeaders(h).id!=='glow')fail('Glow Partners is only on the Glow Lab store.',403);const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await partners.adminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
+ if(path.startsWith('/admin/partners')){if(brands.fromHeaders(h).id!=='glow')fail('Glow Partners is only on the Glow Lab store.',403);const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});if(path.startsWith('/admin/partners/payouts')){const owner=await transaction(async s=>!(await s.get('sessions',await session(s,h)))?.staff_id);return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./affiliate-payouts.cjs').adminRoute(path,body,method,actor,owner)}} // payouts: owner + full staff only (the manager allowlist never lists them)
+  const out=await partners.adminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
  if(path.startsWith('/partner/')){const out=await partners.partnerRoute(path,body,h,method);if(out)return out}
  // Continue with Google (Jonah, 15 Nov 2026).
  if(path.startsWith('/account/google/')&&method==='POST'){const out=await require('./google-signin.cjs').route(path,body,h);if(out)return out}
  const accountAuth=await accounts.authRoute(path,body,h,method);if(accountAuth)return accountAuth;
  // Glow Lab customer app alerts (web-push.cjs): key, turn on/off, status. Subscribing needs a signed-in customer.
+ if(path.startsWith('/account/passkey/')&&method==='POST')return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./passkeys.cjs').customerRoute(path,body,h)};
  if(path.startsWith('/account/push/')&&method==='POST'){const out=await require('./web-push.cjs').customerRoute(path,body,h);if(out)return{status:200,headers:{},body:out}}
  // Subscribe & save, customer side (5 Nov 2026): bag quote, start (Stripe Checkout), and the account Subscriptions page.
  const subRoute=await require('./subscriptions.cjs').customerRoute(path,body,h,method);if(subRoute)return subRoute;
@@ -213,6 +216,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Supplies receiving from Amazon (Jonah, 4 Dec 2026). See supplies.cjs.
  if(path.startsWith('/admin/supplies')){const r=await require('./supplies.cjs').route(path,body,h,method,{session});if(r)return r}
  // 4 PM label guarantee (Jonah, 3 Dec 2026). See label-deadline.cjs.
+ if(path==='/admin/packing/day'||path==='/admin/packing/out'||path==='/admin/packing/out-undo'){const r=await require('./packing-day.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path==='/admin/packing/questions'||path==='/admin/packing/answer'){const r=await require('./packing-questions.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path==='/admin/label-deadline'){const r=await require('./label-deadline.cjs').route(path,body,h,method,{session});if(r)return r}
  // Pay first, then the order (Jonah, 3 Dec 2026). See pay-first.cjs.
@@ -231,6 +235,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Order Bell: a private key lets a small script on the shop's own computer hear about new orders without a login.
  // It returns order number, total, first name and state only (no email, phone or street). Rotating the key kills every old copy.
  // Phone app order alerts (web-push.cjs). Affiliate Managers are already refused above.
+ if(path==='/admin/pulse'&&method==='GET'){await transaction(s=>session(s,h));return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./pulse.cjs').route()}} // live numbers for the app (6 Dec 2026)
+ if(path.startsWith('/admin/passkey/')&&method==='POST'){const sid=await transaction(s=>session(s,h));return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./passkeys.cjs').adminRoute(path,body,h,sid)}}
  if(path.startsWith('/admin/push/')&&method==='POST'){const who=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid);return rec?.staff_id||'owner'});const out=await require('./web-push.cjs').route(path,body,who);if(out)return{status:200,headers:{},body:out}}
  if(path==='/admin/order-bell-key'&&method==='POST'){const r=await transaction(async s=>{await session(s,h);const st=await s.get('settings','order_bell')||{id:'order_bell',v:1};if(body.rotate===true){st.v=(st.v||1)+1;await s.put('settings','order_bell',st);await audit(s,'order_bell_rotated')}return{key:'ob'+(st.v||1)+'_'+sign('order-bell:'+(st.v||1))}});return{status:200,headers:{},body:r}}
  // Print feed (4 Dec 2026): the Mac helper fetches replacement labels to print, with the same key as the Order Bell.
@@ -380,7 +386,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path==='/admin/shippo/void-label'&&method==='POST'){const id=text(body.id||'',50);
   const o0=await transaction(async s=>{await session(s,h);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);if(body.confirm!==id)fail('Type the order number to confirm.');if(o.status!=='shipped'||!o.shippo_transaction_id||o.label_refund)fail('This order has no unused Shippo label to void.',409);if(o.delivery?.first_scan_at)fail('UPS already scanned this package. It cannot be voided.',409);return o});
   const refund=await shippo.voidLabel(o0.shippo_transaction_id);if(!['QUEUED','PENDING','SUCCESS'].includes(refund.status))fail('Shippo did not accept the label refund ('+(refund.status||'no status')+'). Nothing was changed.');
-  const result=await transaction(async s=>{const sid=await session(s,h);const o=await s.get('orders',id);o.label_refund={...refund,requested_at:clock(),tracking:o.tracking||''};o.voided_by=(await s.get('sessions',sid))?.staff_id||'owner';o.status='paid';o.tracking='';delete o.shipment;delete o.shippo_label_url;o.voided_labels=[...(o.voided_labels||[]),{transaction:o.shippo_transaction_id||'',tracking:o.label_refund.tracking,at:clock()}];o.shippo_needs_review=false;o.label_gen=(o.label_gen||1)+1;await s.put('outbox','shippo-'+id,{id:'shippo-'+id,provider:'shippo',order_id:id,attempts:0,after_void:clock()}); // so a new label can be bought (4 Dec 2026)
+  const result=await transaction(async s=>{const sid=await session(s,h);const o=await s.get('orders',id);o.label_refund={...refund,requested_at:clock(),tracking:o.tracking||''};if(o.packed&&o.tracking)o.relabel={at:clock(),old:o.tracking}; // the packed box on the shelf still wears the cancelled label (Carrie W., 6 Dec 2026)
+  o.voided_by=(await s.get('sessions',sid))?.staff_id||'owner';o.status='paid';o.tracking='';delete o.shipment;delete o.shippo_label_url;o.voided_labels=[...(o.voided_labels||[]),{transaction:o.shippo_transaction_id||'',tracking:o.label_refund.tracking,at:clock()}];o.shippo_needs_review=false;o.label_gen=(o.label_gen||1)+1;await s.put('outbox','shippo-'+id,{id:'shippo-'+id,provider:'shippo',order_id:id,attempts:0,after_void:clock()}); // so a new label can be bought (4 Dec 2026)
   o.shippo_status='label_refund_'+refund.status.toLowerCase();await s.put('orders',id,o);await audit(s,'shippo_label_voided',id);return{ok:true,id,status:o.status,label_refund:o.label_refund,note:'Order kept. Customer was not emailed.'}});
   return{status:200,headers:{},body:result}}
  // Old-site orders (the locked Netlify database) that were paid but never shipped: bring each in once, as paid,
@@ -469,7 +476,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(['/admin/shippo/check','/admin/shippo/buy','/admin/shippo/retry'].includes(path)&&method==='POST'){
   const sid=await transaction(s=>session(s,h));let result;
   if(path.endsWith('/check')){const checked=await shippo.check();await transaction(async s=>{const old=await s.get('integrations','shippo');const keep=old?.fingerprint===checked.fingerprint;await s.put('integrations','shippo',{...old,...checked,enabled:keep&&old?.enabled===true,carrier_account:checked.accounts.some(a=>a.id===old?.carrier_account)?old.carrier_account:(checked.accounts[0]?.id||'')});await audit(s,'shippo_checked')});result={ok:true,accounts:checked.accounts};}
-  else{const id=text(body.id||'',50);const override=body.override===true;if(override)await ownerOnly(sid);const opts={manual:true,servicelevel:text(body.servicelevel||'',40,false),override};result=path.endsWith('/retry')?await shippo.retry(id,opts):await shippo.buy(id,opts);await transaction(s=>audit(s,'shippo_'+(path.endsWith('/retry')?'retry':'buy')+(override&&result?.status==='synced'?'_price_override':''),id))}
+  else{const id=text(body.id||'',50);const override=body.override===true;if(override)await ownerOnly(sid);const opts={manual:true,servicelevel:text(body.servicelevel||'',40,false),override};const stale=path.endsWith('/buy')&&await transaction(async s=>{const o=await s.get('orders',id);return !!(o&&(o.shippo_needs_review||o.shippo_status==='needs_review')&&require('./label-deadline.cjs').refusedOrBilling(o))}); // an old billing or carrier refusal made no label: a staff click may try again (Carrie W., 6 Dec 2026)
+    result=path.endsWith('/retry')||stale?await shippo.retry(id,opts):await shippo.buy(id,opts);await transaction(s=>audit(s,'shippo_'+(path.endsWith('/retry')?'retry':'buy')+(override&&result?.status==='synced'?'_price_override':''),id))}
   return{status:200,headers:{},body:result};
  }
  if(['/admin/shipstation/check','/admin/shipstation/send','/admin/shipstation/tracking'].includes(path)&&method==='POST'){

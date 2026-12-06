@@ -1,0 +1,24 @@
+'use strict';
+// Live numbers for the Glow Admin app (Jonah, 6 Dec 2026: "live widgets + badges"). One small call the app makes every
+// 20 seconds while it is open: today's sales against the same time yesterday, boxes to pack, boxes not out the door,
+// unpaid orders, questions waiting on Packing, and the live show if one is on. Same counting rules as Today.
+const {transaction}=require('./store-db.cjs');
+const now=()=>Math.floor(Date.now()/1000);
+const etDay=t=>new Date(t*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+function pulse({orders,manuals=[],questions=[],live=null,t=now()}){
+ const wp=require('./web-push.cjs'),pd=require('./packing-day.cjs');
+ const counted=orders.filter(wp.counts),today=etDay(t),yday=etDay(t-86400);
+ // Yesterday up to this same minute: a fair "ahead / behind".
+ const ydayCut=t-86400; // the same minute yesterday
+ const todays=counted.filter(o=>etDay(o.created||0)===today),ydays=counted.filter(o=>etDay(o.created||0)===yday&&(o.created||0)<=ydayCut);
+ const sum=l=>l.reduce((n,o)=>n+(o.total||0),0);
+ const paidToday=todays.filter(o=>['paid','shipped'].includes(o.status));
+ const unpaid=orders.filter(o=>o.is_test===false&&['awaiting_payment','payment_review','order_received'].includes(o.status)&&!(o.proof_required&&!o.submitted_at&&o.status==='order_received')).length;
+ const toPack=orders.filter(o=>o.is_test===false&&o.status==='paid').length;
+ const notOut=pd.notOut(pd.boxes(orders,manuals),t).length;
+ return{at:t,sales_cents:sum(todays),orders:todays.length,paid_cents:sum(paidToday),yday_cents:sum(ydays),yday_orders:ydays.length,to_pack:toPack,not_out:notOut,unpaid,questions:questions.filter(q=>q.status==='open').length,
+  live:live?{on:true,sales_cents:live.sales_cents,orders:live.orders,minutes:live.minutes}:null,badge:toPack}}
+async function route(){return transaction(async s=>{const orders=await (s.listLite?s.listLite('orders'):s.list('orders')),manuals=await s.list('manual_shipments'),questions=await s.list('packing_questions');
+ let live=null;try{const a=await s.get('live_sessions','active'),L=a&&a.live?await s.get('live_sessions',a.live):null;if(L&&!L.ended_at&&now()-L.started_at<8*3600)live=require('./live.cjs').summary(orders,L)}catch{}
+ return pulse({orders,manuals,questions,live})})}
+module.exports={pulse,route};
