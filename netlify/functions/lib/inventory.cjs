@@ -51,6 +51,25 @@ async function overview(s){const [products,orders,manuals]=await Promise.all([s.
  const out=[];for(const x of pools.values()){let w=0;for(const id of x.ids)w+=need.get(id)||0;out.push({key:x.key,product_id:x.single||x.ids[0],name:x.name,active:x.active,store:x.stock,waiting:w,shelf:x.stock+w})}
  out.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));return{pools:out,at:now()}}
 
+// Per peptide, how many vials came from each warehouse and when (also read by smart-dash.cjs for who to order from).
+async function sourcesOf(s){
+  const done=(await s.get('integrations','incoming_received'))||{refs:{}};
+  const inc=await s.get('integrations','incoming'),byRef=new Map(((inc&&inc.shipments)||[]).map(x=>[x.ref,x]));
+  const products=await s.list('products'),byId=new Map(products.map(p=>[p.id,p]));
+  const rows=new Map();
+  for(const [ref,r] of Object.entries(done.refs)){if(r&&r.summary)continue; // a split order's close-out repeats its boxes
+   const who=str(r.supplier,40)||str(byRef.get(r.supplier_ref||ref)&&byRef.get(r.supplier_ref||ref).supplier,40)||'Unknown';
+   for(const l of [...(r.lines||[]),...(r.extra||[])]){
+    const pid=l.product_id,qty=Number(l.got)||0;if(pid==null||qty<1)continue;
+    let row=rows.get(pid);if(!row){const p=byId.get(pid);row={product_id:pid,name:p?p.name:(l.product||l.name||'Product '+pid),total:0,by:{}};rows.set(pid,row)}
+    row.total+=qty;const b=row.by[who]||(row.by[who]={supplier:who,qty:0,last:0,deliveries:0});
+    b.qty+=qty;b.deliveries++;if((r.at||0)>b.last)b.last=r.at||0;
+   }
+  }
+  const out=[...rows.values()].map(r=>{const by=Object.values(r.by).sort((a,b)=>b.last-a.last||b.qty-a.qty);
+   return{...r,by,last_supplier:by.length?by[0].supplier:'',suppliers:by.length}});
+  out.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
+  return{products:out,at:now()}}
 async function route(s,path,body,method,actor,setStock){
  if(path==='/admin/inventory'&&method==='GET')return overview(s);
  if(path==='/admin/inventory/log'&&method==='GET'){const cut=now()-30*86400;const rows=(await s.list('stock_log')).filter(r=>r.at>=cut).sort((a,b)=>b.at-a.at||(b.id>a.id?1:-1)).slice(0,1500);return{log:rows}}
@@ -72,24 +91,7 @@ async function route(s,path,body,method,actor,setStock){
  // Per peptide, which warehouse it has come from. Derived from the receipts, so there is one source of truth and no
  // migration: a receipt saved before the supplier was stamped falls back to the warehouse on its box, while that box is
  // still on the incoming list.
- if(path==='/admin/inventory/sources'&&method==='GET'){
-  const done=(await s.get('integrations','incoming_received'))||{refs:{}};
-  const inc=await s.get('integrations','incoming'),byRef=new Map(((inc&&inc.shipments)||[]).map(x=>[x.ref,x]));
-  const products=await s.list('products'),byId=new Map(products.map(p=>[p.id,p]));
-  const rows=new Map();
-  for(const [ref,r] of Object.entries(done.refs)){if(r&&r.summary)continue; // a split order's close-out repeats its boxes
-   const who=str(r.supplier,40)||str(byRef.get(r.supplier_ref||ref)&&byRef.get(r.supplier_ref||ref).supplier,40)||'Unknown';
-   for(const l of [...(r.lines||[]),...(r.extra||[])]){
-    const pid=l.product_id,qty=Number(l.got)||0;if(pid==null||qty<1)continue;
-    let row=rows.get(pid);if(!row){const p=byId.get(pid);row={product_id:pid,name:p?p.name:(l.product||l.name||'Product '+pid),total:0,by:{}};rows.set(pid,row)}
-    row.total+=qty;const b=row.by[who]||(row.by[who]={supplier:who,qty:0,last:0,deliveries:0});
-    b.qty+=qty;b.deliveries++;if((r.at||0)>b.last)b.last=r.at||0;
-   }
-  }
-  const out=[...rows.values()].map(r=>{const by=Object.values(r.by).sort((a,b)=>b.last-a.last||b.qty-a.qty);
-   return{...r,by,last_supplier:by.length?by[0].supplier:'',suppliers:by.length}});
-  out.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true}));
-  return{products:out,at:now()}}
+ if(path==='/admin/inventory/sources'&&method==='GET')return sourcesOf(s);
  if(path==='/admin/inventory/received'&&method==='GET'){const done=(await s.get('integrations','incoming_received'))||{refs:{}},cut=now()-60*86400;return{records:Object.entries(done.refs).map(([ref,r])=>({ref,...r})).filter(r=>(r.at||0)>=cut).sort((a,b)=>b.at-a.at)}}
  if(path==='/admin/inventory/receive'&&method==='POST'){const manual=body.manual===true,checked=Array.isArray(body.counted);let ref=manual?'box-'+now()+'-'+Math.random().toString(36).slice(2,6):String(body.ref||'').trim().slice(0,60);if(!ref)fail('Which delivery?');
   const inc=await s.get('integrations','incoming'),sh=manual?null:inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!manual&&!sh)fail('That delivery is not in the incoming list. Refresh.',404);
@@ -138,4 +140,4 @@ function closeSplit(s,done,sh,boxes,actor,note){const incoming=require('./incomi
  const lines=sh.lines.map((l,i)=>({line:i,name:l.name,product_id:l.product_id,product:'',expected:l.qty,got:got[i]}));
  done.refs[sh.ref]={at:now(),by:actor,by_name:'',checked:true,manual:false,summary:true,split:true,boxes:boxes.map(b=>b.key),supplier:str(sh.supplier,40),supplier_ref:sh.ref,ordered_on:sh.ordered_on||'',carrier:sh.carrier||'',tracking:sh.tracking||'',delivered_on:sh.delivered_on||'',
   lines,extra:[],not_added:[],short:lines.filter(l=>l.got<l.expected).map(l=>({name:l.name,missing:l.expected-l.got})),over:lines.filter(l=>l.got>l.expected).map(l=>({name:l.name,extra:l.got-l.expected})),note:str(note,300)||'Checked in as '+boxes.length+' box'+(boxes.length===1?'':'es'),added:[]}}
-module.exports={run,current,logMove,route,overview,waiting,reasonOf};
+module.exports={sourcesOf,run,current,logMove,route,overview,waiting,reasonOf};

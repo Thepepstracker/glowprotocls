@@ -1852,3 +1852,27 @@ small.ships-later{font-size:12px}
 /* Zader Partners app column + notes (29 Nov 2026) */
 .zapp-btn{margin:6px 0 0;padding:6px 12px;font-size:13px}.zapp-on{color:#0b7a3e}
 .zapp-msg textarea{width:100%}.zapp-list{margin-top:12px}.zapp-note{border-left:4px solid #03b9d5;padding:4px 0 4px 12px;margin:10px 0}.zapp-note p{margin:4px 0}
+/* Smart dashboard (6 Dec 2026): Heads up + What to order */
+.sm-card{border-radius:14px}.sm-card h2{margin:0}
+.sm-notes ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+.sm-notes li{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:10px;background:var(--cream);border:1px solid var(--line);font-size:15px;line-height:1.45}
+.sm-notes li i{flex:none;width:8px;height:8px;margin-top:7px;border-radius:50%;background:var(--gold)}
+.sm-notes li.sm-warn{background:#fff6ed;border-color:#f6d9b8}.sm-notes li.sm-warn i{background:#c2410c}
+.sm-notes li.sm-good{background:#f0f7f1;border-color:#cfe5d3}.sm-notes li.sm-good i{background:#2f7d45}
+.sm-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.sm-pills{display:flex;gap:6px}.sm-pill{font:600 12px Inter,system-ui,sans-serif;border-radius:999px;padding:4px 10px;border:1px solid var(--line)}
+.sm-pill.now{background:#fdecdf;border-color:#f3c9a6;color:#9a3412}.sm-pill.soon{background:#fbf3df;border-color:#ecd9a6;color:var(--gold-dark)}
+.sm-restock>.muted{margin:6px 0 14px;font-size:13px}
+.sm-sup{border:1px solid var(--line);border-radius:12px;margin-top:12px;overflow:hidden}
+.sm-sup-h{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--cream);border-bottom:1px solid var(--line)}
+.sm-sup-h b{font-size:15px;letter-spacing:.04em}.sm-sup-h span{flex:1;color:var(--muted);font-size:13px}.sm-sup-h em{font-style:normal;color:#9a3412;font-weight:600}
+.sm-sup-h .mini{margin:0;padding:6px 12px;border-radius:999px;font-size:13px}
+.sm-sup ul{list-style:none;margin:0;padding:0}
+.sm-sup li{display:flex;align-items:center;gap:12px;padding:10px 14px;border-top:1px solid #f3eee4}.sm-sup li:first-child{border-top:0}
+.sm-dot{flex:none;width:9px;height:9px;border-radius:50%;background:var(--gold)}.sm-now .sm-dot{background:#c2410c}
+.sm-n{flex:1;min-width:0;display:flex;flex-direction:column}.sm-n b{font-weight:600;font-size:14.5px}.sm-n small{color:var(--muted);font-size:12.5px}
+.sm-sup li strong{font:600 20px var(--serif);min-width:44px;text-align:right}
+.sm-empty{margin:10px 0 0;padding:14px;border-radius:10px;background:#f0f7f1;color:#2f5d3a}
+.sm-loading p{margin:6px 0 0}
+@media (max-width:640px){.sm-sup-h{flex-wrap:wrap}.sm-sup-h span{flex-basis:100%;order:3}}
+.sm-more{display:block;margin:12px auto 0;background:none;border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:600 13px Inter,system-ui,sans-serif;color:var(--gold-dark);cursor:pointer}.sm-more:hover{background:var(--cream)}
