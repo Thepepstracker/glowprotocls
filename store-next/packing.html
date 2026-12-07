@@ -1992,8 +1992,8 @@ function outHit(code){code=String(code||'').trim();if(!code||outBusy)return;var 
     outRecent.unshift(d);outList();fetchDay()},function(){outBusy=false;outSay('Could not reach the store. Check the Wi-Fi and scan again.','bad');beepBad()})}
 function outClose(){if(outRaf)cancelAnimationFrame(outRaf);outRaf=0;if(outStream){outStream.getTracks().forEach(function(t){t.stop()});outStream=null}var o=document.querySelector('.pk-out');if(o)o.remove();fetchOrders(true)}
 function loadZXing(){if(window.ZXing)return Promise.resolve();return new Promise(function(ok,no){var sc=document.createElement('script');sc.src='/store-next/vendor/zxing-library-0.21.3.min.js';sc.onload=function(){window.ZXing?ok():no()};sc.onerror=no;document.head.appendChild(sc)})}
-function outOpen(){scanClose();outClose();var ov=document.createElement('div');ov.className='pk-scan pk-out';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Out the door: scan each shipping label');
-  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>🚪 Out the door</h3><p class="cnt"></p><div class="res">Hold the barcode on each box’s shipping label inside the box.</div>'
+function outOpen(){scanClose();outClose();var ov=document.createElement('div');ov.className='pk-scan pk-out';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Out the door: scan each shipping label or packing slip');
+  ov.innerHTML='<video playsinline muted autoplay></video><div class="fr"></div><button type="button" class="x" aria-label="Close">✕</button><div class="bot"><h3>🚪 Out the door</h3><p class="cnt"></p><div class="res">Scan each box’s shipping label or its packing slip QR. Scanning it marks the box packed and out the door.</div>'
    +'<form><input name="c" placeholder="Or type tracking #" autocomplete="off" autocapitalize="characters"><button>Out</button></form><ul class="last"></ul></div>';
   document.body.appendChild(ov);outCount();outList();
   ov.querySelector('.x').addEventListener('click',outClose);
@@ -2006,7 +2006,7 @@ function outOpen(){scanClose();outClose();var ov=document.createElement('div');o
     // Shipping labels carry a 1D barcode (Code 128). The phone's own reader when it has one, otherwise ZXing.
     var detP=('BarcodeDetector' in window&&BarcodeDetector.getSupportedFormats)?BarcodeDetector.getSupportedFormats().then(function(f){return f.indexOf('code_128')>=0?new BarcodeDetector({formats:['code_128','code_39','qr_code']}):null},function(){return null}):Promise.resolve(null);
     detP.then(function(det){return det?det:loadZXing().then(function(){return null})}).then(function(det){var cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),busy=false,last=0,rd=null;
-      if(!det){var Z=window.ZXing,hints=new Map();hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39]);hints.set(Z.DecodeHintType.TRY_HARDER,true);rd=new Z.MultiFormatReader();rd.setHints(hints)}
+      if(!det){var Z=window.ZXing,hints=new Map();hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.QR_CODE]);hints.set(Z.DecodeHintType.TRY_HARDER,true);rd=new Z.MultiFormatReader();rd.setHints(hints)}
       var tick=function(now){if(!outStream)return;outRaf=requestAnimationFrame(tick);if(busy||now-last<140||video.readyState<2)return;last=now;busy=true;
         var done=function(t){busy=false;if(t)outHit(t)};
         if(det){det.detect(video).then(function(r){var x=(r||[]).find(function(b){return b.format!=='qr_code'})||r[0];done(x&&x.rawValue)},function(){busy=false})}

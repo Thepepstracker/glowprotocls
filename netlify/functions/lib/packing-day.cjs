@@ -46,28 +46,39 @@ function oldLabel(code,orders){const c=clean(code);if(c.length<10)return null;
 // Scan one box out. Returns what to say (green or red) for the phone.
 async function scanOut(code,who){
  const raw=String(code||'').trim().slice(0,200);if(!raw)bad('Scan the shipping label.');
- if(/\/unbox\/|\/store-next\//i.test(raw))return{ok:false,bad:'slip',say:'That’s the packing slip. Scan the barcode on the shipping label.'};
+ // The packing slip's QR works too (Jonah, 7 Dec 2026: "allow me to scan the barcode on the packing label to scan it out, like
+ // confirms i packed the order"). Each slip's QR is /store-next/unbox/<order id>.<signature>; a good signature names the order.
+ const slip=raw.match(/\/unbox\/([A-Za-z0-9._-]{10,40})/),slipId=slip?(()=>{try{return require('./unbox.cjs').parse(slip[1])}catch{return null}})():null;
+ if(slip&&!slipId)return{ok:false,bad:'slip',say:'That packing slip code isn’t one of ours. Scan the shipping label instead.'};
+ if(!slip&&/\/store-next\//i.test(raw))return{ok:false,bad:'slip',say:'That code isn’t a box. Scan the shipping label or the packing slip.'};
  return transaction(async s=>{const orders=await (s.listLite?s.listLite('orders'):s.list('orders')),manuals=await s.list('manual_shipments');
-  const b=match(raw,boxes(orders,manuals));
+  const all=boxes(orders,manuals);let b=slipId?all.find(x=>x.kind==='order'&&x.id===slipId)||null:match(raw,all);
+  if(slipId&&!b){const o=orders.find(x=>live(x)&&x.id===slipId);const nm=first(o?.customer?.name);
+   if(!o)return{ok:false,bad:'unknown',say:'No order has that packing slip.'};
+   if(o.status==='canceled')return{ok:false,bad:'canceled',id:o.id,name:nm,say:'STOP. '+nm+'’s order was canceled. Don’t ship this box.'};
+   return{ok:false,bad:'no_label',id:o.id,name:nm,say:nm+'’s order has no label yet. It can’t go out.'}}
   if(!b){const cx=orders.find(x=>live(x)&&x.status==='canceled'&&match(raw,[{tracking:clean(x.shipment?.tracking||x.tracking)}]));
    if(cx)return{ok:false,bad:'canceled',id:cx.id,name:first(cx.customer?.name),say:'STOP. '+first(cx.customer?.name)+'’s order was canceled. Don’t ship this box.'};
    const v=oldLabel(raw,orders);if(v){const o=await s.get('orders',v.o.id),c=o.customer||{},cur=o.shipment?.tracking||o.tracking||'';
     return{ok:false,bad:'old_label',id:o.id,name:first(c.name),say:'OLD LABEL. '+first(c.name)+'’s label '+v.tracking.slice(-6)+' was cancelled. Peel it off'+(cur?' and put the new label ('+String(cur).slice(-6)+') on.':'. A new label is needed first.'),current:cur}}
    const o=orders.find(x=>live(x)&&clean(x.id)===clean(raw));if(o)return{ok:false,bad:o.status==='paid'?'no_label':'wrong_code',id:o.id,name:first(o.customer?.name),say:o.status==='paid'?first(o.customer?.name)+'’s order has no label yet. It can’t go out.':'Scan the barcode on the shipping label, not the order number.'};
    return{ok:false,bad:'unknown',say:'No box has that label. Is it one of ours? Try again, or check the label.'}}
-  const t=now(),rec={at:t,by:who||'staff',tracking:b.tracking};let already=null;
-  if(b.kind==='order'){const o=await s.get('orders',b.id);already=o.out||null;if(!already)o.out=rec;delete o.relabel;await s.put('orders',o.id,o)}
-  else if(b.kind==='replacement'){const o=await s.get('orders',b.order.id);const r=(o.replacements||[]).find(x=>x.n===b.n);already=r.out||null;if(!already)r.out=rec;await s.put('orders',o.id,o)}
-  else{const m=await s.get('manual_shipments',b.id);already=m.out||null;if(!already)m.out=rec;await s.put('manual_shipments',m.id,m)}
-  const warn=!b.packed&&b.kind!=='manual'?'Not marked packed: make sure everything is in it.':'';
-  return{ok:true,id:b.id,kind:b.kind,name:first(b.name),where:b.where,already:!!already,warn,say:(already?'Already out · ':'✅ Out · ')+first(b.name)+(b.where?' · '+b.where:'')}})}
+  // Scanning a box out confirms it was packed: a box not yet marked packed is marked packed by this scan (same record as
+  // ticking it on Packing Check, so the card moves to Packed everywhere).
+  const t=now(),by=String(who||'staff').slice(0,30),rec={at:t,by,tracking:b.tracking,...(slipId?{via:'slip'}:{})};let already=null,packedNow=false;
+  const pack=x=>{if(x.packed)return;x.packed={at:t,by,fp:(x.items||[]).map(i=>i.id+':'+i.quantity).join(','),seconds:null,via:'out_scan'};packedNow=true};
+  if(b.kind==='order'){const o=await s.get('orders',b.id);already=o.out||null;if(!already)o.out=rec;pack(o);delete o.relabel;delete o.box_check;await s.put('orders',o.id,o)}
+  else if(b.kind==='replacement'){const o=await s.get('orders',b.order.id);const r=(o.replacements||[]).find(x=>x.n===b.n);already=r.out||null;if(!already)r.out=rec;pack(r);await s.put('orders',o.id,o)}
+  else{const m=await s.get('manual_shipments',b.id);already=m.out||null;if(!already)m.out=rec;pack(m);await s.put('manual_shipments',m.id,m)}
+  const waits=b.kind==='order'&&(b.order.hold?.lines||[]).length?'Some items are still on order and are not in this box.':'';
+  return{ok:true,id:b.id,kind:b.kind,name:first(b.name),where:b.where,already:!!already,packed_now:packedNow,warn:waits,say:(already?'Already out · ':packedNow?'✅ Packed & out · ':'✅ Out · ')+first(b.name)+(b.where?' · '+b.where:'')}})}
 
-// Undo a scan (the box came back off the pile).
+// Undo a scan (the box came back off the pile). A packed mark that the scan itself made is undone with it.
 async function undoOut(id,who){id=String(id||'').toUpperCase().slice(0,60);
  return transaction(async s=>{const m=id.match(/^(.+)-R(\d+)$/);
-  if(/^SHIP-/.test(id)){const x=await s.get('manual_shipments',id);if(!x)bad('Not found.',404);delete x.out;await s.put('manual_shipments',id,x)}
-  else if(m){const o=await s.get('orders',m[1]);const r=(o?.replacements||[]).find(x=>x.n===Number(m[2]));if(!r)bad('Not found.',404);delete r.out;await s.put('orders',o.id,o)}
-  else{const o=await s.get('orders',id);if(!o)bad('Not found.',404);delete o.out;await s.put('orders',o.id,o)}
+  if(/^SHIP-/.test(id)){const x=await s.get('manual_shipments',id);if(!x)bad('Not found.',404);delete x.out;if(x.packed?.via==='out_scan')delete x.packed;await s.put('manual_shipments',id,x)}
+  else if(m){const o=await s.get('orders',m[1]);const r=(o?.replacements||[]).find(x=>x.n===Number(m[2]));if(!r)bad('Not found.',404);delete r.out;if(r.packed?.via==='out_scan')delete r.packed;await s.put('orders',o.id,o)}
+  else{const o=await s.get('orders',id);if(!o)bad('Not found.',404);delete o.out;if(o.packed?.via==='out_scan')delete o.packed;await s.put('orders',o.id,o)}
   return{ok:true}})}
 
 // Boxes to pack: the same count Packing Check shows in its header, so the admin app and Packing never disagree

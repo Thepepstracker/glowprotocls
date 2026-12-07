@@ -28,11 +28,12 @@ test('setup',async()=>{await transaction(async s=>{
   shipped('GLP-REPL000001','Rita Rep','1ZRITA00000000001',{delivery:{first_scan_at:T-9000,state:'in_transit'},replacements:[{n:1,tracking:'1ZRITAR1000000001',created:T-1200,label_url:'https://x.goshippo.com/r.pdf'}]})])await s.put('orders',o.id,o)})});
 
 test('out the door: UPS and USPS labels scan out; old, canceled, slip and unknown codes say what is wrong',async()=>{
- let r=await pd.scanOut('1Z3G52C30304923771','heather');assert.equal(r.ok,true);assert.equal(r.id,'GLP-OUT0000001');assert.match(r.say,/Out · Carrie W\./);
- const o=await transaction(s=>s.get('orders','GLP-OUT0000001'));assert.equal(o.out.by,'heather');assert.equal(o.relabel,undefined,'scanning the new label clears the relabel warning');
+ let r=await pd.scanOut('1Z3G52C30304923771','heather');assert.equal(r.ok,true);assert.equal(r.id,'GLP-OUT0000001');assert.match(r.say,/✅ Out · Carrie W\./);assert.equal(r.packed_now,false,'already marked packed');
+ const o=await transaction(s=>s.get('orders','GLP-OUT0000001'));assert.equal(o.out.by,'heather');assert.equal(o.packed.at,T-1800,'an earlier packed mark is kept');assert.equal(o.relabel,undefined,'scanning the new label clears the relabel warning');
  r=await pd.scanOut('1Z3G52C30304923771','heather');assert.equal(r.ok,true);assert.equal(r.already,true);
  // USPS: the barcode is 420 + ZIP + the tracking number (with a GS1 separator).
- r=await pd.scanOut('42062808\u001d9405550106151062640318','heather');assert.equal(r.ok,true);assert.equal(r.id,'GLP-USPS000001');assert.match(r.warn,/Not marked packed/);
+ r=await pd.scanOut('42062808\u001d9405550106151062640318','heather');assert.equal(r.ok,true);assert.equal(r.id,'GLP-USPS000001');assert.equal(r.warn,'');assert.equal(r.packed_now,true);assert.match(r.say,/Packed & out · Donna P\./);
+ {const u=await transaction(s=>s.get('orders','GLP-USPS000001'));assert.equal(u.packed.by,'heather','scanning out confirms it was packed');assert.equal(u.packed.fp,'1:1');assert.equal(u.packed.via,'out_scan')}
  r=await pd.scanOut('1Z3G52C30326946438','heather');assert.equal(r.ok,false);assert.equal(r.bad,'old_label');assert.match(r.say,/OLD LABEL.*946438.*923771/);
  r=await pd.scanOut('1ZCANCEL000000001');assert.equal(r.bad,'canceled');
  r=await pd.scanOut('https://glowglps.com/store-next/unbox/abcdef123456');assert.equal(r.bad,'slip');
@@ -126,3 +127,17 @@ test('boxes to pack: one count for Packing and the admin app (7 Dec 2026: admin 
   o('R','shipped',{...lab(t-9*86400,{delivery:{delivered:true}}),replacements:[{n:1,created:t-3600,label_url:'x'},{n:2,created:t-3600,packed:{at:t}}]})];
  const manuals=[{id:'SHIP-1',created:t-3600,tracking:'1Z1'},{id:'SHIP-2',created:t-3600,tracking:'1Z2',packed:{at:t}},{id:'SHIP-3',created:t-9*86400,tracking:'1Z3',packed:{at:t}}];
  const l=pd.toPack(orders,manuals,t);assert.deepEqual(l.map(b=>b.id).sort(),['P1','R-R1','S1','SHIP-1']);assert.equal(l.filter(b=>b.kind==='order'&&!b.label).length,1)});
+
+test('out the door: the packing slip QR scans the box out and marks it packed (7 Dec 2026)',async()=>{
+ const ub=require('../../netlify/functions/lib/unbox.cjs'),T=Math.floor(Date.now()/1000);
+ const mk=(id,x={})=>({id,is_test:false,brand:'glow',status:'shipped',created:T-7200,paid:T-7000,customer:{name:'Sally Slip',city:'Canton',state:'GA'},items:[{id:7,name:'KPV · 10 mg',quantity:2}],shipment:{tracking:'1ZSLIP0000000001',label_url:'https://x/l.pdf',label_created_at:T-3600},...x});
+ await transaction(async s=>{await s.put('orders','GLP-ABCDEF0123',mk('GLP-ABCDEF0123'));await s.put('orders','GLP-ABCDEF0124',mk('GLP-ABCDEF0124',{status:'paid',shipment:null}));await s.put('orders','GLP-ABCDEF0125',mk('GLP-ABCDEF0125',{status:'canceled'}))});
+ const url=id=>'https://glowglps.com/store-next/unbox/'+ub.key({id,brand:'glow'});
+ let r=await pd.scanOut(url('GLP-ABCDEF0123'),'jonah');assert.equal(r.ok,true);assert.equal(r.id,'GLP-ABCDEF0123');assert.match(r.say,/Packed & out · Sally S\./);
+ const o=await transaction(s=>s.get('orders','GLP-ABCDEF0123'));assert.equal(o.out.via,'slip');assert.equal(o.packed.fp,'7:2');
+ r=await pd.scanOut(url('GLP-ABCDEF0123'),'jonah');assert.equal(r.already,true);
+ r=await pd.scanOut(url('GLP-ABCDEF0124'));assert.equal(r.bad,'no_label');
+ r=await pd.scanOut(url('GLP-ABCDEF0125'));assert.equal(r.bad,'canceled');
+ r=await pd.scanOut('https://glowglps.com/store-next/unbox/GLP-ABCDEF0123.AAAAAAAAAAAA');assert.equal(r.bad,'slip','a forged slip code is refused');
+ const l=pd.toPack([o],[],T);assert.equal(l.length,0,'packed and out: off the to-pack count');
+ await pd.undoOut('GLP-ABCDEF0123');const u=await transaction(s=>s.get('orders','GLP-ABCDEF0123'));assert.equal(u.out,undefined);assert.equal(u.packed,undefined,'undo also takes back the packed mark the scan made')});
