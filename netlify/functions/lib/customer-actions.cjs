@@ -69,8 +69,20 @@ async function planReplacement(s,{email,order_id,items}){
  for(const {p,n} of need.values())if((Number(p.stock)||0)<n)return no(p.name+' is out of stock ('+(Number(p.stock)||0)+' left), so the replacement cannot ship yet.');
  return{ok:true,o,lines,value}}
 
+// The store's delivery record can lag a day behind the carrier (Dana Bayless, 5 Dec 2026: UPS delivered her box on the 4th, the
+// replier still said "not delivered yet" and nothing went to Packing). Before saying no for that reason, ask the carrier now.
+async function carrierDelivered(order_id){
+ const id=String(order_id||'').toUpperCase().replace(/[^A-Z0-9-]/g,'');if(!id)return false;
+ const o=await transaction(s=>s.get('orders',id));if(!o||delivered(o))return !!o;
+ const num=String(o.tracking||o.shipment?.tracking||'').replace(/\s+/g,'');if(!num)return false;
+ const carrier=o.shipment?.carrier&&o.shipment.carrier!=='in_person'?o.shipment.carrier:/^1Z/i.test(num)?'ups':/^9\d{15,}/.test(num)?'usps':'';if(!carrier)return false;
+ let t;try{t=await require('./shippo.cjs').track(carrier,num)}catch{return false}
+ if(!t||t.state!=='delivered')return false;
+ await transaction(async s=>{const x=await s.get('orders',id);if(x){x.track=t;await s.put('orders',id,x)}});return true}
+
 async function shipReplacement({email,order_id,items,why='',source='email',dry=false}={}){
- const plan=await transaction(s=>planReplacement(s,{email,order_id,items}));
+ let plan=await transaction(s=>planReplacement(s,{email,order_id,items}));
+ if(!plan.ok&&/does not show delivered yet/.test(plan.why||'')&&await carrierDelivered(order_id))plan=await transaction(s=>planReplacement(s,{email,order_id,items}));
  if(!plan.ok){if(!dry)await log({kind:'replacement',ok:false,source,email:lower(email),order_id:String(order_id||''),why:plan.why});return plan}
  if(plan.already){const r=plan.r;return{ok:true,already_sent:true,order_id:plan.o.id,items:(r.items||[]).map(l=>l.quantity+' × '+l.name),service:r.service||'UPS',tracking:r.tracking,tracking_link:upsLink(r.tracking),ships:etDay(r.created)===etDay(now())?shipsWhen(r.created):'already on its way',note:'This replacement was already sent earlier; nothing new was bought.'}}
  const {o,lines}=plan,names=lines.map(l=>l.quantity+' × '+l.name);

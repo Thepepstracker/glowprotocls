@@ -76,7 +76,7 @@ test('a missing-item email the helper could not fix becomes a Packing card; a re
  const flagged={id:'m2',at:T-7200,name:'Denise Byrd',question:'The GHK vial came cracked',needs_jonah:true,reason:'Broken vial',orders:['GLP-MISS000001'],actions:[]};
  const done={id:'m3',at:T-1800,name:'Juli',question:'oxytocin missing',actions:[{tool:'ship_replacement',ok:true,order_id:'GLP-MISS000001'}]};
  const chat={id:'m4',at:T-1800,name:'Pat',question:'When does my order ship?',needs_jonah:true,reason:'Asked about a refund',orders:[],actions:[]};
- const old={...refused,id:'m5',at:T-6*86400};
+ const old={...refused,id:'m5',at:T-15*86400};
  let q=pq.wanted([o],null,[],[refused,flagged,done,chat,old]).filter(x=>x.kind==='missing_email');
  // Two emails about the same order are one card (6 Dec 2026): the newest, with the count.
  assert.deepEqual(q.map(x=>x.key),['missing_email:m1']);
@@ -86,6 +86,18 @@ test('a missing-item email the helper could not fix becomes a Packing card; a re
  const covered={...o,replacements:[{n:1,created:T-600}]};
  assert.equal(pq.wanted([covered],null,[],[refused,flagged]).filter(x=>x.kind==='missing_email').length,0,'a replacement made after the email covers it');
  assert.equal(pq.wanted([o],null,[{order_id:'GLP-MISS000001',status:'open',created:T-60}],[refused]).filter(x=>x.kind==='missing_email').length,0,'a box sent by hand covers it')});
+
+// 7 Dec 2026: Esperanza wrote about GLP – F987805483 from the email on Briana's order; the card showed Briana. And a card stays
+// until it is answered (14 days), not 4.
+test('the missing-item card uses the order written in the email, and stays past 4 days until answered',()=>{
+ const briana=order('GLP-BRIANA0001',{status:'canceled',customer:{name:'Briana Walls',city:'Virginia Beach',state:'VA'}});
+ const esp=order('GLP-F987805483',{status:'shipped',customer:{name:'Esperanza Gutierrez',city:'Dallas',state:'TX'}});
+ const mail={id:'e1',at:T-5*86400,name:'Briana Walls',question:'On this order; GLP – F987805483 I have one vial missing, one KLOW',needs_jonah:true,reason:'missing KLOW',orders:['GLP-BRIANA0001'],actions:[]};
+ const q=pq.wanted([briana,esp],null,[],[mail]).filter(x=>x.kind==='missing_email');
+ assert.equal(q.length,1,'5 days old and never answered: still on Packing');assert.equal(q[0].order_id,'GLP-F987805483');assert.match(q[0].title,/Dallas/);
+ const typo={...mail,id:'e2',question:'order GLP-0000000000 is missing a vial'};
+ assert.equal(pq.wanted([briana,esp],null,[],[typo]).find(x=>x.kind==='missing_email').order_id,'GLP-BRIANA0001','a number that is not a real order falls back');
+ assert.equal(pq.wanted([briana,esp],null,[],[{...mail,at:T-15*86400}]).filter(x=>x.kind==='missing_email').length,0,'after 14 days it drops off')});
 
 test('the missing-item card is announced and answered',async()=>{
  await transaction(async s=>{await s.put('orders','GLP-MISS000002',order('GLP-MISS000002',{status:'shipped',shipment:{tracking:'1ZMISS',label_created_at:T-3600},delivery:{first_scan_at:T-3000}}));

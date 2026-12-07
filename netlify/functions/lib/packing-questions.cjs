@@ -62,11 +62,13 @@ function wanted(orders,dl,manuals=[],inbox=[]){
  // Missing / broken / wrong items from email that no replacement box covers yet: the email helper tried and was refused, or
  // left it for Jonah. A replacement made since (by hand or by the helper) for that order closes it by itself.
  const ITEM=/\b(missing|broke|broken|crack|cracked|leak|leaking|wrong (item|product|one)|did ?n[o']?t (get|receive|come)|never (got|received|came)|was ?n[o']?t in|not in (the|my) (box|package)|damaged|shattered)\b/i;
- for(const r of inbox){if((r.at||0)<now()-4*86400)continue;const acts=r.actions||[];
+ // 14 days, not 4 (Jonah, 7 Dec 2026: missing-item emails must reach Packing and get sent): it stays until someone taps Sent it /
+ // Not needed, or a replacement box or hand-sent box for that order shows up.
+ for(const r of inbox){if((r.at||0)<now()-14*86400)continue;const acts=r.actions||[];
   if(acts.some(a=>a.tool==='ship_replacement'&&a.ok))continue;
   const tried=acts.find(a=>a.tool==='ship_replacement'&&!a.ok);
   if(!tried&&!(r.needs_jonah&&ITEM.test(String(r.question||'')+' '+String(r.reason||''))))continue;
-  const oid=String(tried?.order_id||(r.orders||[])[0]||'');const o=oid&&by.get(oid);
+  const oid=String(tried?.order_id||named(r,by)||(r.orders||[])[0]||'');const o=oid&&by.get(oid);
   if(o&&(o.replacements||[]).some(x=>(x.created||0)>=(r.at||0)-600))continue;
   if(oid&&manuals.some(m=>m.order_id===oid&&m.status!=='canceled'&&(m.created||0)>=(r.at||0)-600))continue;
   const c=o?.customer||{},nm=r.name||c.name||r.to||'Customer';
@@ -79,6 +81,9 @@ function wanted(orders,dl,manuals=[],inbox=[]){
   out.push({kind:'ups_problem',order_id:o.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:(o.shipment?.carrier_name||'UPS')+' says: “'+p.text+'”'+(p.at?' ('+days(p.at)+' day'+(days(p.at)===1?'':'s')+' ago)':'')+'. Call or check the tracking, fix it, then tap On it.',
    options:[{key:'ups',label:'Open tracking',href:trackUrl(tr)},{key:'onit',label:'On it',style:'go'},{key:'fine',label:'Not a problem'}],key:'ups_problem:'+o.id+':'+p.sig})}
  return dedupe(out)}
+// The order the customer wrote in the email ("GLP – F987805483", "glp-f987805483") when it is a real order. Their newest
+// order under that email is only a guess: Esperanza wrote about F987805483 from the email on Briana's order (7 Dec 2026).
+function named(r,by){const m=String(r.question||'').toUpperCase().match(/\b(GLP|ZDR|PEP)\s*[-–—]?\s*([0-9A-F]{10})\b/);if(!m)return '';const id=m[1]+'-'+m[2];return by.has(id)?id:''}
 // Several emails about the same order (or from the same person) are one question: the newest, with how many came in.
 function dedupe(list){const seen=new Map(),out=[];
  for(const q of [...list.filter(q=>q.kind!=='missing_email'),...list.filter(q=>q.kind==='missing_email').sort((a,b)=>(b.at||0)-(a.at||0))]){if(q.kind!=='missing_email'){out.push(q);continue}const k=q.order_id||q.name;const was=seen.get(k);

@@ -118,3 +118,18 @@ test('new replacements are queued for the printer by themselves',async()=>{
  const f=await transaction(s=>s.get('print_feed','GLP-DEN0000011-R1'));assert.equal(f.status,'waiting');assert.equal(f.source,'chat');assert.match(f.label_url,/label\.pdf/);
  assert.equal(mails.length,1,'the chat customer is emailed the tracking');assert.equal(mails[0].to.email,'dot@example.org');assert.equal(mails[0].tracking,r.tracking);assert.equal(mails[0].reason,'damaged')}
  finally{em.queueManualTracking=old}});
+
+// Dana Bayless (7 Dec 2026): UPS had delivered the box, the store's record was a day behind, so "not delivered yet" kept it off Packing.
+test('"not delivered yet" asks the carrier first: delivered there means the replacement goes out',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-DEN0000009',base('GLP-DEN0000009',shipped({customer:{name:'Dana',email:'dana@example.org',address:'2 Main',city:'Yukon',state:'OK',zip:'73099'},delivery:{},tracking:'1ZDANA',shipment:{tracking:'1ZDANA',label_created_at:T-3600}})))});
+ const oldTrack=shippo.track,asked=[];shippo.track=async(c,n)=>{asked.push(c+' '+n);return{state:'delivered',status:'DELIVERED',delivered_at:T-600}};
+ try{const n=bought.length,r=await act.shipReplacement({email:'dana@example.org',order_id:'GLP-DEN0000009',items:[{product_id:1,quantity:1}],why:'got the vial instead of the nasal spray'});
+  assert.deepEqual(asked,['ups 1ZDANA']);assert.equal(r.ok,true);assert.equal(bought.length,n+1);
+  assert.equal((await transaction(s=>s.get('orders','GLP-DEN0000009'))).track.state,'delivered','the carrier answer is saved')}
+ finally{shippo.track=oldTrack}});
+test('"not delivered yet" stays a no when the carrier also says it is still on the way',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-DEN0000010',base('GLP-DEN0000010',shipped({customer:{name:'Eve',email:'eve@example.org'},delivery:{},tracking:'1ZEVE',shipment:{tracking:'1ZEVE',label_created_at:T-3600}})))});
+ const oldTrack=shippo.track;shippo.track=async()=>({state:'in_transit',status:'TRANSIT'});
+ try{const n=bought.length,r=await act.shipReplacement({email:'eve@example.org',order_id:'GLP-DEN0000010',items:[{product_id:1,quantity:1}],why:'missing'});
+  assert.equal(r.ok,false);assert.match(r.why,/does not show delivered/);assert.equal(bought.length,n)}
+ finally{shippo.track=oldTrack}});
