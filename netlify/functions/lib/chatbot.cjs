@@ -116,7 +116,7 @@ const pageUrl=p=>'/store-next/p/'+(/^[a-z0-9-]{1,80}$/.test(String(p.slug||''))?
 let BEAUTY=null;
 function beautyCopy(){if(BEAUTY!==null)return BEAUTY;try{const s=fs.readFileSync(path.resolve(__dirname,'../../../store-next/app.js'),'utf8'),i=s.indexOf('const BEAUTY_PRODUCT_COPY='),j=s.indexOf('\n};',i);
  BEAUTY=i<0||j<0?{}:JSON.parse(s.slice(i+'const BEAUTY_PRODUCT_COPY='.length,j+2))}catch{BEAUTY={}}return BEAUTY}
-const BEAUTY_KIND={'protocol-01':'Face serum','protocol-02':'Face serum','glow-eyes':'Under-eye roller serum','glow-eyes-luxe-kpv':'Under-eye roller serum','cu-hair-01':'Scalp and hair serum','cu-hair-02':'Scalp and hair serum','rose-recovery-mist':'Facial mist'};
+const BEAUTY_KIND={'cosmetic-plump-protocol':'Lip balm','protocol-01':'Face serum','protocol-02':'Face serum','glow-eyes':'Under-eye roller serum','glow-eyes-luxe-kpv':'Under-eye roller serum','cu-hair-01':'Scalp and hair serum','cu-hair-02':'Scalp and hair serum','rose-recovery-mist':'Facial mist'};
 function beautyOf(p){const c=beautyCopy(),key=c[p.slug]?p.slug:Object.keys(c).sort((a,b)=>b.length-a.length).find(k=>String(p.sku||'').toLowerCase().startsWith(k+'-'));return key?{key,...c[key],kind:BEAUTY_KIND[key]||'Beauty serum'}:null}
 async function shopProducts(s){const all=await s.list('products'),byId=new Map(all.map(p=>[p.id,p]));
  return all.filter(p=>p.active&&brands.productBrand(p)==='glow'&&!p.members_only).map(p=>{let stock=Math.floor(Math.max(0,p.stock||0)/brands.units(p));

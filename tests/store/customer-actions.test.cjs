@@ -39,13 +39,15 @@ test('a broken vial: the replacement label is bought, the vial comes off stock, 
  const again=await act.shipReplacement({email:'denise@example.org',order_id:'GLP-DEN0000001',items:[{product_id:1,quantity:1}],why:'again'});
  assert.equal(again.ok,true);assert.equal(again.already_sent,true);assert.equal(again.tracking,r.tracking);assert.equal(bought.length,1)});
 
-test('what it will not do by itself: someone else\'s order, not shipped yet, out of stock, not on the order, too many',async()=>{
+test('what it will not do by itself: someone else\'s order, not shipped yet, taken off sale, not on the order, too many',async()=>{
  const no=async(x,re)=>{const r=await act.shipReplacement({email:'denise@example.org',why:'missing',...x});assert.equal(r.ok,false);assert.equal(r.needs_jonah,true);assert.match(r.why,re)};
  await no({order_id:'GLP-OTH0000001',items:[{product_id:1,quantity:1}]},/not on this customer/);
  await no({order_id:'GLP-DEN0000003',items:[{product_id:1,quantity:1}]},/has not shipped/);
  await no({order_id:'GLP-DEN0000002',items:[{product_id:1,quantity:1}]},/does not show delivered/);
  await transaction(async s=>{await s.put('orders','GLP-DEN0000005',base('GLP-DEN0000005',shipped()))});
- await no({order_id:'GLP-DEN0000005',items:[{product_id:2,quantity:1}]},/BPC-157.*out of stock/);
+ await transaction(async s=>{const p=await s.get('products',2);await s.put('products',2,{...p,active:0})});
+ await no({order_id:'GLP-DEN0000005',items:[{product_id:2,quantity:1}]},/BPC-157.*not for sale/);
+ await transaction(async s=>{const p=await s.get('products',2);await s.put('products',2,{...p,active:true})});
  await no({order_id:'GLP-DEN0000005',items:[{product_id:3,quantity:1}]},/not on order/);
  await no({order_id:'GLP-DEN0000005',items:[{product_id:1,quantity:3}]},/more than order/);
  assert.equal(bought.length,1,'nothing was bought for any of them');

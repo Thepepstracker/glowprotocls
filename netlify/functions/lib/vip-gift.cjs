@@ -8,7 +8,7 @@ const now=()=>Math.floor(Date.now()/1000);
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status})};
 const CAP_CENTS=5000,TAG='VIP gift';
 // Peptide vials only: no supplies (BAC water, acetic acid), topicals, magnets, merch, kits or bundles.
-const NOT_PEPTIDE=/^(bac-water|acetic-acid|magnet-|merch-|cosmetic-|protocol-0|glow-eyes|rose-recovery|cu-hair|sterile|syringe)/i;
+const NOT_PEPTIDE=/^(bac-water|acetic-acid|magnet-|merch-|cosmetic-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|sterile|syringe)/i;
 function eligible(p){return !!p&&p.active!==false&&p.active!==0&&(p.brand||'glow')==='glow'&&Number.isSafeInteger(p.price)&&p.price>0&&p.price<CAP_CENTS&&p.category!=='merch'&&p.category!=='cosmetic'&&!NOT_PEPTIDE.test(String(p.sku||''))&&!(Number(p.units)>1)&&!(Array.isArray(p.components)&&p.components.length)&&p.members_only!==true}
 const short=n=>String(n||'').replace(/\s*·\s*/g,' · ').trim();
 async function options(s){return (await s.list('products')).filter(p=>eligible(p)&&(p.stock||0)>0).map(p=>({id:p.id,name:p.name,price:p.price})).sort((a,b)=>a.name.localeCompare(b.name))}

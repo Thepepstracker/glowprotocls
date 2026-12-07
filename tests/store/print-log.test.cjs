@@ -28,3 +28,12 @@ test('an older record from one computer never overwrites a real one; bad input i
  await assert.rejects(admin('/admin/printed',{ids:['<script>'],what:'label'}),e=>e.status===400);
  const r=(await transaction(s=>s.get('orders','GLP-ABC1234567')));assert.equal(r,null,'orders are never touched');
 });
+// Debbie Kocsis (7 Dec 2026): a second copy of a label can become a second box. Printing again needs a reason, kept on record.
+test('a label printed again needs a reason, and the reason is kept with who and when',async()=>{
+ await admin('/admin/printed',{ids:['GLP-DEB0000001'],what:'label',via:'printer'});
+ await assert.rejects(admin('/admin/printed',{ids:['GLP-DEB0000001'],what:'label',via:'reprint'}),e=>e.status===400&&/why/i.test(e.message));
+ await assert.rejects(admin('/admin/printed',{ids:['GLP-DEB0000001'],what:'label',via:'reprint',reason:'  '}),e=>e.status===400);
+ await admin('/admin/printed',{ids:['GLP-DEB0000001'],what:'label',via:'reprint',reason:'Label is torn or smudged'});
+ const p=(await admin('/admin/printed')).body.printed['GLP-DEB0000001'];
+ assert.equal(p.label.count,2);assert.equal(p.label.via,'reprint');assert.equal(p.reprints.length,1);assert.equal(p.reprints[0].reason,'Label is torn or smudged');assert.equal(p.reprints[0].by,'owner');
+});

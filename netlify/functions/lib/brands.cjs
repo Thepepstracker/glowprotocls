@@ -117,7 +117,7 @@ async function ensureZaderCatalog(s,validSlug){
 // the clothing, magnets, Glow's own serums and skincare, and Glow Fuel. A Glow product that is switched off is copied
 // switched off. Prices and anything else can be changed per product in Management afterwards.
 const ZADER_TWINS='zader-catalog-v2',ZADER_RATIO=1.71;
-const ZADER_SKIP=/^(merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|glow-fuel)/i;
+const ZADER_SKIP=/^(merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|glow-fuel)/i;
 const zaderPrice=c=>Math.max(99,Math.round(Number(c||0)*ZADER_RATIO/100)*100-1);
 function twinImage(glow){const base=String(glow.stock_pool||'').replace(/^shared-/,'')||String(glow.sku).toLowerCase();const own='zdr-'+String(glow.sku).toLowerCase(),vial='zdr-'+base;return ZADER_PHOTOS.has(own)?zaderPhoto(own):ZADER_PHOTOS.has(vial)?zaderPhoto(vial):ZADER_IMAGE}
 async function ensureZaderTwins(s,validSlug){

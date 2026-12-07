@@ -82,9 +82,9 @@ test('Glow Partners: a new sale alerts that partner’s phone only; the first ch
 
 test('live numbers: today vs the same time yesterday, boxes to pack, not out, questions, the live',()=>{
  const t=Math.floor(Date.parse('2026-12-08T20:00:00Z')/1000),o=(id,at,total,status='paid',x={})=>({id,is_test:false,brand:'glow',created:at,paid:at,status,total,customer:{name:'A B'},...x});
- const orders=[o('A',t-3600,10000),o('B',t-7200,5000,'shipped',{shipment:{tracking:'1ZB',label_created_at:t-600}}),o('Y1',t-86400-3600,4000,'shipped'),o('Y2',t-86400+3600,9000,'shipped'),o('T',t-60,99999,'paid',{is_test:true})];
+ const orders=[o('A',t-3600,10000),o('B',t-7200,5000,'shipped',{shipment:{tracking:'1ZB',label_url:'u',label_created_at:t-600}}),o('Y1',t-86400-3600,4000,'shipped'),o('Y2',t-86400+3600,9000,'shipped'),o('T',t-60,99999,'paid',{is_test:true})];
  const p=pulse.pulse({orders,questions:[{status:'open'},{status:'answered'}],live:{sales_cents:250000,orders:20,minutes:80},t});
- assert.equal(p.sales_cents,15000);assert.equal(p.orders,2);assert.equal(p.yday_cents,4000,'yesterday only up to this time');assert.equal(p.to_pack,1);assert.equal(p.questions,1);assert.equal(p.live.sales_cents,250000);assert.equal(p.badge,1)});
+ assert.equal(p.sales_cents,15000);assert.equal(p.orders,2);assert.equal(p.yday_cents,4000,'yesterday only up to this time');assert.equal(p.to_pack,2,'the paid order without a label and the labelled box not packed yet');assert.equal(p.to_label,1);assert.equal(p.questions,1);assert.equal(p.live.sales_cents,250000);assert.equal(p.badge,2)});
 
 test('speed: each app’s worker keeps its own files for a slow signal, never pages or data',()=>{
  for(const f of ['admin-sw.js','app-sw.js','partners-sw.js']){const src=fs.readFileSync(path.join(__dirname,'../../store-next',f),'utf8');assert.match(src,/function fileFirst/,f);assert.match(src,/isFile\(e\.request\)/,f);

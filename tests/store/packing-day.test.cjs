@@ -103,3 +103,26 @@ test('Buy new label falls back to a cheaper service instead of stopping at the p
   await s.put('packing_questions','voided:GLP-VOID000001:2',{id:'voided:GLP-VOID000001:2',kind:'voided',order_id:'GLP-VOID000001',status:'open',options:[{key:'buynew',label:'Buy new label'},{key:'hold',label:'Hold it'}]})});
  const r=await pq.answer('voided:GLP-VOID000001:2','buynew','owner');assert.match(r.said,/UPS Ground label bought/);assert.deepEqual(calls,['ups_second_day_air','ups_ground'],'a staff click, not the automatic buyer');
  void ld});
+
+// Ashlyn Boudria / Carrie Woolever (7 Dec 2026): packed, labelled just before out-scanning began, UPS only had the label —
+// and they were on no list. A box the carrier was asked about and only knows the label a day later is "not out".
+test('a box labelled before scanning began still shows as not out once the carrier only has the label',()=>{
+ const from=pd.OUT_FROM;pd._from(T-86400);
+ try{
+  const old=T-3*86400;
+  const orders=[shipped('GLP-ASHLYN0001','Ashlyn Boudria','1ZASHLYN000000001',{packed:{at:T-2*86400},shipment:{tracking:'1ZASHLYN000000001',label_created_at:old},track:{state:'pre_transit',checked_at:T-600}}),
+   shipped('GLP-UNCHECKED1','Never Asked','1ZUNCHECK00000001',{shipment:{tracking:'1ZUNCHECK00000001',label_created_at:old}}),
+   shipped('GLP-GONE000001','Went Out','1ZGONE00000000001',{shipment:{tracking:'1ZGONE00000000001',label_created_at:old},track:{state:'in_transit',first_scan_at:old+3600}})];
+  const ids=pd.day({orders,manuals:[],printLog:[]}).not_out.map(r=>r.id);
+  assert.deepEqual(ids,['GLP-ASHLYN0001'],'only the box UPS has never scanned; one never checked and one already moving stay off');
+ }finally{pd._from(from)}});
+
+test('boxes to pack: one count for Packing and the admin app (7 Dec 2026: admin said 1, Packing said 22)',()=>{
+ const pd=require('../../netlify/functions/lib/packing-day.cjs');const t=Math.floor(Date.parse('2026-12-07T21:00:00Z')/1000);
+ const o=(id,status,x={})=>({id,is_test:false,status,customer:{name:'A B'},items:[{id:1,name:'KPV',quantity:1}],...x});
+ const lab=(at,x={})=>({shipment:{label_url:'u',label_created_at:at},...x});
+ const orders=[o('P1','paid'),o('P2','paid',{hold:{lines:[{id:1,quantity:1}]}}),o('S1','shipped',lab(t-3600)),o('S2','shipped',lab(t-3600,{packed:{at:t}})),
+  o('S3','shipped',lab(t-3600,{track:{state:'in_transit'}})),o('S4','shipped',lab(t-8*86400)),o('S5','shipped',lab(t-3600,{out:{at:t}})),o('T','paid',{is_test:true}),
+  o('R','shipped',{...lab(t-9*86400,{delivery:{delivered:true}}),replacements:[{n:1,created:t-3600,label_url:'x'},{n:2,created:t-3600,packed:{at:t}}]})];
+ const manuals=[{id:'SHIP-1',created:t-3600,tracking:'1Z1'},{id:'SHIP-2',created:t-3600,tracking:'1Z2',packed:{at:t}},{id:'SHIP-3',created:t-9*86400,tracking:'1Z3',packed:{at:t}}];
+ const l=pd.toPack(orders,manuals,t);assert.deepEqual(l.map(b=>b.id).sort(),['P1','R-R1','S1','SHIP-1']);assert.equal(l.filter(b=>b.kind==='order'&&!b.label).length,1)});

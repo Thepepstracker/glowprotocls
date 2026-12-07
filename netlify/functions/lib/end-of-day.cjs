@@ -33,7 +33,10 @@ function check({orders,subs,emails,printLog,manuals},brand,t=now()){
  const unpaid=live.filter(o=>['order_received','awaiting_payment'].includes(o.status)&&o.checkout_stage!=='draft');
  const fix=[...labelProblems.map(x=>({type:'label',...x})),...subProblems.map(x=>({type:'subscription',...x})),...emailProblems.map(x=>({type:'email',...x}))];
  if(emailStuck)fix.push({type:'email',id:'retry',name:'',why:emailStuck+' email'+(emailStuck===1?' has':'s have')+' failed 3 or more times today.'});
- const today=live.filter(o=>(o.paid||0)>t-DAY&&['paid','shipped'].includes(o.status));
+ // Today = paid orders placed today (Eastern), the same rule as Packing and the Today card (7 Dec 2026: this said 12 orders
+ // while Packing said 10, because it counted the last 24 hours of payments).
+ const etd=x=>new Date(x*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}),tday=etd(t);
+ const today=live.filter(o=>['paid','shipped'].includes(o.status)&&!o.comped&&etd(o.created||0)===tday);
  return{brand,checked_at:t,all_clear:fix.length===0,fix,
   tomorrow:{to_label:toLabel.length,to_label_cents:toLabel.reduce((n,o)=>n+(o.total||0),0),not_printed:notPrinted.length,not_printed_list:notPrinted.slice(0,10),
    to_verify:toVerify.length,to_verify_list:toVerify.slice(0,10).map(o=>({id:o.id,name:name(o),cents:o.total||0,method:o.payment_method||''})),unpaid:unpaid.length,unpaid_cents:unpaid.reduce((n,o)=>n+(o.balance_due_cents||o.total||0),0)},

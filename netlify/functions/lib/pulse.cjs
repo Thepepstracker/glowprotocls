@@ -10,13 +10,16 @@ function pulse({orders,manuals=[],questions=[],live=null,t=now()}){
  const counted=orders.filter(wp.counts),today=etDay(t),yday=etDay(t-86400);
  // Yesterday up to this same minute: a fair "ahead / behind".
  const ydayCut=t-86400; // the same minute yesterday
- const todays=counted.filter(o=>etDay(o.created||0)===today),ydays=counted.filter(o=>etDay(o.created||0)===yday&&(o.created||0)<=ydayCut);
- const sum=l=>l.reduce((n,o)=>n+(o.total||0),0);
- const paidToday=todays.filter(o=>['paid','shipped'].includes(o.status));
+ // Sales = paid orders placed today, the same rule as Packing's "Today" and the admin Today card (7 Dec 2026: three
+ // screens showed three different "today" numbers). Unpaid orders are not sales yet; free (comped) orders never are.
+ const sale=o=>['paid','shipped'].includes(o.status)&&!o.comped&&!o.legacy_import;
+ const todays=counted.filter(o=>sale(o)&&etDay(o.created||0)===today),ydays=counted.filter(o=>sale(o)&&etDay(o.created||0)===yday&&(o.created||0)<=ydayCut);
+ const sum=l=>l.reduce((n,o)=>n+(o.verified_payment_cents??o.total??0),0);
+ const paidToday=todays;
  const unpaid=orders.filter(o=>o.is_test===false&&['awaiting_payment','payment_review','order_received'].includes(o.status)&&!(o.proof_required&&!o.submitted_at&&o.status==='order_received')).length;
- const toPack=orders.filter(o=>o.is_test===false&&o.status==='paid').length;
+ const packList=pd.toPack(orders,manuals,t),toPack=packList.length,toLabel=packList.filter(b=>b.kind==='order'&&!b.label).length;
  const notOut=pd.notOut(pd.boxes(orders,manuals),t).length;
- return{at:t,sales_cents:sum(todays),orders:todays.length,paid_cents:sum(paidToday),yday_cents:sum(ydays),yday_orders:ydays.length,to_pack:toPack,not_out:notOut,unpaid,questions:questions.filter(q=>q.status==='open').length,
+ return{at:t,sales_cents:sum(todays),orders:todays.length,paid_cents:sum(paidToday),yday_cents:sum(ydays),yday_orders:ydays.length,to_pack:toPack,to_label:toLabel,not_out:notOut,unpaid,questions:questions.filter(q=>q.status==='open').length,
   live:live?{on:true,sales_cents:live.sales_cents,orders:live.orders,minutes:live.minutes}:null,badge:toPack}}
 async function route(){return transaction(async s=>{const orders=await (s.listLite?s.listLite('orders'):s.list('orders')),manuals=await s.list('manual_shipments'),questions=await s.list('packing_questions');
  let live=null;try{const a=await s.get('live_sessions','active'),L=a&&a.live?await s.get('live_sessions',a.live):null;if(L&&!L.ended_at&&now()-L.started_at<8*3600)live=require('./live.cjs').summary(orders,L)}catch{}

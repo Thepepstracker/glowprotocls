@@ -186,7 +186,9 @@ test('a cracked vial: it ships the replacement itself, the final check sees what
  v=(await inbox.view()).replies.find(r=>r.subject==='Re: Missing');assert.equal(v.needs_jonah,true);assert.match(v.reason,/has not shipped/)});
 
 test('preview never ships anything; the voice knows what it can fix and the Skool link',async()=>{
- assert.match(inbox.VOICE,/WHAT YOU FIX YOURSELF/);assert.match(inbox.VOICE,/ship_replacement/);assert.match(inbox.VOICE,/add_to_order/);
+ assert.match(inbox.VOICE,/WHAT YOU FIX YOURSELF/);
+ // 7 Dec 2026: answer and explain everything the facts can answer in one email; "looking into it" only for the rest.
+ assert.match(inbox.VOICE,/ANSWER IT ALL IN ONE EMAIL/);assert.match(inbox.VOICE,/don't need to buy a sprayer/);assert.match(inbox.VOICE,/only for the part you really can't answer/);assert.match(inbox.VOICE,/ship_replacement/);assert.match(inbox.VOICE,/add_to_order/);
  const cb=require('../../netlify/functions/lib/chatbot.cjs');assert.match(cb.facts({}),/skool\.com\/glow-lab-inner-circle-2611/);
  assert.deepEqual(inbox.ACTION_TOOLS.map(t=>t.name),['ship_replacement','add_to_order'])});
 

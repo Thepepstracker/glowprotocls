@@ -21,16 +21,19 @@ const clean=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 function et(t=now()){const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t*1000)).forEach(x=>p[x.type]=x.value);return{date:p.year+'-'+p.month+'-'+p.day,min:Number(p.hour)*60+Number(p.minute)}}
 const MOVING=['in_transit','out_for_delivery','delivered','exception'];
 // The carrier has the box: any scan at all.
+// The carrier was asked and only knows the label (Ashlyn Boudria / Carrie Woolever, 7 Dec 2026: packed, never scanned).
+const PRE=['pre_transit','label_created'];
+function labelOnly(x){const d=x?.delivery||{},t=x?.track||{};return !carrierHas(x)&&(PRE.includes(t.state)||PRE.includes(d.state))}
 function carrierHas(x){const d=x?.delivery||{},t=x?.track||{};return !!(d.first_scan_at||d.delivered||t.first_scan_at||MOVING.includes(d.state)||MOVING.includes(t.state))}
 const live=o=>o&&o.is_test===false&&!o.legacy_import;
 
 // Every box that has a label right now: store orders, replacement boxes (<order>-R<n>) and boxes sent by hand (SHIP-…).
 function boxes(orders,manuals){const out=[];
  for(const o of orders){if(!live(o))continue;const c=o.customer||{};
-  if(o.status==='shipped'&&(o.shipment?.tracking||o.tracking))out.push({kind:'order',id:o.id,order:o,tracking:clean(o.shipment?.tracking||o.tracking),made:o.shipment?.label_created_at||0,name:c.name||'',where:where(c),out:o.out||null,packed:!!o.packed,scanned:carrierHas(o),relabel:o.relabel||null});
-  for(const r of o.replacements||[])if(r.tracking&&!r.canceled)out.push({kind:'replacement',id:o.id+'-R'+r.n,order:o,n:r.n,tracking:clean(r.tracking),made:r.created||0,name:c.name||'',where:where(c),out:r.out||null,packed:!!r.packed,scanned:carrierHas({track:r.track})})}
+  if(o.status==='shipped'&&(o.shipment?.tracking||o.tracking))out.push({kind:'order',id:o.id,order:o,tracking:clean(o.shipment?.tracking||o.tracking),made:o.shipment?.label_created_at||0,name:c.name||'',where:where(c),out:o.out||null,packed:!!o.packed,scanned:carrierHas(o),label_only:labelOnly(o),relabel:o.relabel||null});
+  for(const r of o.replacements||[])if(r.tracking&&!r.canceled)out.push({kind:'replacement',id:o.id+'-R'+r.n,order:o,n:r.n,tracking:clean(r.tracking),made:r.created||0,name:c.name||'',where:where(c),out:r.out||null,packed:!!r.packed,scanned:carrierHas({track:r.track}),label_only:labelOnly({track:r.track})})}
  for(const m of manuals||[]){if(m.status==='canceled'||!m.tracking)continue;const t=m.to||{};
-  out.push({kind:'manual',id:m.id,manual:m,tracking:clean(m.tracking),made:m.label_created_at||m.created||0,name:t.name||'',where:where(t),out:m.out||null,packed:!!m.packed,scanned:carrierHas(m)})}
+  out.push({kind:'manual',id:m.id,manual:m,tracking:clean(m.tracking),made:m.label_created_at||m.created||0,name:t.name||'',where:where(t),out:m.out||null,packed:!!m.packed,scanned:carrierHas(m),label_only:labelOnly(m)})}
  return out}
 
 // A scanned barcode → its box. UPS labels carry the 1Z number; USPS labels carry "420" + ZIP + the tracking number, so a
@@ -67,8 +70,30 @@ async function undoOut(id,who){id=String(id||'').toUpperCase().slice(0,60);
   else{const o=await s.get('orders',id);if(!o)bad('Not found.',404);delete o.out;await s.put('orders',o.id,o)}
   return{ok:true}})}
 
+// Boxes to pack: the same count Packing Check shows in its header, so the admin app and Packing never disagree
+// (Jonah, 7 Dec 2026: "the packing area seems to have a different number than the admin area" — admin said 1, which
+// was only paid orders still waiting for a label; Packing said 22). Same rules as the cards on Packing:
+// a paid order (unless every line is waiting on stock), a labelled order for 7 days until the carrier scans it, a
+// replacement box (4 days, or 14 while the carrier still reports on it), a box sent by hand (5 days, or until it has
+// a label and is packed). Anything marked packed, scanned out the door or scanned by the carrier is done.
+function heldAll(o){const h=o?.hold?.lines||[];if(!h.length)return false;
+ return (o.items||[]).every(i=>Math.min(h.filter(l=>l.id===Number(i.id)).reduce((n,l)=>n+(l.quantity||0),0),i.quantity)>=i.quantity)}
+function hasLabel(o){return !!(o?.shipment&&(o.shipment.label_url||o.shipment.shippo_transaction_id))}
+function toPack(orders,manuals,t=now()){const out=[];
+ for(const o of orders||[]){if(!live(o)||o.status==='canceled')continue;const c=o.customer||{};
+  if(o.status==='paid'){if(!heldAll(o)&&!o.packed)out.push({kind:'order',id:o.id,name:c.name||'',label:false});}
+  else if(o.status==='shipped'&&hasLabel(o)&&!carrierHas(o)&&!o.delivery?.delivered&&(o.shipment.label_created_at||0)>t-7*86400&&!o.packed&&!o.out)out.push({kind:'order',id:o.id,name:c.name||'',label:true});
+  for(const r of o.replacements||[]){if(r.canceled)continue;const at=r.created||0,tr=r.track||{};
+   if(carrierHas({track:tr})||at<t-14*86400||(at<t-4*86400&&!(tr.state&&tr.state!=='error'))||r.packed||r.out)continue;
+   out.push({kind:'replacement',id:o.id+'-R'+r.n,name:c.name||'',label:!!r.label_url})}}
+ for(const m of manuals||[]){if(m.status==='canceled'||!((m.created||0)>t-5*86400||!m.tracking||!m.packed))continue;
+  if(m.packed||m.out||(m.tracking&&carrierHas(m)))continue;out.push({kind:'manual',id:m.id,name:m.to?.name||'',label:!!m.tracking})}
+ return out}
+
 // Labelled boxes that have not gone out the door (and the carrier has not scanned), from when scanning began.
-function notOut(list,t=now()){return list.filter(b=>!b.out&&!b.scanned&&b.made>=OUT_FROM&&b.made>t-14*86400).sort((a,b)=>a.made-b.made)}
+// A box labelled before out-scanning began still counts once the carrier, asked, has only the label a day later: it never
+// left (7 Dec 2026). Older unchecked boxes stay out of the list (they went out before scanning existed).
+function notOut(list,t=now()){return list.filter(b=>!b.out&&!b.scanned&&b.made>t-14*86400&&(b.made>=OUT_FROM||(b.label_only&&b.made<t-86400))).sort((a,b)=>a.made-b.made)}
 
 // How the day stands. dl = label run state, pl = print log records.
 function day({orders,manuals,printLog,t=now()}){
@@ -122,4 +147,4 @@ async function route(path,body,h,method,{session}){
  if(path==='/admin/packing/out-undo'&&method==='POST')return ok(await undoOut(body.id,who));
  bad('Not found.',404)}
 
-module.exports={route,scanOut,undoOut,day,successRate,closeout,boxes,match,notOut,carrierHas,get OUT_FROM(){return OUT_FROM},_from:t=>{OUT_FROM=t},_et:et};
+module.exports={route,scanOut,undoOut,day,successRate,closeout,boxes,match,notOut,toPack,carrierHas,get OUT_FROM(){return OUT_FROM},_from:t=>{OUT_FROM=t},_et:et};

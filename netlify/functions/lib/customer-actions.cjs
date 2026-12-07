@@ -66,7 +66,9 @@ async function planReplacement(s,{email,order_id,items}){
   for(const d of draftsOf(p)){const x=d.id===p.id?p:await s.get('products',d.id);if(!x)return no('A product inside '+p.name+' is missing.');const key=x.stock_pool?'pool:'+x.stock_pool:'p:'+x.id;const g=need.get(key)||{p:x,n:0};g.n+=q*d.qty;need.set(key,g)}}
  if(unitsN>LIMIT.units)return no('More than '+LIMIT.units+' items to replace.');
  if(value>LIMIT.value_cents)return no('The replacement is worth '+money(value)+', over '+money(LIMIT.value_cents)+'.');
- for(const {p,n} of need.values())if((Number(p.stock)||0)<n)return no(p.name+' is out of stock ('+(Number(p.stock)||0)+' left), so the replacement cannot ship yet.');
+ // Not refused on the store count (Jonah, 7 Dec 2026: nothing is out of stock; the count runs behind the shelf). Only a product
+ // taken off sale stops it.
+ for(const {p} of need.values())if(p.active===0||p.active===false)return no(p.name+' is not for sale right now, so the replacement needs Jonah.');
  return{ok:true,o,lines,value}}
 
 // The store's delivery record can lag a day behind the carrier (Dana Bayless, 5 Dec 2026: UPS delivered her box on the 4th, the
