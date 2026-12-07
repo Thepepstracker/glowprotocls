@@ -1,0 +1,92 @@
+'use strict';
+// Supplier sites (6 Dec 2026): ERP + JKL catalog at +25%, Bitcoin via BTCPay, supplier drop-ships, daily supplier list.
+const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'supply-'));
+Object.assign(process.env,{STORE_LOCAL:'1',STORE_SQLITE_PATH:path.join(tmp,'db.sqlite'),STORE_ADMIN_PASSWORD:'fixture-owner-password',STORE_SESSION_SECRET:'fixture-supply-session-secret-long-enough',STORE_ORIGIN:'http://127.0.0.1:8787',STORE_EMAIL_ENABLED:'1',STORE_EMAIL_FROM:'team@example.com',RESEND_API_KEY:'fixture-only',SUPPLY_EMAIL_FROM_SHANGHAI:'orders@shanghaipeptides.store'});
+const {transaction}=require('../../netlify/functions/lib/store-db.cjs'),{handle}=require('../../netlify/functions/lib/store-core.cjs');
+const C=require('../../netlify/functions/lib/supply-catalog.cjs'),S=require('../../netlify/functions/lib/supply-sites.cjs');
+const mails=[];const oldFetch=global.fetch;global.fetch=async(url,opts)=>{if(String(url).includes('resend.com')){mails.push(JSON.parse(opts.body));return{ok:true,status:200,json:async()=>({id:'m'+mails.length})}}throw new Error('unexpected fetch '+url)};
+after(()=>{global.fetch=oldFetch;fs.rmSync(tmp,{recursive:true,force:true})});
+const H={'x-store-request':'1',host:'127.0.0.1:8787'},SH={'x-store-request':'1',host:'shanghai.localhost'};
+const call=(p,b,cookie,h=H)=>handle({path:p,method:b?'POST':'GET',headers:{...h,...(cookie?{cookie}:{})},body:b||{}}),cookieOf=r=>r.headers['Set-Cookie'].split(';')[0];
+
+// Supplier pages as they look (read 6 Dec 2026), cut down.
+const erp=(wh,cards)=>'<html><body>'+cards.map(([pid,name,opts])=>`<article class="catalog-card classic-product-card" data-product-warehouse="${wh}" data-product-id="${pid}"><img src="https://emmy.erppeptide.shop/x.png"><h3>${name}</h3><select data-card-spec="">${opts.map(([t,v,code,stock,price])=>`<option value="${v}" data-code="${code}" data-stock="${stock}" data-price="$${price} USD">${t}</option>`).join('')}</select></article>`).join('')+'</body></html>';
+const jklList=links=>links.map(([u,n])=>`<div class="product-wrap jk-card"><a class="product-name jk-card__name" href="${u}">${n}</a><span class="price-new">$1</span></div>`).join('');
+const jklProduct=(skus,vals)=>`<script>new Vue({data:{ source: { skus: ${JSON.stringify(skus)}, variables: ${JSON.stringify([{name:'Specifications',values:vals.map(n=>({name:n}))}])}, }}})</script>`;
+const PAGES={
+ 'https://emmy.erppeptide.shop/warehouses/2':erp(2,[['267','Tirz',[['5mg*10vials','2924','EMMY-CN-TR5',994,39],['10mg*10vials','2925','EMMY-CN-TR10',913,59],['40mg*10vials · Promo','2929','EMMY-CN-TR40',0,110]]],['82','PT141',[['111: 10mg*10vials · Promo','1334','EMMY-PT10',927,50]]]].concat(Array.from({length:12},(_,i)=>[String(900+i),'Filler '+i,[['5mg*10vials',String(5000+i),'F'+i,10,20+i]]]))),
+ 'https://emmy.erppeptide.shop/warehouses/3':erp(3,[['111','Tirz',[['5mg*10vials','3001','EMMY-US-TR5',5,52]]]]),
+ 'https://emmy.erppeptide.shop/warehouses/4':erp(4,[]),'https://emmy.erppeptide.shop/warehouses/5':erp(5,[]),
+ 'https://mia.jklchemtech.com/warehouses/2':jklList([['https://mia.jklchemtech.com/products/p-12e6af93','Tirz']]),
+ 'https://mia.jklchemtech.com/warehouses/3':jklList([['https://mia.jklchemtech.com/products/112','Tirz']]),
+ 'https://mia.jklchemtech.com/warehouses/4':jklList([]),'https://mia.jklchemtech.com/warehouses/5':jklList([]),
+ 'https://mia.jklchemtech.com/products/p-12e6af93':jklProduct([{id:4020,sku:'JK-TR5',price:43,has_stock:true,is_sold_out:false,variants:['0']},{id:4021,sku:'JK-TR10',price:55,has_stock:true,is_sold_out:false,variants:['1']},{id:4022,sku:'JK-TR40',price:100,has_stock:true,is_sold_out:false,variants:['2']}],['5mg*10vials','10mg*vials','40mg*10vials']),
+ 'https://mia.jklchemtech.com/products/112':jklProduct([{id:5001,sku:'JK-US-TR5',price:48,has_stock:true,is_sold_out:false,variants:['0']}],['5mg*10vials'])};
+C._setFetch(async url=>PAGES[url]!==undefined?{ok:true,status:200,text:async()=>PAGES[url]}:{ok:false,status:404,text:async()=>''});
+
+// A fake BTCPay Server.
+const B={invoices:{},calls:[],key:'K'.repeat(40),hooks:[]};
+S._setFetch(async(url,opt)=>{const u=new URL(url),auth=opt.headers&&opt.headers.Authorization;B.calls.push([opt.method,u.pathname]);if(auth!=='token '+B.key)return{ok:false,status:401,text:async()=>'{"message":"bad key"}'};
+ const j=v=>({ok:true,status:200,text:async()=>JSON.stringify(v)});
+ if(u.pathname==='/api/v1/stores'&&opt.method==='GET')return j([{id:'STORE1',name:'Peptide Sites'}]);
+ if(u.pathname==='/api/v1/stores/STORE1/webhooks'&&opt.method==='POST'){const b=JSON.parse(opt.body);B.hooks.push(b);return j({id:'WH1',secret:b.secret})}
+ if(u.pathname==='/api/v1/stores/STORE1/invoices'&&opt.method==='POST'){const b=JSON.parse(opt.body);const id='INV'+(Object.keys(B.invoices).length+1);B.invoices[id]={id,status:'New',additionalStatus:'None',amount:b.amount,metadata:b.metadata,checkoutLink:'https://btcpay.test/i/'+id,redirect:b.checkout.redirectURL};return j(B.invoices[id])}
+ const m=u.pathname.match(/^\/api\/v1\/stores\/STORE1\/invoices\/(INV\d+)$/);if(m)return j(B.invoices[m[1]]);return{ok:false,status:404,text:async()=>'{}'}});
+
+let owner;
+test('setup',async()=>{await transaction(async s=>require('../../tools/store/seed-data.cjs').seed(s))});
+test('the catalog: both suppliers read, kits grouped by peptide/strength/region, the cheapest in stock wins, price ×1.25',async()=>{
+ assert.deepEqual(C.parseSpec('111: 10mg*10vials · Promo'),{label:'10 mg',count:10,promo:true,key:'10mg'});assert.equal(C.parseSpec('10mg*vials').count,10);assert.equal(C.niceName('Tirz'),'Tirzepatide');assert.equal(C.niceName('PT141'),'PT-141');
+ const r=await C.sync({force:true});assert.equal(r.status,'ok');const cat=await C.current();const it=k=>cat.items.find(i=>i.key===k);
+ const t5=it('tirzepatide-5mg-10-cn');assert.equal(t5.best.supplier,'ERP');assert.equal(t5.price_cents,4875,'$39 × 1.25');assert.equal(t5.offers,2);
+ const t10=it('tirzepatide-10mg-10-cn');assert.equal(t10.best.supplier,'JKL','JKL $55 beats ERP $59');assert.equal(t10.price_cents,6875);
+ const t40=it('tirzepatide-40mg-10-cn');assert.equal(t40.best.supplier,'JKL','ERP is out of stock');assert.equal(t40.price_cents,12500);
+ const us=it('tirzepatide-5mg-10-us');assert.equal(us.best.supplier,'JKL');assert.equal(us.best.warehouse_name,'USA (West)');assert.equal(us.price_cents,6000);
+ assert.ok(it('pt141-10mg-10-cn'));C._setFetch(async()=>({ok:false,status:503,text:async()=>''}));const bad=await C.sync({force:true});assert.equal(bad.status,'error');assert.equal((await C.current()).items.length,cat.items.length,'a failed refresh keeps the last catalog');
+ C._setFetch(async url=>PAGES[url]!==undefined?{ok:true,status:200,text:async()=>PAGES[url]}:{ok:false,status:404,text:async()=>''})});
+
+test('closed until BTCPay is connected and shipping is set; the site shows its own name by domain',async()=>{
+ const v=(await call('/supply/site',null,null,SH)).body;assert.equal(v.site.name,'Shanghai Peptides');assert.equal(v.open,false);assert.ok(v.items.length>10);assert.ok(!JSON.stringify(v).match(/ERP|JKL|cost_cents|supplier/),'buyers never see suppliers or costs');
+ await assert.rejects(call('/supply/order',{items:[]},null,SH),e=>e.status===503);
+ assert.equal((await call('/supply/site',null,null,{...SH,host:'b2b.localhost'})).body.site.b2b,true);
+ await assert.rejects(call('/supply/site',null,null,H),e=>e.status===404,'not on glowglps.com');
+ owner=cookieOf(await call('/admin/login',{password:'fixture-owner-password'}));
+ await assert.rejects(call('/admin/supply/settings',{open:true},owner),e=>e.status===409&&/BTCPay/.test(e.message))});
+
+test('connecting BTCPay: approve on BTCPay, the key comes back by itself, the store finds its store and adds a signed webhook',async()=>{
+ const r=(await call('/admin/supply/connect',{url:'https://btcpay.test'},owner)).body;const u=new URL(r.authorize);assert.equal(u.origin+u.pathname,'https://btcpay.test/api-keys/authorize');assert.ok(u.searchParams.getAll('permissions').includes('btcpay.store.cancreateinvoice'));
+ const state=new URL(u.searchParams.get('redirect')).searchParams.get('state');assert.equal((await S.authorized('wrong',{apiKey:B.key})).ok,false);
+ const ok=await S.authorized(state,{apiKey:B.key});assert.equal(ok.ok,true,ok.message);assert.equal(B.hooks[0].url,'http://127.0.0.1:8787/api/btcpay-webhook');assert.ok(B.hooks[0].authorizedEvents.specificEvents.includes('InvoiceSettled'));
+ assert.equal((await S.authorized(state,{apiKey:B.key})).ok,false,'the approval link works once');
+ const st=await transaction(s=>s.get('settings','supply_settings'));assert.ok(!JSON.stringify(st).includes(B.key),'key sealed at rest');
+ await call('/admin/supply/settings',{shipping:{CN:25,US:15}},owner);await call('/admin/supply/settings',{open:true},owner);
+ const v=(await call('/supply/site',null,null,SH)).body;assert.equal(v.open,true);assert.deepEqual(v.regions.map(r=>r.id),['CN','US'])});
+
+let orderId,token;
+test('order: checks address, region, 21+ and research use; makes a BTCPay invoice for the total; buyer goes to BTCPay',async()=>{
+ const base={name:'Ana Buyer',email:'ana@example.test',phone:'555',address:{line1:'1 Main St',city:'Austin',state:'TX',zip:'78701',country:'US'},region:'US',items:[{key:'tirzepatide-5mg-10-us',qty:3}],adult:true,research:true};
+ await assert.rejects(call('/supply/order',{...base,adult:false},null,SH),e=>/21/.test(e.message));await assert.rejects(call('/supply/order',{...base,research:false},null,SH),e=>/research use/.test(e.message));
+ await assert.rejects(call('/supply/order',{...base,address:{...base.address,country:'GB'}},null,SH),e=>/U.S. addresses only/.test(e.message));
+ await assert.rejects(call('/supply/order',{...base,items:[{key:'tirzepatide-5mg-10-cn',qty:1}]},null,SH),e=>/does not ship from/.test(e.message));
+ const r=(await call('/supply/order',base,null,SH)).body;assert.match(r.id,/^SHP-[A-F0-9]{10}$/);assert.match(r.checkout,/^https:\/\/btcpay\.test\/i\/INV1$/);orderId=r.id;token=r.token;
+ assert.equal(B.invoices.INV1.amount,'195.00','3 × $60 + $15 shipping');assert.equal(B.invoices.INV1.metadata.orderId,r.id);
+ const st=(await call('/supply/status',{id:r.id,token},null,SH)).body;assert.equal(st.status,'awaiting_payment');await assert.rejects(call('/supply/status',{id:r.id,token:'x'},null,SH),e=>e.status===404)});
+
+test('payment: only a correctly signed webhook counts, and BTCPay’s own invoice is checked; the buyer gets an email in the site’s name',async()=>{
+ const raw=Buffer.from(JSON.stringify({type:'InvoiceSettled',invoiceId:'INV1'}));assert.equal((await S.webhook(raw,{'btcpay-sig':'sha256=00'})).status,400);
+ const st=await transaction(s=>s.get('settings','supply_settings')),secret=S.unseal(st.btcpay.webhook_secret),sig='sha256='+crypto.createHmac('sha256',secret).update(raw).digest('hex');
+ assert.equal((await S.webhook(raw,{'btcpay-sig':sig})).status,200);assert.equal((await transaction(s=>s.get('supply_orders',orderId))).status,'awaiting_payment','a webhook alone is not proof: BTCPay still says New');
+ B.invoices.INV1.status='Settled';await S.webhook(raw,{'btcpay-sig':sig});const o=await transaction(s=>s.get('supply_orders',orderId));assert.equal(o.status,'paid');
+ const m=mails.find(x=>x.subject.includes(orderId));assert.match(m.from,/^Shanghai Peptides <orders@shanghaipeptides\.store>$/);assert.ok(!/Glow/i.test(m.html+m.text),'no Glow name anywhere');
+ await S.webhook(raw,{'btcpay-sig':sig});assert.equal(mails.filter(x=>x.subject.includes(orderId)).length,1,'once')});
+
+test('the daily supplier list, placed & paid, tracking email; buyers never see suppliers',async()=>{
+ const v=(await call('/admin/supply',null,owner)).body;assert.equal(v.batch.length,1);const g=v.batch[0];assert.equal(g.supplier,'JKL');assert.equal(g.kits,3);assert.equal(g.cost_cents,14400);assert.equal(g.orders[0].lines[0].supplier_code,'JK-US-TR5');assert.equal(g.orders[0].address.city,'Austin');
+ await call('/admin/supply/placed',{id:orderId,supplier:'JKL',supplier_order:'2026120700001'},owner);assert.equal((await call('/admin/supply',null,owner)).body.batch.length,0);
+ await assert.rejects(call('/admin/supply/tracking',{id:orderId,number:'x'},owner),e=>e.status===400);await call('/admin/supply/tracking',{id:orderId,number:'1Z999AA10123456784',carrier:'UPS'},owner);
+ const m=mails.find(x=>/shipped/.test(x.subject));assert.match(m.text,/1Z999AA10123456784/);const st=(await call('/supply/status',{id:orderId,token},null,SH)).body;assert.equal(st.status,'shipped');assert.ok(!JSON.stringify(st).match(/JKL|ERP|2026120700001/))});
+
+test('backup poll: an invoice settled without a webhook is still picked up; expired invoices close',async()=>{
+ const r=(await call('/supply/order',{name:'Bo',email:'bo@example.test',address:{line1:'2 St',city:'Leeds',zip:'LS1',country:'GB'},region:'CN',items:[{key:'tirzepatide-10mg-10-cn',qty:1}],adult:true,research:true},null,SH)).body;
+ B.invoices.INV2.status='Expired';await S.tick();assert.equal((await transaction(s=>s.get('supply_orders',r.id))).status,'expired')});

@@ -142,7 +142,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
   if(h['x-store-request']!=='1')fail('Request protection header required.',403);
   if(h.origin&&process.env.STORE_ORIGIN){
    let incoming,configured;try{incoming=new URL(h.origin);configured=new URL(process.env.STORE_ORIGIN.trim())}catch{fail('Cross-origin request denied.',403)}
-   const glowHosts=brands.allHosts();
+   const glowHosts=new Set([...brands.allHosts(),...require('./supply-sites.cjs').allHosts()]); // + the supplier sites (6 Dec 2026)
    const sameGlowSite=glowHosts.has(incoming.hostname)&&glowHosts.has(configured.hostname)&&incoming.protocol==='https:'&&configured.protocol==='https:'&&incoming.port===configured.port;
    if(incoming.username||incoming.password||incoming.origin!==h.origin||(!sameGlowSite&&incoming.origin!==configured.origin))fail('Cross-origin request denied.',403);
   }
@@ -179,10 +179,13 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // app. /partner/* uses its own cookie and sessions; no /admin route accepts it, and it can only read that affiliate's sales.
  // Zader Partners admin (owner / full staff only: the Affiliate Manager allowlist above never includes these paths).
  if(path.startsWith('/admin/zader-partners')){const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await partners.zaderAdminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
+ if(path.startsWith('/admin/supply')){const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const owner=await transaction(async s=>!(await s.get('sessions',await session(s,h)))?.staff_id);return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./supply-sites.cjs').adminRoute(path,body,method,actor,owner)}} // supplier sites: owner + full staff (the manager allowlist never lists these)
  if(path.startsWith('/admin/partners')){if(brands.fromHeaders(h).id!=='glow')fail('Glow Partners is only on the Glow Lab store.',403);const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});if(path.startsWith('/admin/partners/influencers')){const owner=await transaction(async s=>!(await s.get('sessions',await session(s,h)))?.staff_id);return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./influencers.cjs').adminRoute(path,body,method,actor,owner)}} // Glow Influencers (6 Dec 2026): requests queue; the commission switch is owner-only
  if(path.startsWith('/admin/partners/payouts')){const owner=await transaction(async s=>!(await s.get('sessions',await session(s,h)))?.staff_id);return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./affiliate-payouts.cjs').adminRoute(path,body,method,actor,owner)}} // payouts: owner + full staff only (the manager allowlist never lists them)
   const out=await partners.adminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
  if(path.startsWith('/partner/')){const out=await partners.partnerRoute(path,body,h,method);if(out)return out}
+ // Supplier sites (6 Dec 2026): shanghaipeptides.store, beijingpeptides.com, b2bpeptides.store. See supply-sites.cjs.
+ if(path.startsWith('/supply/')){const out=await require('./supply-sites.cjs').publicRoute(path,body,h,method);if(out)return out;fail('Not found.',404)}
  // Continue with Google (Jonah, 15 Nov 2026).
  if(path.startsWith('/account/google/')&&method==='POST'){const out=await require('./google-signin.cjs').route(path,body,h);if(out)return out}
  const accountAuth=await accounts.authRoute(path,body,h,method);if(accountAuth)return accountAuth;

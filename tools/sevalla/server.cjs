@@ -82,6 +82,10 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
    if(req.method!=='POST')return send(405,'Method not allowed');
    const raw=await body(req,512*1024),result=await webhook(raw,req.headers);return send(result.status,result.body,'application/json');
   }
+  // Supplier sites (6 Dec 2026): BTCPay's webhook (raw body for the signature) and BTCPay's key hand-back (a form post).
+  if(url.pathname==='/api/btcpay-webhook'){if(req.method!=='POST')return send(405,'Method not allowed');const raw=await body(req,256*1024);const r=await require('../../netlify/functions/lib/supply-sites.cjs').webhook(raw,req.headers);return send(r.status,r.body,'application/json')}
+  if(url.pathname==='/api/btcpay-authorized'){if(req.method!=='POST')return send(405,'Method not allowed');const raw=await body(req,64*1024);const form=Object.fromEntries(new URLSearchParams(raw.toString()));const r=await require('../../netlify/functions/lib/supply-sites.cjs').authorized(url.searchParams.get('state'),form);
+   const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));return send(r.ok?200:400,'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BTCPay</title><body style="font:18px -apple-system,system-ui,sans-serif;max-width:520px;margin:60px auto;padding:0 20px"><h1>'+(r.ok?'✅ Connected':'Not connected')+'</h1><p>'+esc(r.message)+'</p><p><a href="/store-next/supply-admin.html">Back to Supplier sites</a></p></body>','text/html; charset=utf-8')}
   if(url.pathname==='/.netlify/functions/store-next'||url.pathname.startsWith('/api/')){
    const raw=await body(req,5*1024*1024),route=url.pathname.startsWith('/api/')?url.pathname.slice(4):url.searchParams.get('route');
    const result=await apiHandler({httpMethod:req.method,headers:req.headers,queryStringParameters:{route:route||'/catalog'},body:raw});
@@ -89,6 +93,12 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   }
   if(!['GET','HEAD'].includes(req.method))return send(405,'Method not allowed');
   const host=requestHost(req);
+  // Supplier sites: one page for every path; www goes to the bare domain. Files under /store-next/supply-assets/ are served as is.
+  {const S=require('../../netlify/functions/lib/supply-sites.cjs');const site=Object.values(S.SITES).find(s=>s.hosts.includes(host));if(site){
+   if(host.startsWith('www.'))return send(301,'',undefined,{Location:'https://'+site.hosts[0]+url.pathname+url.search});
+   if(url.pathname==='/robots.txt')return send(200,'User-agent: *\nAllow: /\n');
+   if(/^\/store-next\/(supply\.js|supply-assets\/[\w.-]+)$/.test(url.pathname)){const f=path.join(ROOT,url.pathname);try{return send(200,await fs.readFile(f),TYPES[path.extname(f)]||'application/octet-stream')}catch{return send(404,'Not found')}}
+   return send(200,await fs.readFile(path.join(ROOT,'store-next/supply.html')),'text/html; charset=utf-8',{'Cache-Control':'no-cache'})}}
   if(ZADER_HOSTS.has(host)){
    if(host==='www.zaderhealth.com')return send(301,'',undefined,{Location:'https://zaderhealth.com'+url.pathname+url.search});
    let zp;try{zp=decodeURIComponent(url.pathname)}catch{return send(400,'Invalid path')}
