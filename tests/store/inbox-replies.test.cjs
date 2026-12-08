@@ -14,7 +14,7 @@ const b64=t=>Buffer.from(t,'utf8').toString('base64url');
 function msg(id,thread,{from,subject='Klarna?',text,date=NOON*1000,headers=[],labels=['INBOX']}){return{id,threadId:thread,internalDate:String(date),labelIds:labels,payload:{mimeType:'text/plain',headers:[{name:'From',value:from},{name:'Subject',value:subject},{name:'Message-ID',value:'<'+id+'@mail.example>'},...headers],body:{data:b64(text)}}}}
 // Fake Gmail + Claude
 let mail={},threads={},sent=[],drafts=[],modified=[],claudeCalls=[],claudeScript=[];
-inbox._setFetch(async(url,opts={})=>{const u=String(url);const j=x=>({ok:true,status:200,json:async()=>x});
+const base=async(url,opts={})=>{const u=String(url);const j=x=>({ok:true,status:200,json:async()=>x});
  if(u.startsWith('https://oauth2.googleapis.com/token')){const p=new URLSearchParams(opts.body);if(p.get('grant_type')==='refresh_token')return j({access_token:'at',expires_in:3600});
   const idt='x.'+Buffer.from(JSON.stringify({email:p.get('code')==='good'?'jonah@glowglps.com':'someone@else.com',email_verified:true})).toString('base64url')+'.y';return j({refresh_token:'rt',access_token:'at',scope:'https://www.googleapis.com/auth/gmail.modify openid email',id_token:idt})}
  if(u.startsWith('https://api.anthropic.com')){const body=JSON.parse(opts.body);claudeCalls.push(body);const step=claudeScript.shift();if(!step)throw new Error('no scripted claude');const r=step(body);if(r&&r.__status)return{ok:false,status:r.__status,json:async()=>r.json};return j(r)}
@@ -27,7 +27,8 @@ inbox._setFetch(async(url,opts={})=>{const u=String(url);const j=x=>({ok:true,st
  m=g.match(/^\/threads\/([^/?]+)\?/);if(m)return j({id:m[1],messages:threads[m[1]].map(id=>mail[id])});
  if(g==='/settings/sendAs')return j({sendAs:[{sendAsEmail:'jonah@glowglps.com',isDefault:true,signature:'<div><b>Jonah Szeder</b></div><div>Business and Supply Coordinator</div><div>www.glowglps.com</div>'}]});
  if(g==='/labels'&&opts.method==='POST')return j({id:'L1'});if(g==='/labels')return j({labels:[]});
- throw new Error('unexpected '+u)});
+ throw new Error('unexpected '+u)};
+inbox._setFetch(base);
 const reply=(body,needs=false,reason='',extra={})=>()=>({stop_reason:'tool_use',content:[{type:'tool_use',id:'r1',name:'send_reply',input:{body,needs_jonah:needs,reason,...extra}}]});
 const verdict=v=>body=>{assert.equal(body.tool_choice,undefined,'no forced tool_choice (some models refuse it)');assert.deepEqual(body.tools.map(t=>t.name),['verdict']);return{stop_reason:'tool_use',content:[{type:'tool_use',id:'v1',name:'verdict',input:v}]}};
 const OK=verdict({ok:true});
@@ -120,7 +121,7 @@ test('the final check fixes a mistake before sending',async()=>{
 test('if the final check holds it, nothing is sent: it waits as a Gmail draft for Jonah',async()=>{
  mail.h1=msg('h1','th',{from:'bob@example.org',subject:'Chargeback',text:'I will file a chargeback with my bank today',date:NOON*1000+40});threads.th=['h1'];
  claudeScript.push(reply('Hi Amy,\n\nI am so sorry. I\'m looking into this personally and will get back to you today.',true,'Chargeback threat'),verdict({ok:false,hold:true,hold_reason:'Chargeback threat: Jonah should answer'}));
- const before=sent.length;await inbox.run({t:NOON+960});assert.equal(sent.length,before,'not sent');assert.equal(drafts.length,1);assert.equal(drafts[0].threadId,'th');assert.match(decoded(drafts[0].raw).body,/looking into this personally/);
+ const before=sent.length;await inbox.run({t:NOON+960});assert.equal(sent.length,before,'not sent');assert.equal(drafts.length,1);assert.equal(drafts[0].threadId,'th');assert.match(decoded(drafts[0].raw).body,/looking into this and will get back/);
  const v=await inbox.view(),h=v.replies.find(r=>r.subject==='Re: Chargeback');assert.equal(h.status,'held');assert.match(h.reason,/Chargeback/)});
 
 test('if the best model is not available on the key, it falls back to the chat model',async()=>{
@@ -234,3 +235,35 @@ test('carrier check in plain words: address problem, only a label, delivered (7 
  assert.match(r.means,/only the shipping label.*14 days.*Do not say it is on the way/);assert.equal(r.expected_delivery,undefined,'no promised date for a box the carrier never got');assert.equal(r.problem,undefined);
  r=inbox._readCheck({state:'delivered',delivered_date:'2026-12-02',delivered_time:'8:31 PM',delivered_location:'Front Door'},T-5*86400,T);
  assert.equal(r.means,'Delivered.');assert.match(r.delivered,/2026-12-02 · 8:31 PM · Front Door/)});
+
+test('photos: a cracked-vial picture is downloaded from Gmail and shown to Claude and to the final check; an unreadable HEIC is named so the reply can ask again; logos are skipped',async()=>{
+ const sharp=require('sharp');const jpg=await sharp({create:{width:3000,height:2000,channels:3,background:'#c33'}}).jpeg().toBuffer();
+ const heic=Buffer.alloc(20000,7),logo=await sharp({create:{width:20,height:20,channels:3,background:'#000'}}).png().toBuffer();
+ const att={};let fetched=0;
+ mail.p1={id:'p1',threadId:'tp1',internalDate:String(NOON*1000+70),labelIds:['INBOX'],payload:{mimeType:'multipart/mixed',headers:[{name:'From',value:'Dan Moss <dan@example.org>'},{name:'Subject',value:'Broken vial'},{name:'Message-ID',value:'<p1@mail.example>'}],
+  parts:[{mimeType:'text/plain',body:{data:b64('Look, it came like this')}},
+   {mimeType:'image/jpeg',filename:'IMG_1234.jpg',body:{attachmentId:'A1',size:jpg.length}},
+   {mimeType:'image/heic',filename:'IMG_1235.HEIC',body:{attachmentId:'A2',size:heic.length}},
+   {mimeType:'image/png',filename:'logo.png',body:{data:logo.toString('base64url'),size:logo.length}}]}};threads.tp1=['p1'];
+ att.A1=jpg;att.A2=heic;
+ inbox._setFetch(async(url,opts={})=>{const m=String(url).match(/\/messages\/p1\/attachments\/(A\d)$/);if(m){fetched++;return{ok:true,status:200,json:async()=>({data:att[m[1]].toString('base64url'),size:att[m[1]].length})}}return base(url,opts)});
+ let writerSaw,reviewSaw;
+ claudeScript.push(body=>{writerSaw=body.messages[0].content;return reply('Hi Dan,\n\nThank you for the photo. I can see the vial arrived cracked, and I am so sorry. The other picture would not open on my end, could you send it again as a regular photo?\n\nThanks!')()},body=>{reviewSaw=body.messages[0].content;return OK(body)});
+ await inbox.run({t:NOON+1100});
+ assert.equal(fetched,2,'both attachments downloaded (the logo is too small to bother)');
+ assert.ok(Array.isArray(writerSaw),'the email goes to Claude as text + pictures');
+ const imgs=writerSaw.filter(c=>c.type==='image');assert.equal(imgs.length,1,'one readable photo');assert.equal(imgs[0].source.media_type,'image/jpeg');
+ const meta=await sharp(Buffer.from(imgs[0].source.data,'base64')).metadata();assert.ok(Math.max(meta.width,meta.height)<=1568,'resized for Claude');
+ assert.match(writerSaw[0].text,/PHOTOS THEY SENT[\s\S]*IMG_1235\.HEIC/,'the HEIC that could not open is named');
+ assert.ok(Array.isArray(reviewSaw)&&reviewSaw.some(c=>c.type==='image'),'the final check sees the photo too');
+ const v=(await inbox.view()).replies.find(r=>r.subject==='Re: Broken vial');assert.equal(v.status,'sent');assert.equal(v.photos,1);assert.equal(v.photos_unread,1);
+ assert.deepEqual(inbox._photoParts(mail.p1.payload).map(p=>p.name),['IMG_1234.jpg','IMG_1235.HEIC'])});
+
+test('first person only: never "Jonah will…" about himself, and never "personally" (Jonah, 8 Dec 2026)',async()=>{
+ const v=require('fs').readFileSync(require.resolve('../../netlify/functions/lib/inbox-replies.cjs'),'utf8');assert.match(v,/YOU ARE JONAH/);assert.ok(!/say "I'm looking into this personally/.test(v),'the script no longer tells it to say that');
+ mail.j1=msg('j1','tj1',{from:'Bob Stone <bob@example.org>',subject:'Which spray?',text:'Not sure which nasal I got',date:NOON*1000+80});threads.j1=['j1'];threads.tj1=['j1'];
+ claudeScript.push(reply('Hey Bob!\n\nIf what you got doesn\'t look like a nasal spray, just reply with a quick photo and Jonah will take a look for you. I\'m looking into this personally as well, and Jonah\'s checking the box today.'),OK);
+ const before=sent.length;await inbox.run({t:NOON+1200});assert.equal(sent.length,before+1);
+ const b=decoded(sent[sent.length-1].raw).body.split('\n\n').slice(0,2).join('\n\n');
+ assert.match(b,/I will take a look for you/);assert.match(b,/I'm looking into this as well/);assert.match(b,/I'm checking the box today/);
+ assert.ok(!/Jonah|personally/.test(b),'no third person, no "personally": '+b)});
