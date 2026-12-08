@@ -66,9 +66,11 @@ function forecast({orders,goal_cents=0,t=now()}){
  const today=etDay(t),month=today.slice(0,7),y=+month.slice(0,4),m=+month.slice(5),dim=new Date(Date.UTC(y,m,0)).getUTCDate(),dayN=+today.slice(8);
  const paid=orders.filter(sale);let mtd=0,todaySum=0;const byDay=new Map();
  for(const o of paid){const d=etDay(o.created||0);if(d.slice(0,7)===month)mtd+=val(o);if(d===today)todaySum+=val(o);byDay.set(d,(byDay.get(d)||0)+val(o))}
- // Each weekday's average over the 4 finished weeks before today.
+ // Each weekday's usual day over the 4 finished weeks before today: the middle of its 4 days (median), so one huge sale day
+ // (Black Friday launch Monday, $13k) or one dead day doesn't swing the whole month (Jonah, 8 Dec 2026: "is the on track
+ // for correct?" — the plain average said $49k for December while December was running at about $36k).
  const wk={};for(let i=1;i<=28;i++){const ts=t-i*DAY,d=etDay(ts),w=etWeekday(ts);(wk[w]=wk[w]||[]).push(byDay.get(d)||0)}
- const avg=w=>{const a=wk[w]||[];return a.length?a.reduce((n,v)=>n+v,0)/a.length:0};
+ const avg=w=>{const a=[...(wk[w]||[])].sort((x,y)=>x-y),n=a.length;return n?(n%2?a[(n-1)/2]:(a[n/2-1]+a[n/2])/2):0};
  let rest=Math.max(0,avg(etWeekday(t))-todaySum);for(let i=1;i<=dim-dayN;i++)rest+=avg(etWeekday(t+i*DAY));
  const projected=Math.round(mtd+rest),left=dim-dayN+1;
  const lastMonth=(()=>{const pm=m===1?(y-1)+'-12':y+'-'+String(m-1).padStart(2,'0');let n=0;for(const o of paid){const d=etDay(o.created||0);if(d.slice(0,7)===pm&&+d.slice(8)<=dayN)n+=val(o)}return n})();

@@ -36,6 +36,11 @@ test('forecast: the rest of the month at each weekday\'s own average, and what i
  assert.equal(f.mtd_cents,dec);assert.equal(f.projected_cents,dec+3*100000+18*10000+5000);
  assert.equal(f.need_per_day_cents,Math.round((5000000-dec)/22))});
 
+test('forecast: one huge sale day (Black Friday launch) does not inflate the month — each weekday uses its middle day',()=>{
+ const orders=[];for(let i=1;i<=28;i++)orders.push(sale('G'+i,[],i,i===17?1300000:10000)); // one $13,000 day among $100 days
+ const f=sd.forecast({orders,t:T});const dec=orders.filter(o=>new Date(o.created*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}).startsWith('2026-12')).reduce((n,o)=>n+o.total,0);
+ assert.equal(f.projected_cents,dec+22*10000,'21 more days + today, all at the usual $100')});
+
 test('notes: plain sentences, at most 4, only what is worth acting on',()=>{
  const r={items:[{name:'KPV · 5 mg',status:'now',count_off:true,store:-12,sold7:0,sold30:24},{name:'KLOW · 80 mg',status:'soon',count_off:false,store:6,sold7:14,sold30:20}],by_supplier:{JKL:[{name:'KPV · 5 mg',qty:20,status:'now'}],ERP:[{name:'KLOW · 80 mg',qty:10,status:'soon'}]},now:1,soon:1};
  const f={month:'2026-12',projected_cents:4000000,goal_cents:7800000,need_per_day_cents:250000,usual_per_day_cents:150000,best_weekday:{day:'Mon',cents:385000}};
