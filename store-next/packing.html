@@ -429,9 +429,10 @@ body.clean .order.done .oh .who{display:inline;margin-left:8px}
 /* Out the door + the day (6 Dec 2026) */
 .needs .outbtn{background:#1b1b1b;color:#fff;border:0;border-radius:22px;padding:8px 16px;font-size:16px;font-weight:800}
 .needs .daybtn{border-radius:20px;padding:4px 12px;font-weight:700;background:#eef8f0;border:1px solid #9fd3ad;color:#1f5f30}.needs .daybtn.warn{background:#fff1f0;border-color:#f3a59e;color:#8f1c12}
-.day{border:1px solid #e7e0d2;border-radius:14px;background:#fff;padding:12px 14px;margin:0 0 14px}.day h3{margin:10px 0 6px;font-size:16px}.day h3:first-child{margin-top:0}
-.day ul{list-style:none;margin:0;padding:0}.day li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 0;border-top:1px solid #f1ece2;font-size:15px}.day li:first-child{border-top:0}
-.day li small{color:#6b6459}.day .red{color:#b42318;font-weight:700}.day .grn{color:#1f7a3a;font-weight:700}.day .relab{background:#fff1f0;border:1px solid #f3a59e;border-radius:10px;padding:8px 10px;margin:0 0 8px;color:#8f1c12;font-weight:700}
+/* End-of-day panel: its own class so it never paints over the TODAY color banner (.week.day) */
+.daypanel{border:1px solid #e7e0d2;border-radius:14px;background:#fff;padding:12px 14px;margin:0 0 14px}.daypanel h3{margin:10px 0 6px;font-size:16px}.daypanel h3:first-child{margin-top:0}
+.daypanel ul{list-style:none;margin:0;padding:0}.daypanel li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 0;border-top:1px solid #f1ece2;font-size:15px}.daypanel li:first-child{border-top:0}
+.daypanel li small{color:#6b6459}.daypanel .red{color:#b42318;font-weight:700}.daypanel .grn{color:#1f7a3a;font-weight:700}.daypanel .relab{background:#fff1f0;border:1px solid #f3a59e;border-radius:10px;padding:8px 10px;margin:0 0 8px;color:#8f1c12;font-weight:700}
 .relabline{background:#fff1f0;border:1px solid #f3a59e;color:#8f1c12;border-radius:10px;padding:6px 10px;margin:6px 0;font-weight:700}
 .pk-out .fr{width:86vw;max-width:560px;height:34vmin;max-height:240px;top:36%}
 .pk-out .res{margin:0 0 10px;border-radius:14px;padding:14px;font-size:20px;font-weight:800;line-height:1.25;background:rgba(255,255,255,.12)}.pk-out .res.ok{background:#1f7a3a}.pk-out .res.bad{background:#b42318}.pk-out .res small{display:block;font-size:15px;font-weight:600;margin-top:4px}
@@ -1970,7 +1971,7 @@ function dayLine(){if(!day)return '';var n=day.not_out.length,s=day.success||{};
   return '<button type="button" class="outbtn" id="outOpen">🚪 Out the door</button><button type="button" class="daybtn'+(n||day.relabel.length?' warn':'')+'" id="dayToggle" aria-expanded="'+(dayOpen==='dayToggle')+'">'+(n?'🚪 '+n+' not out yet':'✅ '+day.out_today+' out today')+'</button>'
    +(s.rate!=null?'<button type="button" class="daybtn" id="rateToggle" aria-expanded="'+(dayOpen==='rateToggle')+'" title="Boxes in the last 30 days with no problem email and no replacement">📈 '+s.rate+'% right</button>':'')}
 function dayRows(list,extra){return '<ul>'+list.map(function(r){return '<li><b>'+esc(r.name)+'</b><small>'+esc(r.where||'')+'</small><small>'+esc(r.id)+'</small>'+(extra?extra(r):'')+'</li>'}).join('')+'</ul>'}
-function dayPanel(){if(!dayOpen||!day)return '';var h='<div class="day">';
+function dayPanel(){if(!dayOpen||!day)return '';var h='<div class="daypanel">';
   if(dayOpen==='rateToggle'){var s=day.success||{};h+='<h3>📈 '+(s.rate==null?'—':s.rate+'%')+' of boxes went right · last 30 days</h3><p class="small">'+s.boxes+' boxes shipped, '+s.problems+' came back as a problem: the customer emailed about something missing, broken, wrong or not arriving, or a replacement box was sent.</p>';
     if((s.list||[]).length)h+='<ul>'+s.list.map(function(x){return '<li><b>'+esc(x.name)+'</b><small>'+esc(x.id)+'</small><small>'+esc(x.why)+'</small></li>'}).join('')+'</ul>';return h+'</div>'}
   var c=day.closeout,t=day.minute>=day.close_min;

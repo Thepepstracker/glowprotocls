@@ -111,7 +111,9 @@ async function refreshInvoice(id){const o=await transaction(s=>s.get(COL,id));if
  const S=String(inv.status||''),A=String(inv.additionalStatus||'');if(S==='Settled'&&A!=='PaidPartial')return setPaid(o.id,'paid','BTCPay settled'+(A&&A!=='None'?' ('+A+')':''));if(S==='Processing')return setPaid(o.id,'confirming');if(S==='Expired'&&A!=='PaidLate'&&A!=='PaidPartial')return setPaid(o.id,'expired');if(S==='Invalid')return setPaid(o.id,'invalid');return null}
 async function webhook(raw,headers){const st=await transaction(s=>settings(s));const sig=headers['btcpay-sig']||headers['BTCPay-Sig'];if(!verifySig(st,raw,sig))return{status:400,body:JSON.stringify({error:'Bad signature'})};
  let ev;try{ev=JSON.parse(raw)}catch{return{status:400,body:JSON.stringify({error:'Bad JSON'})}}const invoiceId=String(ev.invoiceId||'');
- const o=await transaction(async s=>(await s.list(COL)).find(x=>x.btcpay&&x.btcpay.invoice_id===invoiceId));if(!o)return{status:200,body:JSON.stringify({received:true,ignored:true})};
+ const o=await transaction(async s=>(await s.list(COL)).find(x=>x.btcpay&&x.btcpay.invoice_id===invoiceId));
+ if(!o){let r=null;try{r=await require('./store-core.cjs').btcpayInvoiceEvent(invoiceId)}catch(e){return{status:502,body:JSON.stringify({error:'Could not check the invoice yet'})}}
+  return{status:200,body:JSON.stringify({received:true,...(r&&r.status?{store:r.status}:{ignored:true})})}}
  try{await refreshInvoice(o.id)}catch(e){return{status:502,body:JSON.stringify({error:'Could not check the invoice yet'})}}return{status:200,body:JSON.stringify({received:true})}}
 
 // ---- emails to the buyer (in the site's own name) ----
@@ -163,9 +165,14 @@ async function publicRoute(path,body,h,method){const site=siteFor(h);if(!site)re
 // ---- autopilot: catalog every 6 h, unpaid invoices every few minutes, the morning list at 9 AM Eastern ----
 let lastPoll=0;
 async function tick(t=now()){try{await catalog.sync()}catch(e){console.error('Supply catalog sync failed.',{message:String(e.message).slice(0,160)})}
- if(Date.now()-lastPoll>4*60*1000){lastPoll=Date.now();const open=await transaction(async s=>(await s.list(COL)).filter(o=>['awaiting_payment','confirming'].includes(o.status)&&o.btcpay&&o.created>t-3*DAY));for(const o of open.slice(0,40)){try{await refreshInvoice(o.id)}catch{}}}
+ if(Date.now()-lastPoll>4*60*1000){lastPoll=Date.now();const open=await transaction(async s=>(await s.list(COL)).filter(o=>['awaiting_payment','confirming'].includes(o.status)&&o.btcpay&&o.created>t-3*DAY));for(const o of open.slice(0,40)){try{await refreshInvoice(o.id)}catch{}}
+  try{await require('./store-core.cjs').btcpayPoll(t)}catch(e){console.error('Store Bitcoin check failed.',{message:String(e.message).slice(0,160)})}}
  const e=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(t*1000)).reduce((m,p)=>(m[p.type]=p.value,m),{});const day=e.year+'-'+e.month+'-'+e.day;
  if(Number(e.hour)>=9){const sent=await transaction(s=>s.get('integrations','supply_morning'));if(!sent||sent.day!==day){const orders=await transaction(s=>s.list(COL));const b=batch(orders);await transaction(s=>s.put('integrations','supply_morning',{id:'supply_morning',day,at:now(),groups:b.length}));
   if(b.length){try{await require('./web-push.cjs').sendAll({kind:'orders',title:'₿ Supplier list: '+b.reduce((n,g)=>n+g.orders.length,0)+' orders to place',body:b.map(g=>g.supplier+' '+g.warehouse_name+': '+g.kits+' kits · '+money(g.cost_cents)).join(' · ').slice(0,180),url:'/store-next/supply-admin.html',tag:'supply-morning-'+day})}catch{}}}}}
 
-module.exports={SITES,siteFor,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};
+// The main store (glowglps.com) takes Bitcoin through the same BTCPay connection (Jonah, 8 Dec 2026: "lets add bitcoin
+// payments to glowglps.com"). One BTCPay store, one webhook: invoices carry metadata.source so each side picks its own.
+async function connection(s){const st=s?await settings(s):await transaction(x=>settings(x));return btcReady(st)?st:null}
+async function btcApi(st,method,path,body){return btc(st,method,path,body)}
+module.exports={connection,btcApi,SITES,siteFor,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};

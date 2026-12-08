@@ -2,7 +2,8 @@
 // Pay-by-Zelle discount (Jonah, 29 Nov 2026: "5% off for Zelle payments"). settings.zelle_discount_pct, 0 = off.
 // It comes off the products after promo codes, member % and Glow Points. Never off shipping. Not on subscriptions.
 // It is part of `discount`, so total = subtotal - discount + shipping still holds everywhere (reports, GoAffPro, refunds).
-const pctFor=(settings,method)=>{if(method!=='zelle')return 0;const p=Number(settings&&settings.zelle_discount_pct);return Number.isInteger(p)&&p>0&&p<=20?p:0};
+// Bitcoin gets the same % (Jonah, 8 Dec 2026: "5% off like Zelle").
+const pctFor=(settings,method)=>{if(method!=='zelle'&&method!=='bitcoin')return 0;const p=Number(settings&&settings.zelle_discount_pct);return Number.isInteger(p)&&p>0&&p<=20?p:0};
 const off=(pct,basis)=>pct>0&&basis>0?Math.round(basis*pct/100):0;
 // What an order costs when paid with `method` (the payment screen shows each option its own amount).
 function amountFor(o,method,settings){const old=o.payment_discount||0,basis=o.subtotal-((o.discount||0)-old);return o.total+old-off(pctFor(settings,method),basis)}
