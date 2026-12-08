@@ -429,6 +429,7 @@
  "Test order only. No invoice will be emailed. Do not send money.": "Solo pedido de prueba. No se enviará ninguna factura. No envíes dinero.",
  "This order is closed. If you already paid, contact us with your order number. Do not pay again.": "Este pedido está cerrado. Si ya pagaste, contáctanos con tu número de pedido. No vuelvas a pagar.",
  "Kits of 10": "Kits de 10",
+ "Nasal Sprays": "Sprays nasales",
  "Beauty & hair care": "Belleza y cuidado del cabello",
  "Available": "Disponible",
  "Currently unavailable in this size and color.": "Esta talla y este color no están disponibles actualmente.",
