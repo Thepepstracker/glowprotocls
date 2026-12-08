@@ -87,6 +87,11 @@ test('the server-made slip is Packing Check’s own slip, in Eastern time',()=>{
  const o=shipped('GLP-SLIP000001','Ann Lee','1ZSLIP',{created:Math.floor(Date.parse('2026-12-07T03:30:00Z')/1000),gift:{to_name:'Bea Lee',from_name:'Ann',message:'Merry!',occasion:'christmas'}});
  const h=sr.render(o,{products:[{id:1,name:'GLP-2T · 15 mg'}]});assert.match(h,/Merry Christmas/);assert.match(h,/BEA/);assert.match(h,/Dec 6, 2026/,'10:30 PM Eastern on Dec 6 stays Dec 6');assert.match(h,/<svg/)});
 
+test('a print-feed slip (order as stored, no unbox_key) still carries the mystery gift ticket for that order',()=>{
+ const sr=require('../../netlify/functions/lib/slip-render.cjs'),ub=require('../../netlify/functions/lib/unbox.cjs');
+ const o=shipped('GLP-ABCDEF0123','Cara Pike','1ZGIFT');delete o.unbox_key;delete o.gift;
+ const h=sr.render(o,{products:[{id:1,name:'GLP-2T · 15 mg'}]});assert.match(h,/OPEN YOUR MYSTERY GIFT/);assert.ok(ub.key(o),'the order has its own code');assert.equal(o.unbox_key,undefined,'the stored order is not changed')});
+
 test('UPS problems become a question; several emails about one order are one question',()=>{
  const o=shipped('GLP-UPSP000001','Pat Prob','1ZPROB',{delivery:{state:'exception',status_text:'The address is incorrect. UPS is attempting to update it.',last_at:T-3600,first_scan_at:T-86400}});
  const ok=shipped('GLP-UPSO000001','Okay Box','1ZOKAY',{delivery:{state:'in_transit',status_text:'Departed from facility',first_scan_at:T-86400}});

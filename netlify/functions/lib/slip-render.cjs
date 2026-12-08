@@ -24,6 +24,9 @@ function load(){const st=fs.statSync(PAGE);if(cache&&cache.mtime===st.mtimeMs)re
  cache={mtime:st.mtimeMs,ctx};return cache}
 // order: a store order as /admin/data has it; products: the store's products (for kits and bundles).
 function render(order,{products=[],zaderLive=false}={}){const {ctx}=load();
+ // The print feed hands over the order as stored, without the mystery gift code that /admin/data adds, so auto-printed
+ // slips lost the OPEN YOUR MYSTERY GIFT ticket (Jonah, 8 Dec 2026). Add the order's own code here.
+ if(order&&!order.unbox_key){const k=require('./unbox.cjs').key(order);if(k)order={...order,unbox_key:k}}
  ctx.__o=order;ctx.__p=products;ctx.__z=!!zaderLive;
  return vm.runInContext('byId={};__p.forEach(function(p){byId[p.id]=p});zaderLive=__z;slipHTML([__o])',ctx,{timeout:2000})}
 module.exports={render,_load:load};
