@@ -107,14 +107,49 @@ function orderFacts(o){const cb=require('./chatbot.cjs');const v=cb.orderView(o)
  if(['order_received','awaiting_payment'].includes(o.status)){const inv=o.stripe_invoice||{};if(inv.url&&inv.status!=='void')v.card_invoice_link=inv.url+' (pay by card, Cash App, Klarna, Affirm, Link or Amazon Pay; Klarna and Affirm only show for amounts they accept)';
   try{const l=require('./store-email.cjs').viewLink(o);if(l)v.order_page_link=l}catch{}}
  if(o.payment_method)v.paid_with=String(o.payment_method);return v}
-// Live UPS check (Jonah, 3 Dec: "it looks up the tracking itself, like you did for Donna"). Read only: never sends the
-// customer a delivery email and never changes the order. Plus any re-sent package (manual shipment) for the order.
-let trackImpl=n=>require('./order-tracking.cjs').upsTrack(n),trackSet=false;
+// Live carrier check (Jonah, 3 Dec: "it looks up the tracking itself, like you did for Donna"; 7 Dec: "make the email bot
+// smarter, checking the UPS status as well as other things to really be specific about the situation"). Read only: never
+// sends the customer a delivery email and never changes the order. Every box of the order is checked with the carrier
+// right now (the order's own box, replacement boxes, boxes sent again by hand), UPS or USPS, through UPS's own API when it
+// is set up and Shippo otherwise. Plus what our shop did with the box: when it was packed, when it was scanned out the
+// door, items still on the way to us, and whether the ship-to address has an apartment or unit number.
+let trackImpl=null,trackSet=false;
+const etWhen=t=>t?new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):null;
+const carrierOfNum=n=>/^1Z[0-9A-Z]{16}$/i.test(n)?'ups':/^(9\d{15,25}|[A-Z]{2}\d{9}US)$/i.test(n)?'usps':'';
+const linkFor=(c,n)=>c==='usps'?'https://tools.usps.com/go/TrackConfirmAction?tLabels='+n:'https://www.ups.com/track?loc=en_US&tracknum='+n;
+const PROBLEM=/address|exception|delay|damage|return|held|hold|unable|refused|missing|incorrect|insufficient|attempt|weather|lost/i;
+// One carrier answer (UPS API shape or Shippo shape) → the few facts the reply needs, with what they mean in plain words.
+function readCheck(d,madeAt,t=now()){if(!d)return null;
+ const text=String(d.status_text||d.details||'').replace(/\s+/g,' ').trim().slice(0,160),st=String(d.state||'unknown');
+ const onlyLabel=['pre_transit','label_created','not_found'].includes(st),days=madeAt?Math.floor((t-madeAt)/86400):null;
+ const problem=st==='exception'||(!onlyLabel&&st!=='delivered'&&PROBLEM.test(text))?text||'The carrier reports a problem.':'';
+ const out={checked:'just now',state:st,carrier_says:text||null,last_scan:etWhen(d.last_at)||null,last_location:d.last_location||d.location||null};
+ if(st==='delivered'){out.delivered=[d.delivered_date||(d.delivered_at?etWhen(d.delivered_at):null),d.delivered_time,d.delivered_location].filter(Boolean).join(' · ')||'yes'}
+ else{const eta=d.scheduled_date||(d.eta?etWhen(d.eta):null);if(eta&&!onlyLabel)out.expected_delivery=eta+(d.window?' '+d.window:'')+(d.rescheduled?' (rescheduled)':'')}
+ if(problem)out.problem=problem;
+ out.means=st==='delivered'?'Delivered.':problem?'The carrier reports a problem: '+problem:st==='out_for_delivery'?'Out for delivery today.':onlyLabel?'The carrier has only the shipping label; it has not scanned the box yet'+(days!=null&&days>=1?' ('+days+' day'+(days===1?'':'s')+' since the label was made). Do not say it is on the way; Jonah is checking.':'.'):st==='in_transit'?'On the way with the carrier.':'The carrier did not give a clear status.';
+ return out}
+async function carrierCheck(carrier,n){if(trackSet)return trackImpl(n,carrier);const ot=require('./order-tracking.cjs');
+ if(carrier==='ups'&&ot.upsConfigured()){try{return await ot.upsTrack(n)}catch{}}
+ return require('./shippo.cjs').track(carrier,n)}
+function hasUnit(c){return !!(String(c?.address2||'').trim()||/\b(apt|apartment|unit|suite|ste|#|lot|bldg|building|room|rm|fl|floor)\b|#\s*\d/i.test(String(c?.address||'')))}
 async function enrich(s,orders){const manuals=(await s.list('manual_shipments')).filter(m=>m.status!=='canceled');
- return orders.slice(0,8).map(o=>{const v=orderFacts(o);const extra=manuals.filter(m=>m.order_id===o.id).map(m=>({sent_again_on:etDay(m.created||0),why:String(m.reason||''),items:(m.items||[]).map(i=>(i.quantity||i.qty||1)+' × '+(i.name||'')),tracking:String(m.tracking||''),tracking_link:m.tracking?'https://www.ups.com/track?loc=en_US&tracknum='+encodeURIComponent(m.tracking):''}));if(extra.length)v.sent_again=extra;return{v,o}})}
-async function liveUps(list){const up=()=>{try{return require('./order-tracking.cjs').upsConfigured()}catch{return false}};if(!up()&&!trackSet)return;
- for(const x of list.slice(0,4)){const n=String(x.v.tracking_number||'').replace(/\s+/g,'');if(!/^1Z[0-9A-Z]{16}$/i.test(n))continue;
-  try{const d=await trackImpl(n);x.v.live_ups_check={checked:'just now',state:d.state,status:d.status_text||'',delivered_date:d.delivered_date||null,delivered_time:d.delivered_time||null,delivered_location:d.delivered_location||'',expected_delivery:d.scheduled_date||null,window:d.window||'',last_location:d.last_location||''}}catch(e){x.v.live_ups_check={error:'UPS did not answer just now'}}}}
+ return orders.slice(0,8).map(o=>{const v=orderFacts(o),checks=[];
+  const extra=manuals.filter(m=>m.order_id===o.id).map(m=>{const n=String(m.tracking||'').replace(/\s+/g,'').toUpperCase(),x={sent_again_on:etDay(m.created||0),why:String(m.reason||m.note||''),items:(m.items||[]).map(i=>(i.quantity||i.qty||1)+' × '+(i.name||'')),tracking:n,tracking_link:n?linkFor(carrierOfNum(n),n):''};if(n)checks.push({x,n,made:m.label_created_at||m.created});return x});
+  if(extra.length)v.sent_again=extra;
+  const reps=(o.replacements||[]).filter(r=>!r.canceled).map(r=>{const n=String(r.tracking||'').replace(/\s+/g,'').toUpperCase(),x={box:'Replacement box '+r.n,sent_on:etDay(r.created||0),for:String(r.note||(r.items||[]).map(i=>i.quantity+' × '+i.name).join(', ')).slice(0,140),tracking:n,tracking_link:n?linkFor(carrierOfNum(n),n):'',packed:r.packed?'yes':'not yet',left_our_shop:r.out?etWhen(r.out.at):'not scanned out yet'};if(n)checks.push({x,n,made:r.created});return x});
+  if(reps.length)v.replacement_boxes=reps;
+  if(o.status==='shipped'||o.status==='paid'){const c=o.customer||{},sh=o.shipment||{};const shop={};
+   if(sh.label_created_at)shop.label_made=etWhen(sh.label_created_at);shop.packed=o.packed?etWhen(o.packed.at):'not marked packed';shop.left_our_shop=o.out?'scanned out the door '+etWhen(o.out.at):'not scanned out the door';
+   const held=(o.hold?.lines||[]).map(l=>(l.quantity||1)+' × '+(l.name||''));if(held.length)shop.not_in_the_box_yet=held;
+   shop.ship_to=[c.city,c.state].filter(Boolean).join(', ')+(c.address2?' · second address line: '+String(c.address2).slice(0,40):'');shop.address_has_apartment_or_unit=hasUnit(c);v.our_shop=shop;
+   const n=String(v.tracking_number||'').replace(/\s+/g,'').toUpperCase();if(n&&carrierOfNum(n))checks.unshift({x:v,n,made:sh.label_created_at,main:true})}
+  return{v,o,checks}})}
+async function liveUps(list,t=now()){const jobs=list.slice(0,4).flatMap(x=>x.checks||[]).slice(0,8);let i=0;
+ const work=async()=>{while(i<jobs.length){const j=jobs[i++],c=carrierOfNum(j.n);if(!c)continue;
+  try{const r=readCheck(await carrierCheck(c,j.n),j.made,t);j.x.live_carrier_check=r;if(j.main&&r&&r.state!=='unknown'){delete j.x.expected_delivery;if(r.expected_delivery)j.x.expected_delivery=r.expected_delivery}}
+  catch(e){j.x.live_carrier_check={error:'The carrier did not answer just now. Use the tracking link; do not guess the status.'}}}};
+ await Promise.all([work(),work(),work()])}
 
 // ---------- Jonah's own notes for the replier (Management card) ----------
 const DEFAULT_FACTS='Nasal sprays: the liquid base is normal 0.9% saline.';
@@ -168,12 +203,18 @@ ANSWER IT ALL IN ONE EMAIL (Jonah, 7 Dec 2026: "emails that actually can get an 
 - Wrong or missing item: their order in the facts shows what they bought, so explain it plainly. Example: they ordered KPV Nasal Spray and got a KPV vial, so the vial was sent by mistake; the spray comes ready as a spray, they don't need to buy a sprayer or anything else, and the right item is what we send. If ship_replacement worked, give the tracking. If it came back needs_jonah but the item IS on their shipped order, you may still say we are getting the right item (or the missing item) out to them, with no date, and set needs_jonah true with "Send: <items> for <order>" (it is already on the Packing list).
 - Payment questions: say what the facts show (for example the order was set up as a card invoice and it expired unpaid), then what happens next.
 ONLY THE TRUTH
-- Use only the facts given here: their orders (including the live UPS check), their Glow account, Jonah's product facts, the store facts, the FAQ, find_products and what your tools return. Never make up order details, tracking, dates, prices, stock, policies or promises. If a fact is not here, do not guess: say you will check and get back to them today.
+- Use only the facts given here: their orders (including the live carrier check and what our shop did with each box), their Glow account, Jonah's product facts, the store facts, the FAQ, find_products and what your tools return. Never make up order details, tracking, dates, prices, stock, policies or promises. If a fact is not here, do not guess: say you will check and get back to them today.
 - WHAT YOU FIX YOURSELF (Jonah: "fix it and tell them"). Use the tool, then tell them plainly what was done, using the tool's own result:
   - A missing, broken, cracked, leaking or wrong item from an order that shipped: call ship_replacement with the order number, the product id of each item to resend (find it with find_products if needed) and how many. Do not ask for photos first. If it works, tell them it's done: what we are sending, that it ships today (or the day the tool says), and the tracking link. For a wrong item, the right item is what we send.
   - They want to add something to an order that hasn't shipped: find the product with find_products, then call add_to_order. Unpaid order: give the new total and the payment link the tool returns. Paid order: give the secure link for the difference and say it needs to be paid within the hour to go in the same box; if not, the order ships as it was and nothing is charged.
   - If a tool answers needs_jonah, nothing was done: say "I'm looking into this personally and will get back to you today" (or "first thing tomorrow" after 6 PM Eastern) and set needs_jonah true with the tool's reason. Never say something was sent or added unless the tool result says ok.
-- WHAT YOU ANSWER FULLY (no needs_jonah): where their order is (status, tracking link, the live UPS check, delivery date and time); their Glow Points and Glow Level (THEIR GLOW ACCOUNT below); joining or upgrading in our Skool community (the link and levels in the store facts).
+- BE SPECIFIC ABOUT THE BOX (Jonah, 7 Dec 2026). Before writing about a package, read live_carrier_check for every box of that order (the order itself, replacement_boxes, sent_again) and our_shop. Say exactly what the carrier says right now, in plain words, with the time and place of the last scan when there is one, and what it means for them. live_carrier_check was done minutes ago: it beats the stored status and any older expected date. Never say "expected today" or "on the way" unless live_carrier_check says so.
+  - "means" says the carrier has only the label: say we are checking on it today (needs_jonah: "UPS never got <order>"), never that it is on the way.
+  - live_carrier_check.problem (an address problem, an exception, a delay, a return): name the problem exactly as the carrier says it. For an address problem, check our_shop.address_has_apartment_or_unit: if false, say the apartment or unit number was not on the label and ask them to reply with it (needs_jonah: "Address fix for <order> with UPS").
+  - A replacement box: say what it carries and where it is, from its own live check.
+  - Items in our_shop.not_in_the_box_yet are coming separately: say which ones.
+  - Use our_shop to explain what happened on our side when it helps (packed on, left our shop on). Keep it to the facts that answer their question.
+- WHAT YOU ANSWER FULLY (no needs_jonah): where their order is (status, tracking link, the live carrier check, delivery date and time); their Glow Points and Glow Level (THEIR GLOW ACCOUNT below); joining or upgrading in our Skool community (the link and levels in the store facts).
 - Everything else that needs a decision (refunds, cancellations, address changes, a package showing delivered that they don't have, no UPS scan 2+ days after the label was made, complaints, chargebacks, legal, wholesale, affiliates, trouble logging into Skool or a Skool charge, screenshots or attachments you can't see, or anything you can't fully answer from the facts): apologize if it fits, say "I'm looking into this personally and will get back to you today" (or "first thing tomorrow" if it is after 6 PM Eastern), and set needs_jonah to true with a one-line reason. Still write them a complete, kind reply. You can't refund, cancel or discount, and you can't promise to, except what is listed under "PROMISES YOU MAY MAKE" below.
 - Only talk about THIS customer's own orders (listed below). If they mention an order number that is not in their list, say you can't find that one under this email address and ask them to reply with the email they used to order.
 - If the whole package shows delivered but they say they don't have it, be kind, ask them to check around the door, with neighbors and the mailbox, and say you will look into it personally (needs_jonah true). That is different from one item missing from a box they did get: that one you fix with ship_replacement.
@@ -224,7 +265,7 @@ function cleanBody(t){let b=String(t||'').replace(/\r/g,'').replace(/\*\*(.+?)\*
 async function write({thread,customerName,orders,settings,email,facts,note,account,dry=false,extra=[],told=[]}){
  const cb=require('./chatbot.cjs');const t=now();
  const sys=[{type:'text',text:VOICE+'\n\nTHE SITE\'S FAQ\n'+faqOnce(),cache_control:{type:'ephemeral'}},
-  {type:'text',text:cb.facts(settings,t)+'\n- It is now '+etHour(t)+':00 Eastern.\n\nTHIS CUSTOMER\n- Email: '+email+(customerName?'\n- Name on their orders: '+customerName:'')+'\n- Their orders, newest first (real store data, with a live UPS check when there is a UPS tracking number):\n'+JSON.stringify(facts||orders.slice(0,8).map(orderFacts),null,1)
+  {type:'text',text:cb.facts(settings,t)+'\n- It is now '+etHour(t)+':00 Eastern.\n\nTHIS CUSTOMER\n- Email: '+email+(customerName?'\n- Name on their orders: '+customerName:'')+'\n- Their orders, newest first (real store data, with a live carrier check of every box, done just now, and what our shop did with each box):\n'+JSON.stringify(facts||orders.slice(0,8).map(orderFacts),null,1)
    +'\n\nTHEIR GLOW ACCOUNT (points and level)\n'+JSON.stringify(account||{note:'Not looked up.'},null,1)
    +'\n\nJONAH\'S PRODUCT FACTS (true; you may use them)\n'+((note&&note.facts)||'(none)')+'\n\nPROMISES YOU MAY MAKE (only these, exactly as written; whenever you make one, also set needs_jonah true with a reason saying exactly what Jonah must do, for example "Ship a replacement: GHK-Cu 50 mg for GLP-…")\n'+((note&&note.promises)||'(none)')}];
  const convo=thread.map(m=>(m.mine?'JONAH (earlier reply)':'CUSTOMER')+' · '+m.when+'\n'+m.text).join('\n\n---\n\n');
@@ -413,4 +454,4 @@ async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/i
  if(path==='/admin/inbox/preview')return ok(await preview({skip:Math.max(0,Math.min(40,Number(body.skip)||0)),count:Number(body.count)||2}));
  bad('Not found.',404)}
 
-module.exports={run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=true},_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}}};
+module.exports={run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}}};

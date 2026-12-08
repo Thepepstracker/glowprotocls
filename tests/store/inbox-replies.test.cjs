@@ -143,7 +143,7 @@ test('the live UPS check, re-sent packages and Jonah\'s product facts and allowe
  mail.u1=msg('u1','tu',{from:'Dan <dan@example.org>',subject:'Where is it?',text:'Where is my order?',date:NOON*1000+60});threads.tu=['u1'];
  claudeScript.push(reply('Hey there Dan!\n\nI just checked and it was delivered December 1 at 12:46 PM at your front door.\n\nHave an incredible week!'),OK);
  const start=claudeCalls.length;await inbox.run({t:NOON+1200});const sys=JSON.stringify(claudeCalls[start].system);
- assert.deepEqual(tracked,['1Z999AA10123456784']);assert.match(sys,/live_ups_check/);assert.match(sys,/12:46 PM/);assert.match(sys,/Front Door/);
+ assert.deepEqual(tracked,['1Z999AA10123456784','1Z999AA10999999999'],'every box of the order is checked, the re-sent one too');assert.match(sys,/our_shop/);assert.match(sys,/BE SPECIFIC ABOUT THE BOX/);assert.match(sys,/live_carrier_check/);assert.match(sys,/12:46 PM/);assert.match(sys,/Front Door/);
  assert.match(sys,/sent_again/);assert.match(sys,/1Z999AA10999999999/);assert.match(sys,/0\.9% saline/);assert.match(sys,/Broken vial: we ship a replacement right away/);
  assert.match(JSON.stringify(claudeCalls[start+1].system),/Broken vial: we ship a replacement/,'the final check knows the allowed promises too');
  const v=await inbox.view();assert.match(v.facts,/saline/);assert.match(v.promises,/replacement/)});
@@ -225,3 +225,12 @@ test('asking again about something still waiting on Jonah is marked ASKED AGAIN 
  const pushes=[];const wp=require('../../netlify/functions/lib/web-push.cjs');const keep=wp.sendAll;wp.sendAll=async m=>{pushes.push(m);return 1};
  try{claudeScript.push(reply('Hi Gail,\n\nIt is still with Jonah today.\n\nThanks for your patience!',true,'Refund question'),OK);await inbox.run({t:T2+60});
   assert.ok(pushes.some(p=>/ASKED AGAIN/.test(p.body)),'the alert says he asked again')}finally{wp.sendAll=keep}});
+
+test('carrier check in plain words: address problem, only a label, delivered (7 Dec 2026, Fay J.)',()=>{
+ const T=Math.floor(Date.parse('2026-12-07T22:00:00Z')/1000);
+ let r=inbox._readCheck({state:'in_transit',details:'Address Change Requested',last_at:T-3000,location:'Phoenix, AZ'},T-9*86400,T);
+ assert.equal(r.problem,'Address Change Requested');assert.match(r.means,/problem: Address Change Requested/);assert.equal(r.last_location,'Phoenix, AZ');
+ r=inbox._readCheck({state:'pre_transit',details:'Shipper created a label, UPS has not received the package yet.',eta:T+86400},T-14*86400,T);
+ assert.match(r.means,/only the shipping label.*14 days.*Do not say it is on the way/);assert.equal(r.expected_delivery,undefined,'no promised date for a box the carrier never got');assert.equal(r.problem,undefined);
+ r=inbox._readCheck({state:'delivered',delivered_date:'2026-12-02',delivered_time:'8:31 PM',delivered_location:'Front Door'},T-5*86400,T);
+ assert.equal(r.means,'Delivered.');assert.match(r.delivered,/2026-12-02 · 8:31 PM · Front Door/)});
