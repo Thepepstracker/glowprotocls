@@ -361,6 +361,15 @@ async function handleInner({path,method='GET',headers={},body={}}){
    const jid=await emails.enqueue(s,{id:'invoice-nudge-'+o.id+'-'+day,kind:'payment_reminder',brand:o.brand,to:o.customer.email,related_id:o.id,subject:'Your Glow Lab order is waiting · pay securely in one tap',content:emails.template('Your order is saved for you.',lines,url,'Pay '+amt+' securely')});
    o.last_payment_reminder_at=clock();o.last_payment_reminder_job=jid;o.invoice_nudged_at=clock();await s.put('orders',id,o);await audit(s,'invoice_nudge',id);return jid});
   const delivery=job?await emails.safeDispatch(job):null;return{status:200,headers:{},body:{ok:true,invoice:r.status,email:delivery?.status||null,job}}}
+ // Who already reached out (Jonah, 8 Dec 2026: "update the call list for people who haven't emailed about missing product
+ // or anything"). The last 45 days of buyer emails (inbox_replies: any topic), replacement/missing boxes and order
+ // replacements, so Packing's check-in call list can leave those customers off. Staff only, read only.
+ if(path==='/admin/calls/contacted'&&method==='GET'){const out=await transaction(async s=>{await session(s,h);const since=clock()-45*86400,emails={},orders={};
+   const add=(email,oid,at,why)=>{const e=String(email||'').trim().toLowerCase();if(e&&(!emails[e]||emails[e].at<at))emails[e]={at,why};if(oid&&(!orders[oid]||orders[oid].at<at))orders[oid]={at,why}};
+   for(const r of await s.list('inbox_replies').catch(()=>[])){if((r.at||0)<since)continue;const why='Emailed: '+String(r.subject||r.question||'').replace(/\s+/g,' ').slice(0,90);add(r.to,null,r.at||0,why);for(const oid of r.orders||[])add(null,oid,r.at||0,why)}
+   for(const m of await s.list('manual_shipments')){if((m.created||0)<since||m.status==='canceled'||!['missing','damaged','wrong','resend'].includes(m.reason))continue;const why={missing:'Missing item box',damaged:'Damaged item box',wrong:'Wrong item box',resend:'Re-sent box'}[m.reason];add(m.to&&m.to.email,m.order_id,m.created||0,why)}
+   for(const o of await (s.listLite?s.listLite('orders'):s.list('orders')))for(const r of o.replacements||[])if((r.created||0)>=since)add(o.customer&&o.customer.email,o.id,r.created||0,'Replacement box');
+   return{since,emails,orders}});return{status:200,headers:{'Cache-Control':'no-store'},body:out}}
  if(path==='/admin/order/call-log'&&method==='POST'){const r=await transaction(async s=>{const sid=await session(s,h);const id=text(body.id||'',50);const o=await s.get('orders',id);if(!o)fail('Order not found.',404);
    const key=String(body.key||'');if(!/^[A-Za-z0-9_-]{8,64}$/.test(key))fail('Missing save key. Try again.');const log=o.call_log||[];
    if(body.remove===true){const i=log.findIndex(e=>e.key===key);if(i<0)return{ok:true,removed:false};if(clock()-log[i].at>3600)fail('Calls older than an hour stay in the log.',409);log.splice(i,1);o.call_log=log;await s.put('orders',id,o);await audit(s,'call_log_removed',id);return{ok:true,removed:true}}

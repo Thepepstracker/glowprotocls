@@ -703,7 +703,7 @@ function render(){setTimeout(fitNowBar,0);if(!frozen())computeGoFirst();
   document.getElementById('nTodo').textContent=todo.length;document.getElementById('nDone').textContent=done;document.getElementById('nSkip').textContent=sk;
   var rs=restockRows().filter(function(x){return x.status==='out'||x.status==='now'}).length,nr=document.getElementById('nRestock');nr.textContent=rs;nr.className='n'+(rs?' red':'');
   document.getElementById('chips').style.display=(view==='pick'||view==='restock'||view==='stats'||view==='calls'||view==='ship'||view==='count')?'none':'';document.getElementById('shipPanel').hidden=view!=='ship';
-  weekBanner();todayNums(todo,st);var nc=callList().filter(function(c){return !callDone(c)}).length,ncb=document.getElementById('nCalls');ncb.textContent=nc;
+  weekBanner();todayNums(todo,st);loadContacted(false);var nc=callList().filter(function(c){return !callDone(c)}).length,ncb=document.getElementById('nCalls');ncb.textContent=nc;
   alerts();labelNeedBox();noScanBox();buyAllBox();shirtBox();incomingBox();needsBox();
   var out=document.getElementById('out');
   if(view==='ship'){document.getElementById('now').hidden=true;lastTarget='';out.innerHTML=shipList();return}
@@ -1074,8 +1074,18 @@ function custTag(o){if(o.replacement||o.manual)return '';var h=custHistory(o);
   if(h.orders>=2&&(h.orders>=4||h.spent>=75000))return '<span class="tag vip" title="Paid orders in the new store and total spent">⭐ VIP · '+h.orders+' orders · '+money(h.spent).replace(/\.\d\d$/,'')+'</span>';
   if(h.n<=1)return '<span class="tag first">FIRST ORDER</span>';return '<span class="tag cust">'+ordinal(h.n).toUpperCase()+' ORDER</span>'}
 // Check-in calls: label made 5–9 days ago ≈ package landed 3–4 days ago (UPS 2nd Day Air). One row per customer.
-var calls=ls(CALLK,{}),callsShowDone=false;
+var calls=ls(CALLK,{}),callsShowDone=false,emailedList=[];
+// Already reached out (Jonah, 8 Dec 2026: "update the call list for people who haven't emailed about missing product or
+// anything so i can call them today"): anyone who emailed us, or got a missing / damaged / wrong / re-sent box, since
+// that order was placed is left off the list (from /admin/calls/contacted, refreshed every 5 minutes) and listed below it.
+var contacted=null,contactedAt=0,contactedLoading=false,emailedShow=false;
+function loadContacted(force){if(contactedLoading||(!force&&Date.now()-contactedAt<5*60*1000))return;contactedLoading=true;
+  fetch('/api/admin/calls/contacted',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(x){return x.ok?x.json():null}).then(function(d){if(d&&d.emails)contacted=d;contactedAt=Date.now();contactedLoading=false;render()}).catch(function(){contactedLoading=false})}
+function reachedOut(o){if(!contacted)return null;var c=o.customer||{},e=String(c.email||'').trim().toLowerCase(),from=(o.created||0)-86400,hits=[];
+  var x=e&&contacted.emails[e];if(x&&x.at>=from)hits.push(x);var y=contacted.orders[o.id];if(y&&y.at>=from)hits.push(y);
+  hits.sort(function(a,b){return b.at-a.at});return hits[0]||null}
 function callList(){var now=nowS(),by={};all.forEach(function(o){if(!paidOrder(o)||o.status!=='shipped'||!o.shipment)return;var t=o.shipment.label_created_at||0;var age=(now-t)/86400;if(!t||age<5||age>=9.5)return;var c=o.customer||{};if(!String(c.phone||'').replace(/\D/g,''))return;var k=custKey(o);if(!by[k]||by[k].created<o.created)by[k]=o});
+  emailedList=[];Object.keys(by).forEach(function(k){var r=reachedOut(by[k]);if(r){emailedList.push({o:by[k],r:r});delete by[k]}});
   return Object.keys(by).map(function(k){return by[k]}).sort(function(a,b){var fa=custHistory(a).n===1?0:1,fb=custHistory(b).n===1?0:1;return fa-fb||(a.shipment.label_created_at-b.shipment.label_created_at)})}
 // ---- Call log (Jonah, 24 Oct 2026): each call is saved on the order on the server (Management sees it too). ----
 var OUTCOMES={talked:'✅ Talked',voicemail:'📨 Voicemail',noanswer:'📵 No answer',wrong:'❌ Wrong number'},FEEL={happy:'😊 Happy',neutral:'😐 Neutral',problem:'⚠️ Problem'},PROBS={missing:'Missing item',damaged:'Damaged',late:'Late',wrong_item:'Wrong item',other:'Other'};
@@ -1133,7 +1143,7 @@ function deliveryBadge(o){var t=o.track;if(!t)return '<span class="dlv wait">'+(
   if(t.state==='exception')return '<span class="dlv red">⚠️ '+esc(t.details||t.status||'Delivery problem')+'</span>';
   if(t.state==='error')return '<span class="dlv wait" title="'+esc(t.details||'')+'">Couldn\'t check delivery</span>';
   return '<span class="dlv wait">Delivery status unknown</span>'}
-function callsView(){var list=callList(),todo=list.filter(function(o){return !callDone(o)}),done=list.filter(callDone);loadTracking(list,false);var nDel=list.filter(function(o){return o.track&&o.track.state==='delivered'}).length,nTr=list.filter(function(o){return o.track&&o.track.state==='in_transit'}).length;
+function callsView(){loadContacted(false);var list=callList(),todo=list.filter(function(o){return !callDone(o)}),done=list.filter(callDone);loadTracking(list,false);var nDel=list.filter(function(o){return o.track&&o.track.state==='delivered'}).length,nTr=list.filter(function(o){return o.track&&o.track.state==='in_transit'}).length;
   var midnight=new Date();midnight.setHours(0,0,0,0);var logs=allLogs(),today=logs.filter(function(x){return x.e.at*1000>=midnight.getTime()}),probs=logs.filter(function(x){return x.e.feeling==='problem'});
   var html='<div class="script"><b>📞 Check-in calls</b> — customers whose package landed about 3–4 days ago. <b>'+today.length+'</b> call'+(today.length===1?'':'s')+' logged today'+(probs.length?' · <b style="color:#a3001b">'+probs.length+' problem'+(probs.length===1?'':'s')+' in the last 30 days</b>':'')+'.'+(list.length?' <b>'+nDel+'</b> delivered'+(nTr?' · <b>'+nTr+'</b> still on the way':'')+' <button class="mini linkish" id="trackRefresh">↻ Recheck delivery</button>':'')+'<br>Open with: <q>Hey [name], it\'s Jonah from Glow Lab Protocols! How are you doing today?</q> Then thank them and ask <q>How was everything with your order?</q><br><b>Ask about the order, never how it\'s working.</b> If they bring it up, say "that\'s awesome" and move on — don\'t write it down. Best time 1–5pm. <a href="https://claude.ai/artifact/UQxQdBfBYKRsFt8gcUPbkv" target="_blank" rel="noopener">Full script</a></div>';
   var row=function(o){var c=o.customer||{},l=logsFor(o),tries=l.filter(function(e){return e.outcome==='noanswer'}).length,days=Math.floor((nowS()-o.shipment.label_created_at)/86400),items=(o.items||[]).map(function(i){return i.quantity+'× '+i.name}).join(', '),mk=calls[o.id];
@@ -1142,6 +1152,7 @@ function callsView(){var list=callList(),todo=list.filter(function(o){return !ca
       +'<a class="tel" href="tel:'+esc(phone)+'">📞 '+esc(fmtPhone(c.phone))+'</a><div class="cb">'
       +(open?'':Object.keys(OUTCOMES).map(function(k){return '<button class="mini" data-logopen="'+esc(o.id)+'" data-v="'+k+'">'+esc(OUTCOMES[k])+'</button>'}).join('')+(l.length?'':(mk&&mk.how==='skip'?'<button class="mini" data-call="'+esc(o.id)+'" data-how="undo">Undo skip</button>':'<button class="mini" data-call="'+esc(o.id)+'" data-how="skip">Skip</button>')))+'</div>'
       +(open?'<div class="logwrap">'+logForm(o)+'</div>':'')+(l.length?'<div class="logwrap hist">'+l.slice().reverse().map(function(e){return logLine(e,o,false)}).join('')+'</div>':'')+'</div>'};
+  html+=contacted?(emailedList.length?'<div class="tools"><button class="mini" id="emailedShow">✉️ '+(emailedShow?'Hide':'Show')+' '+emailedList.length+' left off because they already emailed us</button></div>'+(emailedShow?'<div class="calls">'+emailedList.map(function(x){var c=x.o.customer||{};return '<div class="call done"><div class="grow"><div class="who">'+esc(c.name||x.o.id)+'</div><div class="small">'+esc(x.o.id)+' · '+esc(x.r.why)+' · '+esc(whenShort(x.r.at))+'</div></div></div>'}).join('')+'</div>':''):''):'<div class="small" style="margin:4px 0 8px">Checking who already emailed us…</div>';
   if(!list.length)html+='<div class="msg">Nobody to call right now. Customers show up here 5–9 days after their label is made.</div>';
   else{html+='<div class="calls">'+(todo.length?todo.map(row).join(''):'<div class="msg">All caught up — every call on the list is done. ✅</div>')+'</div>';
     if(done.length)html+='<div class="tools"><button class="mini" id="callsShowDone">'+(callsShowDone?'Hide':'Show')+' finished calls ('+done.length+')</button></div>'+(callsShowDone?'<div class="calls">'+done.map(row).join('')+'</div>':'')}
@@ -1715,6 +1726,7 @@ document.addEventListener('click',function(e){
   if(b.dataset.logcancel){delete logOpen[b.dataset.logcancel];render();return}
   if(b.dataset.logrm){removeLog(b.dataset.logrm,b.dataset.key);return}
   if(b.id==='trackRefresh'){loadTracking(callList(),true);render();return}
+  if(b.id==='emailedShow'){emailedShow=!emailedShow;render();return}
   if(b.id==='callLogShow'){callLogShow=!callLogShow;render();return}
   if(b.id==='callLogProbs'){callLogProblemsOnly=!callLogProblemsOnly;render();return}
   if(b.id==='callsShowDone'){callsShowDone=!callsShowDone;render();return}
