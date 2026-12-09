@@ -110,8 +110,13 @@ const PER_MONTH={'1w':52/12,'2w':26/12,'3w':52/36,'4w':13/12,'1m':1,'2m':1/2,'3m
 async function stats(t=Date.now()){return transaction(async s=>{const all=await s.list('subscriptions'),orders=await (s.listLite?s.listLite('orders'):s.list('orders')),m=await productsOf(s),settings=await s.get('settings','main');
  const ts=Math.floor(t/1000),today=todayET(t),week=addDays(today,7),month=today.slice(0,7),first=n=>String(n||'').trim();
  const active=all.filter(x=>x.status==='active');let mrr=0;const upcoming=[],items=new Map();
+ // Boxes that will charge soon with something we can't send (9 Dec 2026): a subscription still charges for a product marked
+ // sold out or on the Waiting on list (Melissa L., 11 Dec: MOTS-C 20 mg sold out). Three weeks of warning, soonest first.
+ const waitIds=new Set(),waitPools=new Set();try{for(const w of (await s.list('waiting_on')).filter(w=>w.status==='waiting')){waitIds.add(w.product_id);const wp=m.get(w.product_id)?.stock_pool;if(wp)waitPools.add(wp)}}catch{}
+ const soon=addDays(today,21),cantShip=[],whyNot=i=>{const p=m.get(i.id);if(!p)return 'no longer in the store';if(p.sold_out)return 'sold out';if(waitIds.has(p.id)||p.stock_pool&&waitPools.has(p.stock_pool))return 'waiting on it';return ''};
  for(const x of active){const p=pricingOf(x,m,settings);const ad=addonsPrice(x.addons||[],m);if(p.total_cents!=null)mrr+=p.total_cents*(PER_MONTH[x.every]||1);const cd=chargeDate(x);
   if(cd&&cd<=week&&p.total_cents!=null)upcoming.push({id:x.id,name:first(x.customer?.name),charge_date:cd,ship_date:shipDate(x),amount_cents:p.total_cents+ad.price_cents,addons:ad.lines.length,payment_issue:!!x.payment_issue});
+  if(cd&&cd<=soon){const short=(x.items||[]).map(i=>({name:m.get(i.id)?.name||i.name||'Product',quantity:Number(i.quantity)||1,why:whyNot(i)})).filter(i=>i.why);if(short.length)cantShip.push({id:x.id,name:first(x.customer?.name),charge_date:cd,ship_date:shipDate(x),amount_cents:p.total_cents==null?null:p.total_cents+ad.price_cents,items:short})}
   for(const i of x.items||[]){const k=m.get(i.id)?.name||i.name||'Product';items.set(k,(items.get(k)||0)+(Number(i.quantity)||0))}}
  const subOrders=orders.filter(o=>o.subscription_id&&o.is_test===false),paid=subOrders.filter(o=>['paid','shipped'].includes(o.status)&&o.paid);
  const paidMonth=paid.filter(o=>todayET(o.paid*1000).slice(0,7)===month);
@@ -121,7 +126,7 @@ async function stats(t=Date.now()){return transaction(async s=>{const all=await 
  const canceled=all.filter(x=>x.status==='canceled'&&['customer','staff'].includes(x.canceled_by)&&(x.canceled_at||0)>=ts-30*86400),reasons={};
  for(const x of canceled){const k=x.cancel_reason||'none';reasons[k]=(reasons[k]||0)+1}
  return{active:active.length,paused:all.filter(x=>x.status==='paused').length,waiting:all.filter(x=>['needs_card','pending_first_payment'].includes(x.status)).length,
-  mrr_cents:Math.round(mrr),upcoming:upcoming.sort((a,b)=>a.charge_date.localeCompare(b.charge_date)),attention,
+  mrr_cents:Math.round(mrr),upcoming:upcoming.sort((a,b)=>a.charge_date.localeCompare(b.charge_date)),cant_ship:cantShip.sort((a,b)=>a.charge_date.localeCompare(b.charge_date)),attention,
   month:{label:month,revenue_cents:paidMonth.reduce((n,o)=>n+(o.total||0),0),packages:paidMonth.length},
   lifetime:{revenue_cents:paid.reduce((n,o)=>n+(o.total||0),0),packages:paid.length,customer_saved_cents:paid.reduce((n,o)=>n+(Number(o.subscription_discount)||0),0)},
   cancels_30d:{count:canceled.length,reasons:Object.entries(reasons).map(([k,n])=>({reason:k,label:CANCEL_REASONS[k]||'No reason given',count:n})).sort((a,b)=>b.count-a.count),notes:canceled.filter(x=>x.cancel_note).slice(-5).map(x=>({name:first(x.customer?.name),note:x.cancel_note}))},

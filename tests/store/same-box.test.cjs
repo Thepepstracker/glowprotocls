@@ -18,4 +18,4 @@ test('second order ships in the same box under the first order\'s UPS tracking',
  const [a,b]=await transaction(async s=>[await s.get('orders','GLP-AAAAAAAAA1'),await s.get('orders','GLP-BBBBBBBBB2')]);
  assert.equal(b.status,'shipped');assert.equal(b.tracking,'1Z3G52C30210586466');assert.equal(b.shipment.same_box_as,'GLP-AAAAAAAAA1');assert.equal(b.shipment.label_url,null,'no second label to print');assert.equal(b.shipment.service,'UPS 2nd Day Air');
  assert.equal(b.ships_with,'GLP-AAAAAAAAA1');assert.equal(a.ships_with,'GLP-BBBBBBBBB2');
- const src=fs.readFileSync(require.resolve('../../netlify/functions/lib/store-email.cjs'),'utf8');assert.match(src,/same box as your order '\+sh\.same_box_as\+', so both orders share this one UPS tracking number/)});
+ const src=fs.readFileSync(require.resolve('../../netlify/functions/lib/store-email.cjs'),'utf8');assert.match(src,/same box as your order '\+sh\.same_box_as\+', so both orders share this one tracking number/)});

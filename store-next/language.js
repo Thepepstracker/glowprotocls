@@ -939,10 +939,18 @@
  "Signed out.": "Sesión cerrada."
 };
  Object.assign(phrases,{"New Product Spotlight": "Nuevos productos destacados", "Discover what’s new": "Descubre las novedades", "Introductory offer": "Oferta de lanzamiento", "New arrival": "Nuevo producto", "Introductory price": "Precio de lanzamiento", "Regular price": "Precio regular", "While supplies last": "Hasta agotar existencias", "One vial · MOTS-C 10 mg · 5-Amino-1MQ 10 mg · NAD+ 100 mg.": "Un vial · MOTS-C 10 mg · 5-Amino-1MQ 10 mg · NAD+ 100 mg."});
+ // Spanish gaps found walking the shop in Spanish on a phone (9 Dec 2026): bag, checkout, pay page and product page.
+ Object.assign(phrases,{"Goes well with your order": "Va bien con tu pedido", "Goes well with": "Va bien con", "One tap to add": "Agrégalo con un toque", "Pairs with research peptides": "Combina con péptidos de investigación", "+ Add": "+ Agregar", "Have a promo code?": "¿Tienes un código promocional?", "Orders with a submitted receipt wait for staff review.": "Los pedidos con comprobante enviado esperan la revisión de nuestro equipo.", "with a free account": "con una cuenta gratis", "Certificate of analysis on our": "Certificado de análisis en nuestra", "Share this product": "Comparte este producto", "What other customers add": "Lo que otros clientes agregan", "For research use only. Not for human or animal use. See our": "Solo para uso en investigación. No apto para uso humano ni animal. Consulta nuestra", "storage and handling guide": "guía de almacenamiento y manejo", "Sign in or create an account": "Inicia sesión o crea una cuenta", "State / territory": "Estado / territorio", "Choose your state": "Elige tu estado"});
  const normalize=s=>String(s).replace(/\s+/g,' ').trim();
  const exact=new Map(Object.entries(phrases).map(([en,es])=>[normalize(en),es]));
  const sentencePrefixes=[...exact].filter(([en])=>en.length>20&&/[.!?]$/.test(en)).sort((a,b)=>b[0].length-a[0].length);
  const rules=[
+  [/^Reservation ends: (.+?)\. Orders with a submitted receipt wait for staff review\.$/,(_,n)=>`La reserva vence: ${n}. Los pedidos con comprobante enviado esperan la revisión de nuestro equipo.`],
+  [/^This order earns ([\d,]+) Glow Points$/,(_,n)=>`Este pedido gana ${n} puntos Glow`],
+  [/^to get them \((\$[\d,.]+) off a later order\) and start climbing the Glow levels\.$/,(_,n)=>`para recibirlos (${n} de descuento en un próximo pedido) y empezar a subir de nivel Glow.`],
+  [/^Add to bag · (\$[\d,.]+)$/,(_,n)=>`Agregar a la bolsa · ${n}`],
+  [/^Free shipping on orders of (\$[\d,.]+) or more, after discounts$/,(_,n)=>`Envío gratis en pedidos de ${n} o más, después de descuentos`],
+  [/^· (\d+) more sizes?$/,(_,n)=>`· ${n} tamaño${n==='1'?'':'s'} más`],
   [/^Save (\$[\d,.]+)$/,(_,n)=>`Ahorra ${n}`],
   [/^View bag \((\d+)\)$/,(_,n)=>`Ver bolsa (${n})`],
   [/^Explore (.+)\.$/,(_,n)=>`Explora ${n}.`],

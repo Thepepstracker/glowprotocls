@@ -43,3 +43,21 @@ test('zaderhealth.com: storefront app, its own policy pages, www to the bare dom
  // Glow is unchanged.
  const g=await fetch(base+'/');assert.match(await g.text(),/referral\.js/);assert.equal((await fetch(base+'/coa.html')).status,200);
 });
+
+// 9 Dec 2026: all 20 merch product pages in the sitemap answered 404 on glowglps.com. The rule that keeps /store-next/merch
+// on its own page also caught every product whose link starts with "merch-".
+test('merch product pages open the storefront; /store-next/merch keeps its own page',()=>{
+ const {publicFile}=require('../../tools/sevalla/server.cjs');
+ assert.equal(publicFile('/store-next/p/merch-glow-bee-tee'),'store-next/index.html');
+ assert.equal(publicFile('/store-next/p/bpc-157'),'store-next/index.html');
+ assert.equal(publicFile('/store-next/merch'),'store-next/merch.html');assert.equal(publicFile('/store-next/merch/'),'store-next/merch.html');
+ assert.equal(publicFile('/store-next/merch.html'),'store-next/merch.html');
+});
+
+test('robots.txt names the sitemap of the site being asked, not the other domain',async t=>{
+ const {createServer}=require('../../tools/sevalla/server.cjs');const server=createServer({apiHandler:async()=>({statusCode:200,headers:{'Content-Type':'application/json'},body:'{"products":[]}'})});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));const base='http://127.0.0.1:'+server.address().port;
+ const get=async host=>(await (await fetch(base+'/robots.txt',{headers:{'x-forwarded-host':host}})).text());
+ const a=await get('glowglps.com');assert.match(a,/Sitemap: https:\/\/glowglps\.com\/sitemap\.xml/);assert.doesNotMatch(a,/glowlabprotocols\.com\/sitemap/);assert.match(a,/User-agent: \*/);
+ const b=await get('glowlabprotocols.com');assert.match(b,/Sitemap: https:\/\/glowlabprotocols\.com\/sitemap\.xml/);
+});

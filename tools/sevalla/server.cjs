@@ -5,7 +5,7 @@ const TYPES={'.webmanifest':'application/manifest+json','.mp3':'audio/mpeg','.ht
 const security={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cache-Control':'no-store'};
 async function body(req,limit){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(new Error('Request too large'),{status:413});chunks.push(chunk)}return Buffer.concat(chunks).toString('utf8')}
 function publicFile(p){
- if(p==='/'||p==='/store-next'||p==='/store-next/'||/^\/store-next\/(?:profile\/[a-z0-9-]+|p\/[a-z0-9-]{1,80}|registry\/[a-z0-9]{10}|unbox\/[A-Za-z0-9._-]{10,40}|[a-z0-9-]+)\/?$/.test(p)&&!p.includes('/merch'))return 'store-next/index.html';
+ if(p==='/'||p==='/store-next'||p==='/store-next/'||/^\/store-next\/(?:profile\/[a-z0-9-]+|p\/[a-z0-9-]{1,80}|registry\/[a-z0-9]{10}|unbox\/[A-Za-z0-9._-]{10,40}|[a-z0-9-]+)\/?$/.test(p)&&!/^\/store-next\/merch\/?$/.test(p))return 'store-next/index.html';
  if(/^\/store-next\/merch\/?$/.test(p))return 'store-next/merch.html';
  const rel=p.replace(/^\//,'');
  if(rel.split('/').some(x=>!x||x.startsWith('.')||x==='..'))return null;
@@ -121,6 +121,8 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   {const vq=url.pathname.match(/^\/v\/(\d{1,6})\/?$/);if(vq){const products=await catalog(),p=products&&products.find(x=>x.id===Number(vq[1]));
    return send(302,'',undefined,{Location:p?'/store-next/p/'+require('../../netlify/functions/lib/shop-extras.cjs').familySlug(p):'/store-next/','Cache-Control':'no-store'})}}
   const siteOrigin=['glowglps.com','www.glowglps.com','glowlabprotocols.com','www.glowlabprotocols.com'].includes(host)?'https://'+host.replace(/^www\./,''):String(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'');
+  // robots.txt names this site's own sitemap (9 Dec 2026: on glowglps.com it pointed search engines at glowlabprotocols.com).
+  if(decoded==='/robots.txt'){let txt;try{txt=(await fs.readFile(path.join(ROOT,'robots.txt'))).toString()}catch{return send(404,'Not found')}return send(200,txt.replace(/https:\/\/(?:www\.)?glowlabprotocols\.com(?=\/(?:sitemap\.xml|llms\.txt))/g,siteOrigin),'text/plain; charset=utf-8',{'Cache-Control':'no-cache'})}
   if(decoded==='/sitemap.xml'){let xml;try{xml=(await fs.readFile(path.join(ROOT,'sitemap.xml'))).toString()}catch{return send(404,'Not found')}const products=await catalog();if(products)xml=require('../../netlify/functions/lib/shop-extras.cjs').sitemapWith(xml,{products,origin:siteOrigin});return send(200,xml,'application/xml',{'Cache-Control':'no-cache'})}
   const productSlug=(decoded.match(/^\/store-next\/p\/([a-z0-9-]{1,80})\/?$/)||[])[1];
   let file=publicFile(decoded);

@@ -98,7 +98,7 @@ async function trackPackage(number,carrier='ups'){return carrier==='ups'&&upsCon
 
 // ---------- customer emails ----------
 const longDate=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'}):''};
-const first=o=>String(o.customer?.name||'').trim().split(/\s+/)[0]||'there';
+const first=o=>emails.greetName(o.customer?.name);
 const cn=o=>CARRIERS[o.shipment?.carrier]?.name||'UPS';
 const itemLines=o=>(o.items||[]).map(i=>`${i.name} × ${i.quantity}`);
 const shipTo=o=>{const c=o.customer||{};return `Shipping to: ${c.name}, ${c.address}, ${c.city}, ${c.state} ${c.zip}`};

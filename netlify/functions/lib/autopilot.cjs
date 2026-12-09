@@ -40,7 +40,7 @@ function dueStep(o,t=now()){if(!collectable(o))return null;const age=t-base(o),s
  if((o.expires||0)<=t+3600)return null;if((o.last_payment_reminder_at||0)>t-20*3600)return null;
  const due=STEPS.filter(x=>age>=x.days*86400).pop();if(!due||sent[due.key])return null;return due}
 // Reminder wording. Shown to the owner in Management before the switch can be turned on.
-function reminderCopy(step,o){const last=!!step?.last,name=o.customer?.name||'there',hold=o.expires?longDate(o.expires):'';
+function reminderCopy(step,o){const last=!!step?.last,name=require('./store-email.cjs').greetName(o.customer?.name),hold=o.expires?longDate(o.expires):'';
  return last?{subject:'Last reminder · your Glow Lab order '+o.id,lines:['Hi '+name+',','We are still holding your order, but we have not received your payment yet.','Order: '+o.id,'Order total: '+money(o.total),(hold?'We will hold it until '+hold+'. After that, the items go back into stock for other customers.':'We will hold it a little longer. After that, the items go back into stock for other customers.'),'Please use your invoice or the payment options on your order page to pay. Once we verify it, your order goes straight into our packing queue.','If you have already paid, please do not pay again. Reply to this email with your payment details so we can find it.','Changed your mind? No problem. Just reply and let us know.']}
  :null}
 function money(c){return '$'+((c||0)/100).toFixed(2)}

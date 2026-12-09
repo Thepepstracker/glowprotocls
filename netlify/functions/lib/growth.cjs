@@ -135,7 +135,7 @@ function nudgeDue(o,ts){const kind=unfinishedKind(o);if(!kind||o.checkout_nudged
  if(age<(kind==='box'?NUDGE.box_after_hours:NUDGE.draft_after_hours)*3600||age>NUDGE.max_hours*3600)return '';
  if(kind==='draft'&&(o.expires||0)&&o.expires<=ts+3*3600)return '';return kind}
 // Customers often type their name in lowercase; the greeting capitalizes it ("judy" → "Judy").
-const firstCap=n=>first(n).toLowerCase().replace(/^./,c=>c.toUpperCase());
+const firstCap=n=>require('./store-email.cjs').greetName(n);
 function checkoutEmail(kind,{name,orderId}){
  if(kind==='box')return{subject:'Your Glow Lab box is still saved for you',title:'Your box is saved.',button:'Finish my subscription',
   lines:['Hi '+firstCap(name)+',','It looks like your Subscribe & save box didn’t finish checking out, so nothing was charged.','Your items are still saved for you. Tap the button below to pick up right where you left off. Your 15% off and free shipping are still there.','If something got in the way, just reply to this email and we’ll help.']};

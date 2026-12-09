@@ -77,3 +77,16 @@ test('routes: owner sees payouts; the Affiliate Manager cannot, but can wake up 
  const again=(await call('/admin/partners/nudge',{ids:['33'],kind:'quiet'},owner)).body;assert.equal(again.sent,0);assert.match(again.skipped[0].why,/nudged 0 days ago/);
  const q=N.content('quiet',{name:'Quinn Quiet'},'https://glowglps.com/store-next/quinn','Q10',['KLOW','GLP-2T']);assert.match(q.subject,/We miss you, Quinn/);assert.ok(q.lines.join(' ').includes('KLOW, GLP-2T'));
  for(const l of [...q.lines,...N.content('starter',{name:'A'},'L','',[]).lines])assert.doesNotMatch(l,/\b(cure|treat|weight loss|heal|dose|inject)/i,'no health claims')});
+
+// 9 Dec 2026: the live Payouts tab showed nothing coming up for Jan 1 while GoAffPro showed commission earned in the last 30 days.
+test('an empty unpaid list never passes quietly when GoAffPro shows commission earned in the last 30 days',async()=>{
+ const keep=TX;
+ await transaction(async s=>{const c=await s.get('integrations','goaffpro_partners');c.affiliates=c.affiliates.map((a,i)=>({...a,commission_30_cents:i?0:39556}));await s.put('integrations','goaffpro_partners',c)});
+ TX=[];await P.unpaid({force:true});let v=await P.adminView();assert.equal(v.lines,0);assert.match(v.warn,/lists no unpaid commission right now, but it shows \$395\.56 earned in the last 30 days/);assert.doesNotMatch(v.warn,/no list of lines/);
+ // GoAffPro answering in another shape (no "transactions" list) is named, not read as "nothing owed".
+ P._setGa(async p=>{if(p.startsWith('/admin/payments/transactions/unpaid'))return{result:[],total:0};throw new Error('unexpected '+p)});
+ await P.unpaid({force:true});v=await P.adminView();assert.match(v.warn,/its answer had no list of lines: result, total/);
+ // With lines to pay there is no warning.
+ P._setGa(async p=>{if(p.startsWith('/admin/payments/transactions/unpaid'))return{transactions:keep.length?keep:[{tx_id:99,affiliate_id:11,amount:5,event_type:'order',entity_type:'order',entity_id:901,created_at:new Date().toISOString()}]};throw new Error('unexpected '+p)});
+ await P.unpaid({force:true});v=await P.adminView();assert.equal(v.warn,'');assert.ok(v.lines>0);
+});

@@ -36,7 +36,7 @@ async function unpaid({force=false}={}){
  const c=await transaction(s=>s.get('integrations','aff_unpaid'));if(c&&!force&&c.at>now()-CACHE_FRESH)return c;
  try{const d=await ga('/admin/payments/transactions/unpaid?upto='+encodeURIComponent(new Date().toISOString()));
   const tx=(Array.isArray(d&&d.transactions)?d.transactions:[]).slice(0,5000).map(x=>({tx_id:Number(x.tx_id),gid:String(x.affiliate_id),cents:cents(x.amount),event:String(x.event_type||'').slice(0,40),entity:String(x.entity_type||'').slice(0,30),entity_id:x.entity_id!=null?String(x.entity_id):'',number:String(x.metadata&&(x.metadata.order_number||x.metadata.number)||'').slice(0,40),created:Math.floor(Date.parse(x.created_at)/1000)||0})).filter(x=>Number.isSafeInteger(x.tx_id)&&x.gid);
-  const out={id:'aff_unpaid',at:now(),tx};await transaction(s=>s.put('integrations','aff_unpaid',out));return out}
+  const out={id:'aff_unpaid',at:now(),tx,seen:{keys:Object.keys(d||{}).slice(0,12),raw:Array.isArray(d&&d.transactions)?d.transactions.length:null}};await transaction(s=>s.put('integrations','aff_unpaid',out));return out}
  catch(e){if(c)return{...c,error:'GoAffPro could not be reached just now. Showing the last copy.'};throw Object.assign(new Error('GoAffPro did not answer for payouts: '+String(e.message||e).slice(0,120)),{status:502})}}
 const delivered=o=>!!(o.delivery?.delivered||o.delivery?.state==='delivered'||o.track?.state==='delivered');
 // One commission line → pay now, or wait (with why).
@@ -126,7 +126,11 @@ async function choose(s,a,b){const method=b.method==='cash'?'cash':'points';cons
 // ---- Management (owner and full staff; never the Affiliate Manager) ----
 async function adminView(t=now()){const x=await load(t),list=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t});
  const hist=x.history.sort((a,b)=>b.created-a.created);
- return{next:nextPayout(t),updated:x.u.at,error:x.u.error||'',cash_min_cents:CASH_MIN,pts_per_dollar:PTS_PER_DOLLAR,
+ // An empty list must never pass quietly (9 Dec 2026): Payouts showed nothing coming up for Jan 1 while GoAffPro's own figures
+ // showed commission earned in the last 30 days. Say so, with what GoAffPro actually answered, so it is checked before the 1st.
+ const earned30=(x.cache.affiliates||[]).reduce((n,a)=>n+(a.commission_30_cents||0),0),lines=(x.u.tx||[]).length,seen=x.u.seen||null;
+ const warn=!x.u.error&&!lines&&earned30>0?'GoAffPro lists no unpaid commission right now, but it shows '+money(earned30)+' earned in the last 30 days. Open GoAffPro → Payments and check before the 1st'+(seen&&seen.raw===null?' (its answer had no list of lines: '+(seen.keys.join(', ')||'empty')+')':'')+'.':'';
+ return{next:nextPayout(t),updated:x.u.at,error:x.u.error||'',warn,lines,earned_30_cents:earned30,cash_min_cents:CASH_MIN,pts_per_dollar:PTS_PER_DOLLAR,
   upcoming:list.filter(r=>r.due_cents>0||r.waiting_cents>0).map(r=>({gid:r.gid,name:r.name+(r.preview?' (preview month)':''),preview:!!r.preview,email:r.email,due_cents:r.due_cents,waiting_cents:r.waiting_cents,method:r.method,via:VIA[r.via]||'',handle:r.handle,points:r.points,points_value_cents:r.points_value_cents,cash_ok:r.cash_ok,chose:r.chose})),
   to_send:hist.filter(r=>r.status==='to_send').map(r=>({id:r.id,name:r.name,cents:r.due_cents,via:VIA[r.via]||'',handle:r.handle,month:r.month})),
   needs_look:hist.filter(r=>r.status==='failed'||r.goaffpro_error&&!r.goaffpro_at).map(r=>({id:r.id,name:r.name,cents:r.due_cents,error:r.error||r.goaffpro_error})),
@@ -139,4 +143,4 @@ async function adminRoute(path,body,method,who,isOwner){
  if(path==='/admin/partners/payouts/refresh'){await unpaid({force:true});return adminView()}
  fail('Endpoint not found.',404)}
 
-module.exports={run,retryGoAffPro,markSent,plan,judge,partnerView,adminRoute,adminView,choose,nextPayout,pointsFor,pointsValue,handleOk,CASH_MIN,PTS_PER_DOLLAR,_setGa:f=>{gaHook=f}};
+module.exports={unpaid,run,retryGoAffPro,markSent,plan,judge,partnerView,adminRoute,adminView,choose,nextPayout,pointsFor,pointsValue,handleOk,CASH_MIN,PTS_PER_DOLLAR,_setGa:f=>{gaHook=f}};
