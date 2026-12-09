@@ -267,3 +267,21 @@ test('first person only: never "Jonah will…" about himself, and never "persona
  const b=decoded(sent[sent.length-1].raw).body.split('\n\n').slice(0,2).join('\n\n');
  assert.match(b,/I will take a look for you/);assert.match(b,/I'm looking into this as well/);assert.match(b,/I'm checking the box today/);
  assert.ok(!/Jonah|personally/.test(b),'no third person, no "personally": '+b)});
+
+// 9 Dec 2026: 32 of 40 replies were handed to Jonah and nothing tracked whether he followed up.
+test('Waiting on you: one row per customer, oldest first, until Done; done hand-offs stop counting as "asked again"',async()=>{
+ const T=Math.floor(Date.now()/1000);
+ await transaction(async s=>{for(const r of await s.list('inbox_replies'))await s.delete?.('inbox_replies',r.id);
+  const put=(id,to,name,at,extra={})=>s.put('inbox_replies',id,{id,to,name,at,day:'x',status:'sent',needs_jonah:true,reason:'Check on '+id,orders:['GLP-'+id.toUpperCase()],...extra});
+  await put('w1','fay@example.com','Fay J',T-3*86400);await put('w2','fay@example.com','Fay J',T-3600,{reason:'Cloudy BAC water'});
+  await put('w3','dev@example.com','Devan K',T-2*86400,{status:'held'});await put('w4','old@example.com','Old One',T-30*86400);
+  await s.put('inbox_replies','w5',{id:'w5',to:'ok@example.com',name:'Fine',at:T,day:'x',status:'sent',needs_jonah:false})});
+ const w=inbox.waitingOf(await transaction(s=>s.list('inbox_replies'))).filter(x=>/example\.com$/.test(x.to));
+ assert.deepEqual(w.map(x=>x.to),['fay@example.com','dev@example.com'],'oldest first; 30-day-old and no-need rows left out');
+ assert.equal(w[0].n,2);assert.equal(w[0].reasons[0].text,'Cloudy BAC water','newest reason first');assert.equal(w[1].reasons[0].held,true);
+ const owner=(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD})).headers['Set-Cookie'].split(';')[0];
+ const r=await call('/admin/inbox/done',{to:'FAY@example.com'},owner);assert.equal(r.status,200);
+ assert.ok(!r.body.waiting.some(x=>x.to==='fay@example.com'),'both of Fay\'s rows are closed');assert.ok(r.body.waiting.some(x=>x.to==='dev@example.com'));
+ const rows=await transaction(s=>s.list('inbox_replies'));assert.ok(rows.find(x=>x.id==='w1').done_at&&rows.find(x=>x.id==='w2').done_at);assert.ok(!rows.find(x=>x.id==='w3').done_at);
+ await assert.rejects(call('/admin/inbox/done',{to:''},owner),/Whose/);
+});

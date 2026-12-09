@@ -92,11 +92,14 @@ function readShippo(t){
 let shippoTrack=(c,n)=>require('./shippo.cjs').track(c,n);
 const shippoReady=()=>!!process.env.SHIPPO_API_TOKEN;
 const trackingReady=()=>upsConfigured()||shippoReady();
-async function trackPackage(number){return upsConfigured()?upsTrack(number):readShippo(await shippoTrack('ups',number))}
+// USPS boxes are followed too (9 Dec 2026): 22 USPS orders never got an arriving or delivered email and showed "in transit"
+// in Management for weeks after USPS delivered them. UPS's own API only knows UPS; Shippo reads both.
+async function trackPackage(number,carrier='ups'){return carrier==='ups'&&upsConfigured()?upsTrack(number):readShippo(await shippoTrack(carrier,number))}
 
 // ---------- customer emails ----------
 const longDate=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'}):''};
 const first=o=>String(o.customer?.name||'').trim().split(/\s+/)[0]||'there';
+const cn=o=>CARRIERS[o.shipment?.carrier]?.name||'UPS';
 const itemLines=o=>(o.items||[]).map(i=>`${i.name} × ${i.quantity}`);
 const shipTo=o=>{const c=o.customer||{};return `Shipping to: ${c.name}, ${c.address}, ${c.city}, ${c.state} ${c.zip}`};
 const viewLink=o=>emails.viewLink(o);
@@ -108,11 +111,11 @@ function send(s,o,id,kind,subject,title,lines,stage=null){
 function queueEta(s,o,d){
  const date=longDate(d.scheduled_date),changed=!!o.delivery?.emailed_date&&o.delivery.emailed_date!==d.scheduled_date;
  return send(s,o,'order-eta-'+o.id+'-'+d.scheduled_date,'order_delivery_date',(changed?'New delivery date: ':'Arriving ')+date+' · Glow Lab '+o.id,
-  changed?`UPS has a new delivery date: ${date}.`:`UPS says your package will arrive ${date}.`,
-  ['Hi '+first(o)+',',changed?`UPS changed the delivery date for order ${o.id}. It was ${longDate(o.delivery.emailed_date)}.`:`Good news: UPS gave your package for order ${o.id} a delivery date.`,'Delivery date: '+date+(d.window?' ('+d.window+')':''),...trackingLines(o.shipment),shipTo(o),'UPS can change this date. If it does, we will email you the new one.'],2);
+  changed?`${cn(o)} has a new delivery date: ${date}.`:`${cn(o)} says your package will arrive ${date}.`,
+  ['Hi '+first(o)+',',changed?`${cn(o)} changed the delivery date for order ${o.id}. It was ${longDate(o.delivery.emailed_date)}.`:`Good news: ${cn(o)} gave your package for order ${o.id} a delivery date.`,'Delivery date: '+date+(d.window?' ('+d.window+')':''),...trackingLines(o.shipment),shipTo(o),cn(o)+' can change this date. If it does, we will email you the new one.'],2);
 }
-const queueOut=(s,o,d)=>send(s,o,'order-out-'+o.id,'order_out_for_delivery','Out for delivery today · Glow Lab '+o.id,'Your package is out for delivery today.',['Hi '+first(o)+',',`UPS has your package for order ${o.id} on the truck for delivery today${d.window?', '+d.window:''}.`,...trackingLines(o.shipment),shipTo(o)],3);
-const queueDelivered=(s,o,d)=>send(s,o,'order-delivered-'+o.id,'order_delivered','Delivered · Glow Lab '+o.id,'Your package was delivered.',['Hi '+first(o)+',',`UPS delivered your package for order ${o.id}${d.delivered_date?' on '+longDate(d.delivered_date):''}${d.delivered_time?' at '+d.delivered_time:''}.`,...(d.delivered_location?['Left at: '+d.delivered_location]:[]),...trackingLines(o.shipment),'Can’t find it? Reply to this email and we will help right away.'],4);
+const queueOut=(s,o,d)=>send(s,o,'order-out-'+o.id,'order_out_for_delivery','Out for delivery today · Glow Lab '+o.id,'Your package is out for delivery today.',['Hi '+first(o)+',',`${cn(o)} has your package for order ${o.id} on the truck for delivery today${d.window?', '+d.window:''}.`,...trackingLines(o.shipment),shipTo(o)],3);
+const queueDelivered=(s,o,d)=>send(s,o,'order-delivered-'+o.id,'order_delivered','Delivered · Glow Lab '+o.id,'Your package was delivered.',['Hi '+first(o)+',',`${cn(o)} delivered your package for order ${o.id}${d.delivered_date?' on '+longDate(d.delivered_date):''}${d.delivered_time?' at '+d.delivered_time:''}.`,...(d.delivered_location?['Left at: '+d.delivered_location]:[]),...trackingLines(o.shipment),'Can’t find it? Reply to this email and we will help right away.'],4);
 
 // Decide what is new since the last check and queue at most the emails that are now true.
 async function applyUps(s,o,d){
@@ -135,13 +138,19 @@ function nextCheck(o,d){
  if(d.state==='delivered')return null;
  const today=todayET();
  if(d.state==='out_for_delivery'||d.scheduled_date===today)return now()+15*60;
+ // A label over 10 days old with no delivery yet is looked at every 6 hours, so slow boxes don't crowd out today's.
+ if((o.shipment?.label_created_at||0)<now()-10*86400)return now()+6*3600;
  if(!d.scheduled_date)return now()+20*60;
  return now()+60*60;
 }
-const trackable=o=>o?.is_test===false&&o.status==='shipped'&&o.shipment?.carrier==='ups'&&!!o.shipment.tracking&&!o.delivery?.delivered&&(o.shipment.label_created_at||0)>now()-30*86400;
+// Followed until delivered, for 60 days (was 30: boxes labeled 33 to 36 days before tracking began on 5 Dec were never
+// looked at again and read "in transit" forever. UPS showed one of them delivered on 6 Nov).
+const TRACK_DAYS=60;
+const followed=o=>o?.shipment?.carrier==='ups'||(o?.shipment?.carrier==='usps'&&shippoReady());
+const trackable=o=>o?.is_test===false&&o.status==='shipped'&&followed(o)&&!!o.shipment.tracking&&!o.delivery?.delivered&&(o.shipment.label_created_at||0)>now()-TRACK_DAYS*86400;
 async function refreshOne(id){
  const o=await transaction(s=>s.get('orders',id));if(!trackable(o))return{status:'skipped'};
- let d;try{d=await trackPackage(o.shipment.tracking)}catch(e){await transaction(async s=>{const c=await s.get('orders',id);if(c){c.delivery={...(c.delivery||{}),error:e.message,next_check:now()+30*60,checked_at:now()};await s.put('orders',id,c)}});return{status:'error',message:e.message}}
+ let d;try{d=await trackPackage(o.shipment.tracking,o.shipment.carrier)}catch(e){await transaction(async s=>{const c=await s.get('orders',id);if(c){c.delivery={...(c.delivery||{}),error:e.message,next_check:now()+30*60,checked_at:now()};await s.put('orders',id,c)}});return{status:'error',message:e.message}}
  let jobs=[];
  await transaction(async s=>{const c=await s.get('orders',id);if(!trackable(c)||c.shipment.tracking!==o.shipment.tracking)return;jobs=await applyUps(s,c,d);c.delivery.error='';c.delivery.next_check=nextCheck(c,d);await s.put('orders',id,c)});
  for(const j of jobs)await emails.safeDispatch(j);

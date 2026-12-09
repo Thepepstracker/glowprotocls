@@ -119,6 +119,23 @@ test('without UPS keys, Shippo tracking runs the same emails; old facts are save
  const x=await get(old.id);assert.equal(x.delivery.delivered,true);assert.match(x.delivery.quiet,/before tracking/);
  delete process.env.SHIPPO_API_TOKEN;
 });
+// 9 Dec 2026: USPS boxes and boxes labeled over 30 days ago were never looked at, so Management read "in transit" for
+// packages the carrier delivered weeks before, and USPS customers got no arriving or delivered email.
+test('USPS boxes and labels up to 60 days old are followed until delivered; emails name the right carrier',async()=>{
+ process.env.SHIPPO_API_TOKEN='shippo_live_fixturetokenfixturetoken';
+ const S=t=>Math.floor(Date.now()/1000)+t;let answer,asked=[];tracker._setShippoTrack(async(c,n)=>{asked.push(c+':'+n);return answer});
+ const o=await paidOrder();fakeNet(()=>[label(o)]);await shipping.syncShipments();
+ await transaction(async s=>{const c=await s.get('orders',o.id);c.shipment={...c.shipment,carrier:'usps',carrier_name:'USPS',tracking:'9305520845500020417510',label_created_at:S(-40*86400)};c.delivery={next_check:0};await s.put('orders',o.id,c)});
+ assert.equal(tracker.trackable(await get(o.id)),true,'USPS, 40 days old, not delivered: still followed');
+ sent=[];answer={state:'in_transit',status:'TRANSIT',details:'In transit',eta:S(86400),last_at:S(-3600)};await tracker.refreshDue(8);
+ assert.ok(asked.includes('usps:9305520845500020417510'),'Shippo is asked as USPS');assert.equal(sent.length,1);assert.match(sent[0].text||sent[0].html||JSON.stringify(sent[0]),/USPS says your package will arrive/);
+ let x=await get(o.id);assert.ok(x.delivery.next_check>=S(5*3600),'an old label is looked at every 6 hours, not every 20 minutes');
+ await transaction(async s=>{const c=await s.get('orders',o.id);c.delivery.next_check=0;await s.put('orders',o.id,c)});
+ answer={state:'delivered',status:'DELIVERED',details:'Delivered',delivered_at:S(-9*86400),last_at:S(-9*86400)};sent=[];await tracker.refreshDue(8);
+ x=await get(o.id);assert.equal(x.delivery.state,'delivered');assert.equal(sent.length,0,'delivered days ago: saved quietly');assert.equal(tracker.trackable(x),false,'delivered: no more checks');
+ await transaction(async s=>{const c=await s.get('orders',o.id);c.delivery={};c.shipment.label_created_at=S(-61*86400);await s.put('orders',o.id,c)});assert.equal(tracker.trackable(await get(o.id)),false,'past 60 days: stops');
+ delete process.env.SHIPPO_API_TOKEN;
+});
 test('Shippo answers are read into the same plain states',()=>{
  assert.equal(tracker.readShippo({state:'in_transit',sub:'out_for_delivery'}).state,'out_for_delivery');
  assert.equal(tracker.readShippo({state:'in_transit',details:'Out For Delivery Today'}).state,'out_for_delivery');

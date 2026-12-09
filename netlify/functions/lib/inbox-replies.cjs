@@ -232,7 +232,7 @@ const REVIEW=`You are the final check on an email reply that Glow Lab Protocols 
 Check every one of these:
 1. Every fact in the draft (order numbers, items, dates, status, tracking, links, prices, policies) appears in the facts given. Nothing is invented or guessed.
 2. It answers every question the customer asked that the facts can answer, with the short explanation the facts support, in this one email. "I'll check" is only for a part the facts can't answer; if the draft says it for something the facts do answer, fix it.
-3. It promises nothing we can't promise (no refunds, re-ships, replacements, discounts, delivery dates or times that aren't in the facts), except exactly what is listed under PROMISES YOU MAY MAKE and what ACTIONS ALREADY DONE shows was really done (a replacement shipped, an add-on with its payment link). It may also say we are getting a wrong or missing item out to them (no date) when that item is on their shipped order in the facts and needs_jonah is set. If an action came back needs_jonah or not ok, the draft must NOT say it was done.
+3. It promises nothing we can't promise (no refunds, re-ships, replacements, discounts, delivery dates or times that aren't in the facts), except exactly what is listed under PROMISES YOU MAY MAKE and what ACTIONS ALREADY DONE shows was really done (a replacement shipped, an add-on with its payment link). It may also say we are getting a wrong or missing item out to them (no date) when that item is on their shipped order in the facts and needs_jonah is set. When needs_jonah is set it may also say "I'm looking into this and will get back to you today" (or "first thing tomorrow"): that is our standard line, not an invented time, so leave it. If an action came back needs_jonah or not ok, the draft must NOT say it was done.
 4. No dosing, use, injection, reconstitution, health, medical, weight-loss or anti-aging content. No other brands.
 5. It never calls Glow Lab small, little, a family business or a startup, and never mentions our location.
 6. It is written by Jonah in the first person (I / me / my; "we" for the shop). It never mentions Jonah by name or as "he", and never uses the word "personally". Fix any line that does ("Jonah will take a look" → "I'll take a look").
@@ -359,17 +359,18 @@ async function push(title,body){try{await require('./web-push.cjs').sendAll({tit
 // 8 PM Eastern, once a day: what the replier and the chat did today, and what still needs Jonah.
 async function summary({t=now(),force=false}={}){const h=etHour(t),day=etDay(t);if(!force&&h<20)return{status:'not_yet'};
  const claim=await transaction(async s=>{const r=(await s.get('integrations','inbox_summary'))||{id:'inbox_summary'};if(!force&&r.day===day)return false;r.day=day;r.at=now();await s.put('integrations','inbox_summary',r);return true});if(!claim)return{status:'sent_already'};
- const {log,chats}=await transaction(async s=>({log:(await s.list(LOG)).filter(r=>r.day===day),chats:(await s.list('chat_handoffs')).filter(c=>etDay(c.created||0)===day)}));
+ const {log,older,chats}=await transaction(async s=>{const all=await s.list(LOG);return{log:all.filter(r=>r.day===day),older:waitingOf(all.filter(r=>r.day!==day),t),chats:(await s.list('chat_handoffs')).filter(c=>etDay(c.created||0)===day)}});
  const acts=await require('./customer-actions.cjs').today(t).catch(()=>[]);
- const sent=log.filter(r=>r.status==='sent'),held=log.filter(r=>r.status==='held'),quiet=log.filter(r=>r.status==='no_reply'),need=log.filter(r=>r.needs_jonah);
+ const sent=log.filter(r=>r.status==='sent'),held=log.filter(r=>r.status==='held'),quiet=log.filter(r=>r.status==='no_reply'),need=log.filter(r=>r.needs_jonah&&!r.done_at);
  const reps=acts.filter(a=>a.kind==='replacement'&&a.ok),adds=acts.filter(a=>a.kind==='addon'&&a.ok&&a.status!=='removed'),notDone=acts.filter(a=>!a.ok);
- if(!log.length&&!acts.length&&!chats.length)return{status:'nothing_today'};
+ if(!log.length&&!acts.length&&!chats.length&&!older.length)return{status:'nothing_today'};
  const nm=r=>(r.name||r.to||r.email||'').split(' ')[0]||'Someone';
  const lines=['Today: '+sent.length+' buyer email'+(sent.length===1?'':'s')+' answered'+(quiet.length?', '+quiet.length+' only said thanks (no reply needed)':'')+(held.length?', '+held.length+' held as Gmail drafts':'')+'.'];
  if(reps.length)lines.push('','Replacement boxes sent by themselves:',...reps.map(a=>'• '+a.order_id+' ('+(a.source==='chat'?'chat':'email')+'): '+(a.items||[]).join(', ')+' · '+(a.tracking||'')+(a.note?' · '+a.note:'')));
  if(adds.length)lines.push('','Added to orders:',...adds.map(a=>'• '+a.order_id+': '+(a.items||[]).join(', ')+(a.status==='paid'?' · paid':a.status==='waiting'?' · waiting for payment':'')));
  const needs=[...need.map(r=>'• '+nm(r)+' ('+r.to+'): '+(r.reason||'needs a look')),...notDone.map(a=>'• '+a.email+' · '+a.order_id+': not done by itself: '+a.why),...chats.filter(c=>c.status==='open').map(c=>'• Website chat, '+c.name+' ('+c.email+'): '+String(c.question).slice(0,140))];
- lines.push('',needs.length?'Still needs you ('+needs.length+'):':'Nothing is waiting on you.',...needs);
+ lines.push('',needs.length?'Still needs you ('+needs.length+'):':older.length?'Nothing new is waiting on you today.':'Nothing is waiting on you.',...needs);
+ if(older.length)lines.push('','Still open from earlier days ('+older.length+'). Tap Done in Management when each is handled:',...older.slice(0,25).map(w=>'• '+((w.name||w.to).split(' ')[0]||'Someone')+' ('+w.to+'), since '+new Date(w.first_at*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'})+': '+w.reasons[0].text.slice(0,160)));
  try{const emails=require('./store-email.cjs');if(!emails.configuration().ready)return{status:'email_off'};
   const jobs=await transaction(async s=>{const out=[];for(const to of emails.alertRecipients()){const id=await emails.enqueue(s,{id:'inbox-summary-'+day+'-'+sha(to).slice(0,12),kind:'staff_alert',to,subject:'Glow inbox today: '+sent.length+' answered'+(needs.length?', '+needs.length+' need you':''),content:emails.template('Today in the Glow inbox',lines,origin()+'/store-next/admin','Open Management')});if(id)out.push(id)}return out});
   for(const j of jobs)await emails.safeDispatch(j)}catch(e){console.error('Inbox summary failed.',{message:String(e&&e.message||e).slice(0,160)})}
@@ -436,7 +437,7 @@ async function run({limit=6,t=now()}={}){
   const sig=await signature(conn);
   const raw=mime({from:me,to:from,subject:subject.replace(/[\r\n]/g,' ').slice(0,200),inReplyTo:msgId,references:refs.slice(-900),text:check.body+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''),html:bodyHtml(check.body,sig)});
   // Asked again about something already waiting on Jonah: say so in his alert, so it moves up.
-  const again=log.some(r=>r.to===from&&r.needs_jonah&&r.at>t-3*86400);
+  const again=log.some(r=>r.to===from&&r.needs_jonah&&!r.done_at&&r.at>t-3*86400);
   if(check.action==='hold'){
    // The final check would not send it: saved as a Gmail draft in the thread for Jonah to fix and send.
    const d=await gmail(conn,'/drafts',{method:'POST',body:{message:{threadId:m.threadId,raw}}});
@@ -472,9 +473,17 @@ async function preview({skip=0,count=2}={}){const conn=await transaction(s=>s.ge
  return{previews:out,next_skip:skip+out.length,model:modelOff===etDay(t)?fallbackModel():model()}}
 async function prune(t=now()){await transaction(async s=>{for(const r of await s.list(SEEN))if(r.at<t-10*86400)await s.remove(SEEN,r.id);const log=(await s.list(LOG)).sort((a,b)=>b.at-a.at);for(const r of log.slice(400))await s.remove(LOG,r.id)})}
 
+// Waiting on you (9 Dec 2026): 32 of the last 40 replies told a customer "I'm looking into this" and handed it to Jonah, and
+// nothing kept track of whether he had. One row per customer, oldest first, until he taps Done. 21 days.
+const WAIT_DAYS=21;
+function waitingOf(log,t=now()){const by=new Map();for(const r of log){if(!r.needs_jonah||r.done_at||!r.to||(r.at||0)<t-WAIT_DAYS*86400)continue;const k=String(r.to).toLowerCase(),w=by.get(k)||{to:r.to,name:r.name||'',n:0,at:0,first_at:r.at,reasons:[],orders:[]};
+  w.n++;if(r.at>w.at){w.at=r.at;w.name=r.name||w.name}w.first_at=Math.min(w.first_at,r.at);w.reasons.push({at:r.at,text:String(r.reason||'Needs your follow-up.').slice(0,300),held:r.status==='held'});for(const o of r.orders||[])if(!w.orders.includes(o))w.orders.push(o);by.set(k,w)}
+ return [...by.values()].map(w=>({...w,reasons:w.reasons.sort((a,b)=>b.at-a.at).slice(0,3),orders:w.orders.slice(0,6)})).sort((a,b)=>a.first_at-b.first_at)}
+async function markDone(to,by='owner'){const k=String(to||'').trim().toLowerCase();if(!k)bad('Whose follow-up is done?',400);
+ return transaction(async s=>{let n=0;for(const r of await s.list(LOG)){if(!r.needs_jonah||r.done_at||String(r.to||'').toLowerCase()!==k)continue;r.done_at=now();r.done_by=by;await s.put(LOG,r.id,r);n++}return n})}
 async function view(){return transaction(async s=>{const c=await s.get('integrations',CONN);const log=(await s.list(LOG)).sort((a,b)=>b.at-a.at);const today=etDay(now());
- const n=await notes(s);return{facts:n.facts,promises:n.promises,google_ready:!!(clientId()&&clientSecret()),claude_ready:!!String(process.env.ANTHROPIC_API_KEY||'').trim(),inbox:inboxEmail(),connected:!!c,email:c?.email||'',connected_at:c?.connected||0,broken:c?.broken?c.broken_why||'Connect Gmail again.':'',today:log.filter(r=>r.day===today&&r.status!=='no_reply').length,daily_max:dailyMax(),
-  replies:log.slice(0,40).map(r=>({at:r.at,to:r.to,name:r.name,subject:r.subject,question:r.question,reply:r.reply,status:r.status||'sent',needs_jonah:!!r.needs_jonah,reason:r.reason||'',fixed_by_check:!!r.fixed_by_check,problems:r.problems||[],orders:r.orders||[],actions:r.actions||[],...(r.photos?{photos:r.photos}:{}),...(r.photos_unread?{photos_unread:r.photos_unread}:{})}))}})}
+ const n=await notes(s);return{facts:n.facts,promises:n.promises,google_ready:!!(clientId()&&clientSecret()),claude_ready:!!String(process.env.ANTHROPIC_API_KEY||'').trim(),inbox:inboxEmail(),connected:!!c,email:c?.email||'',connected_at:c?.connected||0,broken:c?.broken?c.broken_why||'Connect Gmail again.':'',today:log.filter(r=>r.day===today&&r.status!=='no_reply').length,daily_max:dailyMax(),waiting:waitingOf(log),
+  replies:log.slice(0,40).map(r=>({at:r.at,to:r.to,name:r.name,subject:r.subject,question:r.question,reply:r.reply,status:r.status||'sent',needs_jonah:!!r.needs_jonah,done:!!r.done_at,reason:r.reason||'',fixed_by_check:!!r.fixed_by_check,problems:r.problems||[],orders:r.orders||[],actions:r.actions||[],...(r.photos?{photos:r.photos}:{}),...(r.photos_unread?{photos_unread:r.photos_unread}:{})}))}})}
 
 async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/inbox'))return null;
  const sid=await transaction(s=>session(s,h));const rec=await transaction(s=>s.get('sessions',sid));if(rec?.staff_id)bad('Only the owner can see and change buyer email replies.',403);
@@ -485,7 +494,8 @@ async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/i
  if(path==='/admin/inbox/finish')return ok({...await connectFinish(body),...await view()});
  if(path==='/admin/inbox/disconnect'){await disconnect();return ok(await view())}
  if(path==='/admin/inbox/settings'){await saveNotes(body);return ok(await view())}
+ if(path==='/admin/inbox/done'){await markDone(body.to);return ok(await view())}
  if(path==='/admin/inbox/preview')return ok(await preview({skip:Math.max(0,Math.min(40,Number(body.skip)||0)),count:Number(body.count)||2}));
  bad('Not found.',404)}
 
-module.exports={_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}}};
+module.exports={waitingOf,markDone,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}}};
