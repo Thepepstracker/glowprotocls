@@ -65,7 +65,7 @@ async function accountView(s,a){
  const early=perks.includes('early')?(await s.list('products')).filter(p=>p.active&&(p.brand||'glow')==='glow'&&Number(p.members_early_until)>t).map(p=>({id:p.id,name:p.name,until:p.members_early_until})):[];
  const next=m.perks_saved_at?m.perks_saved_at+CHANGE_EVERY:null;
  return{on:true,member:{email:m.email,name:m.name||'',level:m.level,level_name:LEVEL_NAME[m.level],limit,perks,perks_saved_at:m.perks_saved_at||null,next_change_at:next,can_change:!next||t>=next,confirmed_at:m.confirmed_at,good_until:m.good_until},
-  perks:perkList(cfg,m.level),discount_pct:cfg.discount_pct,saved:{total:discount+shipping,discount,shipping},ship:{picked:perks.includes('ship'),min,count,next_free:(count+1)%2===0},extra_points:extra,early};
+  perks:perkList(cfg,m.level),discount_pct:cfg.discount_pct,...(m.level==='vip'?{call:{url:cfg.vip_call_url||'',month_label:new Date().toLocaleDateString('en-US',{month:'long',timeZone:'America/New_York'})}}:{}),skool_url:'https://www.skool.com/glow-lab-inner-circle-2611',saved:{total:discount+shipping,discount,shipping},ship:{picked:perks.includes('ship'),min,count,next_free:(count+1)%2===0},extra_points:extra,early};
 }
 async function audit(s,action,id=''){const log=await s.get('audit','log')||[];log.push({created:now(),action,order_id:id});await s.put('audit','log',log.slice(-250))}
 async function savePerks(s,a,list){
@@ -176,6 +176,8 @@ async function adminRoute(path,body,method,{transaction,sid,audit:storeAudit}){
   if(path==='/admin/members/settings'){const cfg=await config(s),next={...cfg};
    if(body.enabled!==undefined){if(typeof body.enabled!=='boolean')fail('Choose on or off.');next.enabled=body.enabled}
    if(body.discount_pct!==undefined){if(!Number.isSafeInteger(body.discount_pct)||body.discount_pct<1||body.discount_pct>50)fail('Member discount must be a whole number from 1 to 50.');next.discount_pct=body.discount_pct}
+   // VIP monthly 1-on-1 with Heather (10 Dec 2026): the booking link (Calendly) shown in a VIP's account. https only.
+   if(body.vip_call_url!==undefined){const u=String(body.vip_call_url||'').trim();if(u&&!/^https:\/\/[^\s<>"']{4,300}$/.test(u))fail('Paste the full booking link, starting with https://');next.vip_call_url=u}
    if(body.ship_min_vip!==undefined)next.ship_min_vip=cents(body.ship_min_vip,100000);if(body.ship_min_premium!==undefined)next.ship_min_premium=cents(body.ship_min_premium,100000);
    next.changed_at=t;next.changed_by='owner';await s.put('integrations','members',next);
    if(next.enabled!==cfg.enabled)await log(s,'members_switch_'+(next.enabled?'on':'off'));else await log(s,'members_settings_saved');return adminView(s,owner)}

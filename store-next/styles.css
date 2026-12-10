@@ -1941,3 +1941,11 @@ small.ships-later{font-size:12px}
 .pm-book-sales{list-style:none;padding:0;margin:4px 0}.pm-book-sales li{padding:6px 0;border-top:1px solid var(--line)}.pm-book-sales small{color:var(--muted)}
 .ia-copied{margin:8px 0 4px}#ia-root h3{margin:20px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#ia-root h3 select{font-size:16px}
 .ia-switch{display:flex;flex-direction:column;gap:6px;border:1px solid #e7cf8f;background:var(--panel,#fff);border-radius:12px;padding:14px;margin:6px 0 14px}.ia-switch.ok{border-color:#9bd3a4}.ia-switch span{color:var(--muted);font-size:14px}
+/* Skool members (10 Dec 2026): Premium's own look, VIP monthly peptide + 1-on-1 */
+.sk-card-premium{background:linear-gradient(135deg,#5b2d3a 0%,#8a4b5c 55%,#b97c86 100%)}.sk-card-premium:after{border-color:rgba(255,226,214,.4)}.sk-card-premium .sk-eyebrow{color:#ffd9c9}
+.sk-gift-month{display:flex;flex-direction:column;gap:6px;border:1px solid #e7cf8f;background:#fffaf0;border-radius:14px;padding:14px;margin:10px 0}.sk-gift-month.done{border-color:#9bd3a4;background:#f3fbf4}.sk-gift-month span{color:var(--muted);font-size:14px}
+.sk-gift-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}.sk-gift-acts button{flex:1 1 180px}
+.sk-gift-bag-tick{display:flex;gap:10px;align-items:flex-start;border:1px solid #e7cf8f;background:#fffaf0;border-radius:12px;padding:12px;margin:0 0 12px;font-size:15px}.sk-gift-bag-tick input{width:22px;height:22px;flex:0 0 auto;margin-top:2px}
+.sk-call .button,.sk-up .button{display:inline-block;margin-top:6px}.sk-up ul{margin:6px 0 4px;padding-left:20px}.sk-call-url{grid-column:1/-1}.sk-call-url input{font-size:16px}
+.gc-chip-prem{background:linear-gradient(135deg,#ffd9c9,#d79a8f);color:#3b1820;border-color:#ffd9c9}.gc.gc-prem{box-shadow:0 0 0 2px #d79a8f,0 16px 36px rgba(91,45,58,.28)}
+.sk-call a.button,.sk-up a.button{display:inline-block;background:#1b1b1b;color:#fff;padding:13px 20px;border-radius:12px;text-decoration:none;font-weight:600;text-align:center}.sk-up a.button.secondary{background:#fff;color:#1b1b1b;border:1px solid #1b1b1b}

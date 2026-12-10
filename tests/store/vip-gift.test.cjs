@@ -57,11 +57,13 @@ test('the first box gets the pick at $0: same price, one stock taken, nothing ab
 test('every repeat box gets it too, and if her pick sells out the box still goes with a note for the team',async()=>{
  const x=(await transaction(s=>s.list('subscriptions'))).find(s=>s.customer.email===people.vip.email);
  await transaction(async s=>{const y=await s.get('subscriptions',x.id);y.status='active';y.deliveries=1;y.orders=[y.first_order];await s.put('subscriptions',y.id,y)});
+ // Once a month (10 Dec 2026): the first box was last month, so this month's box gets the gift.
+ await transaction(async s=>{for(const o of await s.list('orders'))if((o.items||[]).some(i=>i.gift==='vip')){o.created=now()-35*DAY;await s.put('orders',o.id,o)}});
  const g0=await stock(40);
  let r=await transaction(async s=>core.subscriptionOrder(s,await s.get('subscriptions',x.id),'2026-12-12'));
  let g=r.order.items.filter(i=>i.gift==='vip');assert.deepEqual(g.map(i=>[i.id,i.price]),[[40,0]]);assert.equal(await stock(40),g0-1);
  const plain=r.order.items.filter(i=>!i.gift).reduce((n,i)=>n+i.amount,0);assert.equal(r.order.subtotal,plain,'price is only her subscribed items');
- await transaction(async s=>{const p=await s.get('products',40);p.stock=0;await s.put('products',40,p)});
+ await transaction(async s=>{const p=await s.get('products',40);p.stock=0;await s.put('products',40,p);for(const o of await s.list('orders'))if((o.items||[]).some(i=>i.gift==='vip')){o.created=now()-35*DAY;await s.put('orders',o.id,o)}}); // next month's box
  r=await transaction(async s=>core.subscriptionOrder(s,await s.get('subscriptions',x.id),'2027-01-12'));
  assert.equal(r.order.items.filter(i=>i.gift==='vip').length,0);assert.match(r.order.staff_note,/VIP gift: .*unavailable/);
 });
