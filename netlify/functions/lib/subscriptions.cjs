@@ -103,11 +103,11 @@ async function productsOf(s){return productMap(await s.list('products'))}
 // Tier and price of the NEXT delivery, for the admin and customer screens (no stock check; the order itself checks stock).
 function streakOf(x){return (Number(x.t5_run)||0)+1}
 function pricingOf(x,m,settings){try{const r=priceFor(x.items,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings,streak:streakOf(x)});if(r.ok)return{tier:r.tier,slots:r.slots,price_cents:r.price_cents,shipping_cents:r.shipping_cents,total_cents:r.total_cents,list_cents:r.list_cents,bonus:r.bonus};return{tier:null,slots:r.slots,error:r.error}}catch(e){return{tier:null,slots:0,error:String(e.message)}}}
-async function list(){return transaction(async s=>{const m=await productsOf(s),settings=await s.get('settings','main');return(await s.list('subscriptions')).map(x=>({...publicSub(x),pricing:pricingOf(x,m,settings)})).sort((a,b)=>(a.status==='canceled'?1:0)-(b.status==='canceled'?1:0)||String(a.next_date).localeCompare(String(b.next_date)))})}
+async function list(brand){return transaction(async s=>{const m=await productsOf(s),settings=await s.get('settings','main');return(await s.list('subscriptions')).filter(x=>!brand||(x.brand||'glow')===brand).map(x=>({...publicSub(x),pricing:pricingOf(x,m,settings)})).sort((a,b)=>(a.status==='canceled'?1:0)-(b.status==='canceled'?1:0)||String(a.next_date).localeCompare(String(b.next_date)))})}
 // Management dashboard numbers (Jonah, 8 Nov 2026). Everything is read from the store's own records.
 // Monthly recurring revenue is an estimate: each active subscription's next package total × packages per month.
 const PER_MONTH={'1w':52/12,'2w':26/12,'3w':52/36,'4w':13/12,'1m':1,'2m':1/2,'3m':1/3};
-async function stats(t=Date.now()){return transaction(async s=>{const all=await s.list('subscriptions'),orders=await (s.listLite?s.listLite('orders'):s.list('orders')),m=await productsOf(s),settings=await s.get('settings','main');
+async function stats(t=Date.now(),brand){return transaction(async s=>{const all=(await s.list('subscriptions')).filter(x=>!brand||(x.brand||'glow')===brand),orders=await (s.listLite?s.listLite('orders'):s.list('orders')),m=await productsOf(s),settings=await s.get('settings','main');
  const ts=Math.floor(t/1000),today=todayET(t),week=addDays(today,7),month=today.slice(0,7),first=n=>String(n||'').trim();
  const active=all.filter(x=>x.status==='active');let mrr=0;const upcoming=[],items=new Map();
  // Boxes that will charge soon with something we can't send (9 Dec 2026): a subscription still charges for a product marked

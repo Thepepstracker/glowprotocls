@@ -8,7 +8,8 @@ const{transaction}=require('../../netlify/functions/lib/store-db.cjs'),{seed}=re
 let cookie;const call=(p,b,h={})=>handle({path:p,method:b?'POST':'GET',headers:{'x-store-request':'1',...h},body:b||{}});const admin=(p,b)=>call(p,b,{cookie});
 const customer={name:'Kit Test',email:'glp-checkout-test@example.com',phone:'2025550101',address:'1 Test Street',city:'Example',state:'GA',zip:'00000'};
 const order=items=>call('/orders',{items,coupon:'',payment_method:'zelle',idempotency_key:crypto.randomUUID(),customer}).then(r=>r.body);
-const group=async()=>(await admin('/admin/data')).body.products.filter(p=>p.stock_pool==='kit-test').map(p=>p.stock);
+// Glow's two rows in the group. (Since 10 Dec 2026 a new Glow product also gets a Zader version on the same shelf.)
+const group=async()=>(await admin('/admin/data')).body.products.filter(p=>p.stock_pool==='kit-test'&&(p.brand||'glow')==='glow').map(p=>p.stock);
 const pub=async sku=>(await call('/catalog')).body.products.find(p=>p.sku===sku);
 let single,kit;
 before(async()=>{await transaction(seed);cookie=(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD})).headers['Set-Cookie'].split(';')[0];

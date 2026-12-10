@@ -285,3 +285,41 @@ test('Waiting on you: one row per customer, oldest first, until Done; done hand-
  const rows=await transaction(s=>s.list('inbox_replies'));assert.ok(rows.find(x=>x.id==='w1').done_at&&rows.find(x=>x.id==='w2').done_at);assert.ok(!rows.find(x=>x.id==='w3').done_at);
  await assert.rejects(call('/admin/inbox/done',{to:''},owner),/Whose/);
 });
+
+// ---- Reading the situation (Jonah, 10 Dec 2026: "analyzing the situation and if it needs immediate response with a statement saying we are still looking into the situation") ----
+test('the read of the situation: safe fallbacks when Claude leaves it out or gets it wrong',()=>{
+ assert.deepEqual(inbox.readOf({},{}),{needs:false,situation:'',kind:'other',urgency:'',reply_type:'answer'},'nothing given: a plain answer');
+ assert.equal(inbox.readOf({reply_type:'answer'},{needs:true}).reply_type,'looking_into_it','needs Jonah is never called an answer');
+ assert.equal(inbox.readOf({reply_type:'looking_into_it'},{}).needs,true,'a looking-into-it reply always lands on Waiting on you');
+ assert.equal(inbox.readOf({reply_type:'fixed'},{fixed:false}).reply_type,'answer','"fixed" only when a tool really did it');
+ assert.equal(inbox.readOf({},{fixed:true}).reply_type,'fixed');
+ assert.equal(inbox.readOf({urgency:'later'},{needs:true,waiting:1}).urgency,'now','wrote again while still waiting: urgent, whatever Claude said');
+ assert.equal(inbox.readOf({urgency:'soon',kind:'weird'},{needs:true}).urgency,'today');assert.equal(inbox.readOf({kind:'weird'},{}).kind,'other');
+ assert.equal(inbox.readOf({situation:'  2 nasal kits\n missing  '},{}).situation,'2 nasal kits missing')});
+test('voice: read the situation first, name what is being looked into, and a still-looking update when they write again',()=>{
+ for(const re of [/FIRST, READ THE SITUATION/,/urgency "now"/,/reply_type "looking_into_it"/,/reply_type "still_looking"/,/they are not forgotten/,/Never send a looking-into-it line for something the facts answer/])assert.match(inbox.VOICE,re);
+ assert.match(inbox.HOUSE_FACTS,/lyophilized/i);assert.match(inbox.HOUSE_FACTS,/does not affect the product/)});
+test('she writes again while still waiting: Claude is told what is still open, the reply is logged as still-looking and urgent, and Jonah\'s alert leads with URGENT',async()=>{
+ const T=Math.floor(Date.now()/1000),day=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+ await transaction(async s=>{await s.put('orders','GLP-NINA000001',{id:'GLP-NINA000001',created:NOON-3*86400,status:'shipped',is_test:false,brand:'glow',total:9000,customer:{name:'Nina Kits',email:'nina@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:1}]});
+  await s.put('inbox_replies','old-nina',{id:'old-nina',at:NOON+2*3600,day,to:'nina@example.org',name:'Nina Kits',status:'sent',needs_jonah:true,reason:'2 nasal kits were not in the box for GLP-NINA000001',reply:'I\'m looking into why the two nasal kits weren\'t in your box, and I\'ll get back to you today.',orders:['GLP-NINA000001']})});
+ const T2=NOON+6*3600;mail.n1=msg('n1','tn1',{from:'Nina Kits <nina@example.org>',subject:'nasal kits',text:'Any news on my nasal kits?',date:T2*1000});threads.tn1=['n1'];
+ const pushes=[];const wp=require('../../netlify/functions/lib/web-push.cjs');const keep=wp.sendAll;wp.sendAll=async m=>{pushes.push(m);return 1};const before=claudeCalls.length;
+ try{claudeScript.push(reply('Hi Nina,\n\nYou are not forgotten. I\'m still looking into the two nasal kits for your order, and you\'ll hear from me today.\n\nThanks for your patience!',true,'Nina asked again about the 2 nasal kits',{situation:'Asked again about 2 nasal kits missing from GLP-NINA000001',kind:'missing_item',urgency:'today',reply_type:'still_looking'}),OK);
+  await inbox.run({t:T2+60})}finally{wp.sendAll=keep}
+ const calls=claudeCalls.slice(before),wrote=calls[0],checked=calls[1],asText=c=>typeof c==='string'?c:c.map(x=>x.text||'').join('\n');
+ assert.match(asText(wrote.messages[0].content),/STILL WAITING ON ME[\s\S]*2 nasal kits were not in the box/,'the open hand-off is in front of Claude');
+ assert.ok(wrote.system.some(x=>/lyophilized/i.test(x.text)),'the always-on product fact is in the facts');
+ assert.match(asText(checked.messages[0].content),/THE WRITER'S READ OF THE SITUATION: Asked again about 2 nasal kits[\s\S]*reply type: still_looking/,'the final check sees the read');
+ const v=await inbox.view(),r=v.replies.find(x=>x.subject==='Re: nasal kits');assert.equal(r.reply_type,'still_looking');assert.equal(r.kind,'missing_item');assert.equal(r.urgency,'now','asked again → urgent');assert.match(r.situation,/2 nasal kits/);
+ assert.ok(pushes.some(p=>/^URGENT: /.test(p.title)&&/URGENT Nina/.test(p.body)),'phone alert leads with URGENT');
+ const w=v.waiting.find(x=>x.to==='nina@example.org');assert.equal(w.urgent,true);assert.match(w.situation,/2 nasal kits/);assert.equal(v.waiting[0].urgent,true,'urgent people come first on Waiting on you');assert.match(v.house_facts,/lyophilized/i)});
+test('a first hand-off that can wait is not marked urgent, and a full answer carries no urgency',async()=>{
+ await transaction(async s=>{await s.put('orders','GLP-OWEN000001',{id:'GLP-OWEN000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:4000,customer:{name:'Owen Ask',email:'owen@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:1}]})});
+ const T3=NOON+7*3600;mail.ow1=msg('ow1','tow1',{from:'Owen Ask <owen@example.org>',subject:'wholesale',text:'Do you sell wholesale?',date:T3*1000});threads.tow1=['ow1'];
+ claudeScript.push(reply('Hey Owen!\n\nI\'m looking into wholesale for you and will get back to you today.\n\nHave a wonderful day!',true,'Wholesale question',{situation:'Asks if we sell wholesale',kind:'other',urgency:'later',reply_type:'looking_into_it'}),OK);await inbox.run({t:T3+60});
+ let v=await inbox.view(),r=v.replies.find(x=>x.subject==='Re: wholesale');assert.equal(r.urgency,'later');assert.equal(v.waiting.find(x=>x.to==='owen@example.org').urgent,false);
+ assert.ok(v.waiting.findIndex(x=>x.to==='nina@example.org')<v.waiting.findIndex(x=>x.to==='owen@example.org'),'urgent before not urgent');
+ mail.ow2=msg('ow2','tow2',{from:'Owen Ask <owen@example.org>',subject:'powder',text:'My powder came broken apart, is that ok?',date:(T3+600)*1000});threads.tow2=['ow2'];
+ claudeScript.push(reply('Hey Owen!\n\nThat is completely fine. The powder can break apart in shipping and it does not affect the product.\n\nI hope this helps!',false,'',{situation:'Powder arrived broken apart; asks if it is ok',kind:'product_question',reply_type:'answer',urgency:'now'}),OK);await inbox.run({t:T3+700});
+ v=await inbox.view();r=v.replies.find(x=>x.subject==='Re: powder');assert.equal(r.needs_jonah,false);assert.equal(r.reply_type,'answer');assert.equal(r.urgency,'','no urgency on a full answer')});

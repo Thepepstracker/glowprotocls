@@ -15,7 +15,7 @@ async function available(st){if(!st)return false;if(now()-health.at>300)await ch
 const dollars=c=>(c/100).toFixed(2);
 async function createInvoice(supply,st,o,cents,origin){return supply.btcApi(st,'POST','/api/v1/stores/'+encodeURIComponent(st.btcpay.store_id)+'/invoices',{
  amount:dollars(cents),currency:'USD',
- metadata:{orderId:o.id,source:'glow-store',itemDesc:'Glow Lab order '+o.id,buyerEmail:o.customer&&o.customer.email||undefined},
+ metadata:{orderId:o.id,source:'glow-store',itemDesc:(()=>{try{const b=require('./brands.cjs');return b.paymentLabel(b.orderBrand(o))}catch{return 'Glow Lab'}})()+' order '+o.id,buyerEmail:o.customer&&o.customer.email||undefined},
  checkout:{redirectURL:(()=>{try{return require('./store-email.cjs').viewLink(o)}catch{return null}})()||origin.replace(/\/$/,'')+'/store-next/',redirectAutomatically:true,expirationMinutes:60,monitoringMinutes:1440}})}
 async function getInvoice(supply,st,id){return supply.btcApi(st,'GET','/api/v1/stores/'+encodeURIComponent(st.btcpay.store_id)+'/invoices/'+encodeURIComponent(id))}
 // What BTCPay's invoice means for the order. Paid only when settled for the full amount.

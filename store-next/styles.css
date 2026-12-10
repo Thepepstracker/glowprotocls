@@ -1906,3 +1906,29 @@ small.ships-later{font-size:12px}
 @media(max-width:740px){#checkout input:not([type=checkbox]):not([type=radio]),#checkout select,#checkout textarea,#sub-checkout input:not([type=checkbox]):not([type=radio]),#sub-checkout select,.cart input[type=text],input[name=coupon],#checkout-coupon,#receipt input:not([type=checkbox]):not([type=radio]),#receipt select,form[id^=receipt] input,form[id^=receipt] select{font-size:16px}}
 /* Phones (9 Dec 2026): the top menu links were 22px tall. A 44px tap area is easier to hit; the menu looks the same. */
 @media(max-width:740px){header nav>a{padding-block:11px}}
+/* Sell > Orders (10 Dec 2026, Jonah: "make the sell a lot more simple with choosing between the unfinished checkouts and
+   everything"). Six big choices, one search box, then the list: cards on a phone, the full table on a computer. */
+.so-panel .so-h{margin:0 0 12px}.so-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.so-tile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-height:76px;padding:10px 14px;border:1px solid var(--line,#e6dfd0);border-radius:14px;background:#fff;color:#191919;-webkit-tap-highlight-color:transparent}
+.so-tile strong{font-size:26px;line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}.so-tile span{font-size:15px;font-weight:600;line-height:1.25}.so-tile small{font-size:12px;line-height:1.3;color:#6b655a}
+.so-tile.hot strong{color:#b3261e}.so-tile.on{background:#191919;border-color:#191919;color:#fff}.so-tile.on small{color:#d8d2c4}.so-tile.on.hot strong{color:#ffb4a9}
+.so-tile:focus-visible{outline:2px solid #7d6220;outline-offset:2px}
+.so-find{display:block;margin:0 0 10px}.so-find input{width:100%;font-size:16px}.so-what{margin:0 0 12px}
+.so-cards{display:none}.so-card{position:relative;padding:14px 0;border-top:1px solid var(--line,#e6dfd0)}.so-card:first-child{border-top:0}
+.so-card a.so-hit[data-order-link]{position:absolute;inset:0;z-index:0;display:block;background:none;border-radius:0;padding:0}.so-card a.so-hit[data-order-link]:hover{filter:none}.so-card a.so-hit:focus-visible{outline:2px solid #7d6220;outline-offset:2px}.so-top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:17px}.so-top strong{min-width:0;overflow-wrap:anywhere}.so-top b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.so-mid{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:6px 0 4px;font-size:14px}.so-sub{font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.so-acts{position:relative;z-index:1;display:flex;gap:10px;margin-top:10px}.so-acts a{flex:1;text-align:center;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.so-more{margin-top:16px}.so-more summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}.so-more select{font-size:16px}
+@media(min-width:620px){.so-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1040px){.so-tiles{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:760px){.so-cards{display:block}.so-panel .so-table{display:none!important}.so-panel #order-results{overflow:visible}}
+.ap-mail.ap-urgent{border-left:4px solid #b3261e;padding-left:12px}
+.so-acts a{border:1px solid var(--line,#d9cfb8);border-radius:10px;background:#fff;color:#191919;font-weight:600;text-decoration:none}
+/* iPhone check for iOS 27 (10 Dec 2026). Checked against WebKit's Safari 27.0, 27.1 and 27.2 notes and walked at four
+   iPhone sizes, including the short, wide outer screen of the iPhone Duo (about 382 x 580):
+   - The More sheet was taller than a short screen, so its top rows (and Refresh) slid off the top with no way to reach
+     them. It now stops below the status bar and scrolls inside.
+   - Tap areas: the store switch and the row of section chips were 36 to 39 px tall; Apple's guide is 44.
+   - Side areas on the Duo take the page background color, so html carries the app color (already set above). */
+.app-mode .app-sheet-card{max-height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.app-mode .brand-switch button,.app-mode .mgmt .mg-sub button{min-height:44px}

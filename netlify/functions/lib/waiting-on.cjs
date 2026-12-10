@@ -119,7 +119,7 @@ async function overview(s){const list=(await s.list('waiting_on')).sort((a,b)=>b
  return{rows,preview:preview()}}
 
 async function route(path,body,h,method,{session}){const ok=b=>({status:200,headers:{},body:b});if(!path.startsWith('/admin/waiting'))return null;
- if(path==='/admin/waiting'&&method==='GET'){await transaction(s=>session(s,h));return ok(await transaction(overview))}
+ if(path==='/admin/waiting'&&method==='GET'){await transaction(s=>session(s,h));return ok(require('./brand-scope.cjs').waiting(await transaction(overview),require('./brands.cjs').fromHeaders(h).id))}
  if(method!=='POST')return null;
  return ok(await transaction(async s=>{const sid=await session(s,h),by=await staffName(s,sid);
   if(path==='/admin/waiting/add')return add(s,body,by);

@@ -128,7 +128,7 @@ async function adminView(t=now()){const x=await load(t),list=plan({tx:x.u.tx,cac
  const hist=x.history.sort((a,b)=>b.created-a.created);
  // An empty list must never pass quietly (9 Dec 2026): Payouts showed nothing coming up for Jan 1 while GoAffPro's own figures
  // showed commission earned in the last 30 days. Say so, with what GoAffPro actually answered, so it is checked before the 1st.
- const earned30=(x.cache.affiliates||[]).reduce((n,a)=>n+(a.commission_30_cents||0),0),lines=(x.u.tx||[]).length,seen=x.u.seen||null;
+ const earned30=(x.cache.orders||[]).filter(o=>(o.created||0)>=t-30*86400&&!/reject|cancel|refund/i.test(String(o.status||''))).reduce((n,o)=>n+(Number(o.commission)||0),0),lines=(x.u.tx||[]).length,seen=x.u.seen||null;
  const warn=!x.u.error&&!lines&&earned30>0?'GoAffPro lists no unpaid commission right now, but it shows '+money(earned30)+' earned in the last 30 days. Open GoAffPro → Payments and check before the 1st'+(seen&&seen.raw===null?' (its answer had no list of lines: '+(seen.keys.join(', ')||'empty')+')':'')+'.':'';
  return{next:nextPayout(t),updated:x.u.at,error:x.u.error||'',warn,lines,earned_30_cents:earned30,cash_min_cents:CASH_MIN,pts_per_dollar:PTS_PER_DOLLAR,
   upcoming:list.filter(r=>r.due_cents>0||r.waiting_cents>0).map(r=>({gid:r.gid,name:r.name+(r.preview?' (preview month)':''),preview:!!r.preview,email:r.email,due_cents:r.due_cents,waiting_cents:r.waiting_cents,method:r.method,via:VIA[r.via]||'',handle:r.handle,points:r.points,points_value_cents:r.points_value_cents,cash_ok:r.cash_ok,chose:r.chose})),

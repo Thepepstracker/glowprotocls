@@ -76,3 +76,13 @@ test('switching to Bitcoin on the payment screen applies the discount and starts
  await transaction(async s=>{const o=await s.get('orders',r.order.id);o.payment_method='venmo';pd.reprice(o,'venmo',{zelle_discount_pct:5});await s.put('orders',o.id,o)});
  const p=(await call('/orders/'+r.order.id+'/bitcoin',{},{'x-order-token':r.token})).body,id=p.checkout.split('/').pop();
  const o=await transaction(s=>s.get('orders',r.order.id));assert.equal(o.payment_method,'bitcoin');assert.equal(o.total,11000);assert.equal(B.invoices[id].amount,'110.00')});
+
+// Zader Health pays in Bitcoin the same way (Jonah, 10 Dec 2026: "make sure the bitcoin works on it too, as well as zader health").
+test('a Zader order paid in Bitcoin: Bitcoin is offered on zaderhealth.com, the invoice says Zader Health (never Glow), the buyer returns to Zader, and it is marked paid',async()=>{
+ const ZH={host:'zaderhealth.com'};const cat=(await call('/catalog',undefined,ZH)).body;assert.equal(cat.brand.id,'zader');assert.equal(cat.settings.bitcoin_auto,true,'Bitcoin shows on Zader once the node is synced');
+ const zp=cat.products.find(p=>p.in_stock);const r=(await call('/orders',{items:[{id:zp.id,quantity:1}],payment_method:'bitcoin',idempotency_key:crypto.randomUUID(),customer:{...cust,email:'zbtc@example.com'}},ZH)).body;
+ assert.match(r.order.id,/^ZDR-/);assert.equal(r.order.payment_method,'bitcoin');assert.ok(r.order.payment_discount>0,'same 5% off the products as Zelle');
+ const p=(await call('/orders/'+r.order.id+'/bitcoin',{},{...ZH,'x-order-token':r.token})).body,id=p.checkout.split('/').pop(),inv=B.invoices[id];
+ assert.equal(inv.amount,(r.order.total/100).toFixed(2));assert.equal(inv.metadata.itemDesc,'Zader Health order '+r.order.id);assert.doesNotMatch(JSON.stringify({d:inv.metadata.itemDesc,u:inv.checkout.redirectURL}),/Glow|glowglps/);assert.match(inv.checkout.redirectURL,/^https:\/\/zaderhealth\.com\//);
+ inv.status='Settled';assert.equal((await core.btcpayInvoiceEvent(id)).status,'paid');const o=await transaction(s=>s.get('orders',r.order.id));assert.equal(o.status,'paid');assert.equal(o.brand,'zader');assert.equal(o.payment_reference,'btcpay:'+id);
+ const glowInv=Object.values(B.invoices).find(x=>/^GLP-/.test(x.metadata.orderId));assert.match(glowInv.metadata.itemDesc,/^Glow Lab order GLP-/,'Glow invoices read as before')});

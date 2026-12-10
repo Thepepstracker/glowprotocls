@@ -81,8 +81,8 @@ test('routes: owner sees payouts; the Affiliate Manager cannot, but can wake up 
 // 9 Dec 2026: the live Payouts tab showed nothing coming up for Jan 1 while GoAffPro showed commission earned in the last 30 days.
 test('an empty unpaid list never passes quietly when GoAffPro shows commission earned in the last 30 days',async()=>{
  const keep=TX;
- await transaction(async s=>{const c=await s.get('integrations','goaffpro_partners');c.affiliates=c.affiliates.map((a,i)=>({...a,commission_30_cents:i?0:39556}));await s.put('integrations','goaffpro_partners',c)});
- TX=[];await P.unpaid({force:true});let v=await P.adminView();assert.equal(v.lines,0);assert.match(v.warn,/lists no unpaid commission right now, but it shows \$395\.56 earned in the last 30 days/);assert.doesNotMatch(v.warn,/no list of lines/);
+ // What GoAffPro's own orders say was earned in the last 30 days (the fixture: 9000+2000+20000+500; the 60-day-old order is left out).
+ TX=[];await P.unpaid({force:true});let v=await P.adminView();assert.equal(v.lines,0);assert.match(v.warn,/lists no unpaid commission right now, but it shows \$315\.00 earned in the last 30 days/);assert.doesNotMatch(v.warn,/no list of lines/);
  // GoAffPro answering in another shape (no "transactions" list) is named, not read as "nothing owed".
  P._setGa(async p=>{if(p.startsWith('/admin/payments/transactions/unpaid'))return{result:[],total:0};throw new Error('unexpected '+p)});
  await P.unpaid({force:true});v=await P.adminView();assert.match(v.warn,/its answer had no list of lines: result, total/);

@@ -90,3 +90,5 @@ test('the daily supplier list, placed & paid, tracking email; buyers never see s
 test('backup poll: an invoice settled without a webhook is still picked up; expired invoices close',async()=>{
  const r=(await call('/supply/order',{name:'Bo',email:'bo@example.test',address:{line1:'2 St',city:'Leeds',zip:'LS1',country:'GB'},region:'CN',items:[{key:'tirzepatide-10mg-10-cn',qty:1}],adult:true,research:true},null,SH)).body;
  B.invoices.INV2.status='Expired';await S.tick();assert.equal((await transaction(s=>s.get('supply_orders',r.id))).status,'expired')});
+test('phones: every box and menu on the supplier sites is 16px, so an iPhone never zooms the page in on a tap',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../../store-next/supply.html'),'utf8');assert.match(html,/@media\(max-width:740px\)\{input,select,textarea\{font-size:16px!important\}\}/)});

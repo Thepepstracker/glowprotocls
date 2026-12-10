@@ -31,6 +31,9 @@ function publicProduct(p,hide=true){const n=Math.floor((p.stock||0)/units(p));re
 function paymentLabel(b){return b&&b.id!=='glow'?b.name:'Glow Lab'}
 function statementSuffix(b){return b&&b.id==='zader'?'ZADER HEALTH':null}
 function emailFrom(b,fallback){return (b.email_from_env&&process.env[b.email_from_env])||fallback}
+// Where a customer's reply lands. A store uses its own reply address only when one is set for it (STORE_EMAIL_REPLY_TO_ZADER),
+// because a reply to a domain with no mailbox would bounce; otherwise the shared address, as before.
+function emailReply(b,fallback){return (b&&b.id!=='glow'&&process.env['STORE_EMAIL_REPLY_TO_'+String(b.id).toUpperCase()])||fallback}
 
 // Zader Health catalog. Each row shares one stock count with its Glow counterpart (same vial),
 // through the existing stock-group mechanism, so a sale on either store reduces the same number.
@@ -90,7 +93,7 @@ async function ensureZaderPhotos(s){
  await s.put('migrations',ZADER_PHOTO_MIGRATION,{applied:Math.floor(Date.now()/1000),changed});return true;
 }
 async function ensureZaderCatalog(s,validSlug){
- if(await s.get('migrations',ZADER_MIGRATION)){const a=await ensureZaderPhotos(s),b=await ensureZaderTwins(s,validSlug);return a||b}
+ if(await s.get('migrations',ZADER_MIGRATION)){const a=await ensureZaderPhotos(s),b=await ensureZaderTwins(s,validSlug),c=await ensureZaderCatchUp(s,validSlug);return a||b||c}
  const all=await s.list('products');if(!all.length)return false;
  const bySku=new Map(all.map(p=>[String(p.sku).toLowerCase(),p]));let nextId=Math.max(0,...all.map(p=>p.id));let created=0,linked=0;
  for(const [name,glowSku,price,size,ownSku] of ZADER_CATALOG){
@@ -108,6 +111,7 @@ async function ensureZaderCatalog(s,validSlug){
  await s.put('migrations',ZADER_MIGRATION,{applied:Math.floor(Date.now()/1000),created,linked});
  await ensureZaderPhotos(s);
  await ensureZaderTwins(s,validSlug);
+ await ensureZaderCatchUp(s,validSlug);
  return true;
 }
 // Everything Glow sells, Zader sells too (Jonah, 8 Nov 2026: "everything weve done for glowgls.com we need to do to zader
@@ -140,5 +144,31 @@ async function ensureZaderTwins(s,validSlug){
  await s.put('migrations',ZADER_TWINS,{applied:Math.floor(Date.now()/1000),created,linked,skipped:skipped.length});
  return true;
 }
-module.exports={zaderPrice,ZADER_SKIP,paymentLabel,statementSuffix,BRANDS,ids,get,validId,fromHeaders,allHosts,productBrand,couponBrand,orderBrand,publicBrand,publicProduct,units,emailFrom,PUBLIC_STOCK,ZADER_CATALOG,ZADER_PHOTOS,ensureZaderCatalog,ensureZaderPhotos,hostOf};
+// Keeping Zader level with Glow after that first copy (Jonah, 10 Dec 2026: "if we were to launch everything on glow except
+// its serums and stuff we could"). The copy above ran once on 9 Nov, so anything added to Glow later never reached Zader
+// (found 10 Dec: the two 15 mL nasal sprays added 8 Dec). Two things fix that:
+//  - a second one-time pass that gives every ACTIVE Glow product still without a Zader version one (ensureZaderCatchUp);
+//  - twinFor(), called when a new Glow product is saved in Management, so it never drifts again.
+// Still Glow-only: clothing, magnets, Glow's serums and skincare (incl. the minis and gift sets made of them), Glow Fuel,
+// Black Friday items and any bundle. Same price rule as before: 1.71x Glow's regular price, rounded to $x.99.
+const ZADER_CATCHUP='zader-catalog-v3';
+const GLOW_ONLY_SKU=/^(merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|glow-fuel|cosmetic-|bf-)/i,GLOW_ONLY_NAME=/protocol[- ]0|glow eyes|rose recovery|cu-hair|plump protocol|glow fuel|\btee\b|magnet|hoodie|tote/i;
+function glowOnly(p){return GLOW_ONLY_SKU.test(String(p&&p.sku||''))||GLOW_ONLY_NAME.test(String(p&&p.name||''))||Array.isArray(p&&p.components)&&p.components.length>0}
+// Makes the Zader version of one Glow product, sharing its shelf. Returns the new product, or null when it is Glow-only,
+// switched off, or already has one. `all` is the product list (kept up to date so ids never collide).
+async function twinFor(s,glow,all,validSlug){
+ if(!glow||productBrand(glow)!=='glow'||!glow.active||glowOnly(glow))return null;const gs=String(glow.sku||'').toLowerCase();if(!gs)return null;
+ const sku=('zdr-'+gs).slice(0,60);if(all.some(p=>p.brand==='zader'&&(String(p.twin_of||'').toLowerCase()===gs||String(p.sku).toLowerCase()===sku)))return null;
+ if(ZADER_CATALOG.some(([, g])=>g===gs))return null;
+ let pool=glow.stock_pool||('shared-'+gs).slice(0,60);if(!validSlug(pool))pool=('shared-'+String(glow.id)).slice(0,60);
+ if(!glow.stock_pool){glow.stock_pool=pool;await s.put('products',glow.id,glow)}
+ const p={id:Math.max(0,...all.map(x=>x.id))+1,brand:'zader',name:glow.name,sku,slug:sku,size:glow.size||'',price:zaderPrice(glow.regular_price||glow.price),stock:glow.stock||0,stock_pool:pool,active:1,image:twinImage(glow),
+  ...(units(glow)>1?{units:units(glow)}:{}),...(glow.promo_excluded?{promo_excluded:true}:{}),twin_of:gs,source:'zader twin of Glow '+gs};
+ await s.put('products',p.id,p);all.push(p);return p}
+async function ensureZaderCatchUp(s,validSlug){
+ if(await s.get('migrations',ZADER_CATCHUP))return false;
+ const all=await s.list('products');if(!all.length)return false;const made=[];
+ for(const glow of all.filter(p=>productBrand(p)==='glow').sort((a,b)=>a.id-b.id)){const t=await twinFor(s,glow,all,validSlug);if(t)made.push(t.sku)}
+ await s.put('migrations',ZADER_CATCHUP,{applied:Math.floor(Date.now()/1000),created:made.length,skus:made.slice(0,50)});return true}
+module.exports={emailReply,twinFor,glowOnly,ensureZaderCatchUp,zaderPrice,ZADER_SKIP,paymentLabel,statementSuffix,BRANDS,ids,get,validId,fromHeaders,allHosts,productBrand,couponBrand,orderBrand,publicBrand,publicProduct,units,emailFrom,PUBLIC_STOCK,ZADER_CATALOG,ZADER_PHOTOS,ensureZaderCatalog,ensureZaderPhotos,hostOf};
 

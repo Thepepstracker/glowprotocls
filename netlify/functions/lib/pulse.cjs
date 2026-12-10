@@ -21,7 +21,9 @@ function pulse({orders,manuals=[],questions=[],live=null,t=now()}){
  const notOut=pd.notOut(pd.boxes(orders,manuals),t).length;
  return{at:t,sales_cents:sum(todays),orders:todays.length,paid_cents:sum(paidToday),yday_cents:sum(ydays),yday_orders:ydays.length,to_pack:toPack,to_label:toLabel,not_out:notOut,unpaid,questions:questions.filter(q=>q.status==='open').length,
   live:live?{on:true,sales_cents:live.sales_cents,orders:live.orders,minutes:live.minutes}:null,badge:toPack}}
-async function route(){return transaction(async s=>{const orders=await (s.listLite?s.listLite('orders'):s.list('orders')),manuals=await s.list('manual_shipments'),questions=await s.list('packing_questions');
+// The Zader dashboard gets Zader's numbers only (10 Dec 2026). Glow's view is unchanged: it counts every box, as Packing does.
+async function route(brand){return transaction(async s=>{let orders=await (s.listLite?s.listLite('orders'):s.list('orders')),manuals=await s.list('manual_shipments'),questions=await s.list('packing_questions');
+ if(brand&&brand!=='glow'){const sc=require('./brand-scope.cjs');orders=orders.filter(o=>sc.of(o)===brand);const ids=new Set(orders.map(o=>o.id));manuals=manuals.filter(m=>ids.has(m.order_id)||sc.of(m)===brand&&!m.order_id);questions=questions.filter(q=>ids.has(q.order_id)||sc.ownsId(q.order_id||q.id,brand));return pulse({orders,manuals,questions,live:null})}
  let live=null;try{const a=await s.get('live_sessions','active'),L=a&&a.live?await s.get('live_sessions',a.live):null;if(L&&!L.ended_at&&now()-L.started_at<8*3600)live=require('./live.cjs').summary(orders,L)}catch{}
  return pulse({orders,manuals,questions,live})})}
 module.exports={pulse,route};
