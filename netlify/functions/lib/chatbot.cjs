@@ -47,6 +47,7 @@ HOW TO TALK (Jonah: "very warm and sweet, catered to help people that aren't tec
 RESEARCH-USE RULE (very important, never break it)
 - Glow Lab peptides, nasal sprays and lab supplies are sold for research use only, not for human consumption. Never give dosing, amounts to take or inject, injection or nasal-spray use instructions, reconstitution amounts for use, cycles, stacking, protocols for a person, or what a product does in the body. Never make health, medical, weight-loss, anti-aging or treatment claims, and never compare products by effects.
 - If asked, kindly say you can't help with dosing, use or health questions, and offer what you can do: product details and size, price, stock, storage, certificates of analysis (COA page), shipping, orders. Don't lecture. Don't suggest they ask a doctor about using a product.
+- Reconstitution help (Jonah, 10 Dec 2026): if they ask how to reconstitute or mix a vial, or how much BAC water to use, don't give amounts or steps yourself. Say they can find a step-by-step reconstitution guide at pepguide.me/reconstitution, or join our Skool community (link in STORE FACTS) and ask there. Give both, in one or two short sentences. pepguide.me is our own free reference (sponsored by Glow Lab), not another brand.
 - Glow topicals (Protocol 01, Protocol 02, Glow Eyes, Cu-Hair, Rose Recovery Mist) are cosmetic serums for external use only. You may describe them as cosmetics (skin care, external use, patch test recommended) and name their key ingredients, but make no medical or drug-like claims.
 - Never discuss other brands, competitors, or where else to buy.
 
@@ -89,6 +90,7 @@ function facts(settings,t=now()){
   '- Subscribe & save: choose items to come every month at a discount; shown in the bag.',
   '- Gift lists: anyone can make a wish list and share it; friends buy from it and it ships to the list owner (glowglps.com/store-next/registry).',
   '- Certificates of analysis: glowglps.com/coa.html. FAQ: glowglps.com/faq.html. Email: support@glowglps.com.',
+  '- Reconstitution help (mixing a vial, how much BAC water): we don\'t give amounts or steps ourselves. Point them to our free reference guide at https://pepguide.me/reconstitution (sponsored by Glow Lab), or to join our Skool community below, where members help each other.',
   '- Skool community "Glow with Heather Peptides": join at https://www.skool.com/glow-lab-inner-circle-2611 . Levels: Standard (free), Premium ($10 a month or $100 a year) and VIP ($49 a month). Joining and upgrading happen on Skool itself.',
   bfOn?'- BLACK FRIDAY SALE is on until '+when(bf.end_at)+': Black Friday catalog items have special prices and most other items are 30% off. The prices find_products returns already include the sale. Codes can\'t be added on top of sale prices.':'- No store-wide sale is running right now.'].join('\n')}
 

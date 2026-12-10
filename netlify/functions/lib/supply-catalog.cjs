@@ -11,10 +11,17 @@
 const {transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
 const MARKUP=1.25,SYNC_EVERY=6*3600,KEY='supply_catalog';
+// Three warehouse areas on every site (Jonah, 10 Dec 2026: "a eastern and a western and a china warehouse area, that copies
+// the inventory of JKL and ERP"): China, USA West and USA East. Both suppliers number their warehouses the same way
+// (2 China, 3 U.S. West, 4 U.S. East, 5 Canada), so each area is exactly what the two suppliers hold in that warehouse.
+// V marks the shape of the saved catalog: a catalog saved under an older shape is rebuilt on the next tick.
+const V=2,REGION_IDS=['CN','USW','USE','CA'];
 const SUPPLIERS={
- ERP:{origin:'https://emmy.erppeptide.shop',warehouses:{2:'CN',3:'US',4:'US',5:'CA'},names:{2:'China',3:'USA (Portland)',4:'USA (Delaware)',5:'Canada'}},
- JKL:{origin:'https://mia.jklchemtech.com',warehouses:{2:'CN',3:'US',4:'US',5:'CA'},names:{2:'China',3:'USA (West)',4:'USA (East)',5:'Canada'}}};
-const REGIONS={CN:{name:'China',ships:'Ships worldwide from China',days:'7–15 business days'},US:{name:'USA',ships:'Ships from a U.S. warehouse (U.S. addresses only)',days:'2–5 business days'},CA:{name:'Canada',ships:'Ships from a Canadian warehouse (Canadian addresses only)',days:'3–7 business days'}};
+ ERP:{origin:'https://emmy.erppeptide.shop',warehouses:{2:'CN',3:'USW',4:'USE',5:'CA'},names:{2:'China',3:'USA (Portland)',4:'USA (Delaware)',5:'Canada'}},
+ JKL:{origin:'https://mia.jklchemtech.com',warehouses:{2:'CN',3:'USW',4:'USE',5:'CA'},names:{2:'China',3:'USA (West)',4:'USA (East)',5:'Canada'}}};
+const REGIONS={CN:{name:'China',ships:'Ships worldwide from China',days:'7–15 business days'},USW:{name:'USA West',ships:'Ships from our U.S. West warehouse (U.S. addresses only)',days:'2–5 business days'},USE:{name:'USA East',ships:'Ships from our U.S. East warehouse (U.S. addresses only)',days:'2–5 business days'},
+ US:{name:'USA',ships:'Ships from a U.S. warehouse (U.S. addresses only)',days:'2–5 business days',legacy:true}, // orders placed before the U.S. was split in two
+ CA:{name:'Canada',ships:'Ships from a Canadian warehouse (Canadian addresses only)',days:'3–7 business days'}};
 let fetchHook=null;const get=async url=>{const f=fetchHook||fetch;const r=await f(url,{headers:{'User-Agent':'Mozilla/5.0 (compatible; supply-sync/1.0)','Accept':'text/html'}});if(!r.ok)throw new Error(url+' answered '+r.status);return r.text()};
 
 // ---- names ----
@@ -46,7 +53,7 @@ function jklLinks(html){const out=[];for(const m of html.matchAll(/<a class="pro
 function grabArray(html,label){const i=html.indexOf(label);if(i<0)return null;let j=html.indexOf('[',i),d=0,str=false,esc=false;for(let k=j;k<html.length;k++){const ch=html[k];if(str){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')str=false;continue}if(ch==='"')str=true;else if(ch==='[')d++;else if(ch===']'){d--;if(!d){try{return JSON.parse(html.slice(j,k+1))}catch{return null}}}}return null}
 function parseJklProduct(html,wh,name,url){const at=html.indexOf('source: {');if(at<0)return[];const part=html.slice(at);const skus=grabArray(part,'skus:')||[],vars=grabArray(part,'variables:')||[];const values=(vars[0]&&vars[0].values)||[];
  const img=(html.match(/<meta property="og:image" content="([^"]+)"/i)||[])[1]||'';const pid=(String(url).match(/\/products\/([^/?#]+)/)||[])[1]||url;
- return skus.map(s=>{const v=values[Number((s.variants||[])[0])];const spec=parseSpec(v?v.name:'');return{supplier:'JKL',warehouse:Number(wh),pid,name,spec,supplier_sku:String(s.id),supplier_code:s.sku||'',stock:s.has_stock&&!s.is_sold_out?1:0,in_stock:!!s.has_stock&&!s.is_sold_out,cost_cents:Math.round(Number(s.price)*100)||0,img}}).filter(o=>o.spec.label&&o.cost_cents>0)}
+ return skus.map(s=>{const v=values[Number((s.variants||[])[0])];const spec=parseSpec(v?v.name:'');return{supplier:'JKL',warehouse:Number(wh),pid,name,spec,supplier_sku:String(s.id),supplier_code:s.sku||'',stock:s.has_stock&&!s.is_sold_out?1:0,in_stock:!!s.has_stock&&!s.is_sold_out,cost_cents:Math.round(Number(s.price)*100)||0,img,url:String(url||'')}}).filter(o=>o.spec.label&&o.cost_cents>0)}
 
 // ---- one sync ----
 async function pull({concurrency=4}={}){const offers=[],errors=[];
@@ -57,18 +64,46 @@ async function pull({concurrency=4}={}){const offers=[],errors=[];
 // Group offers into what the sites sell.
 function build(offers){const groups=new Map();
  for(const o of offers){const region=SUPPLIERS[o.supplier].warehouses[o.warehouse];if(!region||!o.cost_cents)continue;const key=(canon(o.name)+'-'+o.spec.key+'-'+o.spec.count+'-'+region.toLowerCase()).replace(/[^a-z0-9+.-]/g,'');
-  const g=groups.get(key)||{key,name:niceName(o.name),spec:o.spec.label,count:o.spec.count,region,offers:[]};g.offers.push({supplier:o.supplier,warehouse:o.warehouse,warehouse_name:SUPPLIERS[o.supplier].names[o.warehouse],supplier_sku:o.supplier_sku,supplier_code:o.supplier_code,supplier_pid:o.pid,cost_cents:o.cost_cents,in_stock:o.in_stock,promo:!!o.spec.promo,img:o.img});groups.set(key,g)}
+  const g=groups.get(key)||{key,name:niceName(o.name),spec:o.spec.label,count:o.spec.count,region,offers:[]};g.offers.push({supplier:o.supplier,warehouse:o.warehouse,warehouse_name:SUPPLIERS[o.supplier].names[o.warehouse],supplier_sku:o.supplier_sku,supplier_code:o.supplier_code,supplier_pid:o.pid,cost_cents:o.cost_cents,in_stock:o.in_stock,promo:!!o.spec.promo,img:o.img,...(o.url?{url:o.url}:{}),...(o.supplier==='ERP'?{stock:o.stock}:{})});groups.set(key,g)}
  const items=[];for(const g of groups.values()){const ok=g.offers.filter(o=>o.in_stock).sort((a,b)=>a.cost_cents-b.cost_cents);const best=ok[0]||g.offers.slice().sort((a,b)=>a.cost_cents-b.cost_cents)[0];
-  items.push({key:g.key,name:g.name,spec:g.spec,count:g.count,region:g.region,in_stock:!!ok.length,promo:!!best.promo,price_cents:sell(best.cost_cents),best:{supplier:best.supplier,warehouse:best.warehouse,warehouse_name:best.warehouse_name,supplier_sku:best.supplier_sku,supplier_code:best.supplier_code,cost_cents:best.cost_cents},offers:g.offers.length,img:best.img||''})}
+  items.push({key:g.key,name:g.name,spec:g.spec,count:g.count,region:g.region,in_stock:!!ok.length,promo:!!best.promo,price_cents:sell(best.cost_cents),best:{supplier:best.supplier,warehouse:best.warehouse,warehouse_name:best.warehouse_name,supplier_sku:best.supplier_sku,supplier_code:best.supplier_code,cost_cents:best.cost_cents},offers:g.offers.length,img:best.img||'',
+   alts:[...ok,...g.offers.filter(o=>!o.in_stock).sort((a,b)=>a.cost_cents-b.cost_cents)].map(o=>({supplier:o.supplier,warehouse:o.warehouse,warehouse_name:o.warehouse_name,supplier_sku:o.supplier_sku,supplier_code:o.supplier_code,cost_cents:o.cost_cents,in_stock:o.in_stock,...(o.url?{url:o.url}:{})}))})}
  return items.sort((a,b)=>a.name.localeCompare(b.name)||mgOf(a.spec)-mgOf(b.spec)||a.region.localeCompare(b.region))}
 const mgOf=s=>parseFloat(String(s).replace(/[^0-9.]/g,''))||0;
 
 let running=null;
-async function sync({force=false}={}){const last=await transaction(s=>s.get('integrations',KEY));if(!force&&last&&last.at>now()-SYNC_EVERY)return{status:'fresh',items:(last.items||[]).length};
+async function sync({force=false}={}){const last=await transaction(s=>s.get('integrations',KEY));if(!force&&last&&last.v===V&&last.at>now()-SYNC_EVERY)return{status:'fresh',items:(last.items||[]).length};
  if(running)return running;running=(async()=>{try{const {offers,errors}=await pull();
   if(offers.length<20){await transaction(async s=>{const l=await s.get('integrations',KEY)||{id:KEY,items:[]};l.last_error={at:now(),errors:errors.slice(0,20),offers:offers.length};await s.put('integrations',KEY,l)});return{status:'error',errors,offers:offers.length}} // keep the last good catalog
-  const items=build(offers);await transaction(s=>s.put('integrations',KEY,{id:KEY,at:now(),markup:MARKUP,items,counts:{offers:offers.length,ERP:offers.filter(o=>o.supplier==='ERP').length,JKL:offers.filter(o=>o.supplier==='JKL').length},errors:errors.slice(0,30)}));
+  const items=build(offers);await transaction(s=>s.put('integrations',KEY,{id:KEY,v:V,at:now(),markup:MARKUP,items,counts:{offers:offers.length,ERP:offers.filter(o=>o.supplier==='ERP').length,JKL:offers.filter(o=>o.supplier==='JKL').length},errors:errors.slice(0,30)}));
   return{status:'ok',items:items.length,offers:offers.length,errors:errors.length}}finally{running=null}})();return running}
 async function current(){return transaction(s=>s.get('integrations',KEY))}
 
-module.exports={sync,current,build,parseErp,parseJklProduct,jklLinks,parseSpec,niceName,canon,sell,MARKUP,SUPPLIERS,REGIONS,KEY,_setFetch:f=>{fetchHook=f}};
+// ---- the live check at checkout (10 Dec 2026: "nearly exactly like dropshipping") ----
+// The catalog is a copy that is up to 6 hours old. Right before a buyer is sent to pay, each kit in the cart is looked up on
+// the supplier's own page: still in stock, and at what price. If the cheapest supplier ran out, the next one that has it in
+// the same warehouse area takes the order by itself. If nobody has it the buyer is told before paying, and the saved catalog
+// is corrected at once. If a supplier's site does not answer in time, the saved copy is trusted, so a
+// slow supplier never stops a sale (the order is marked "not checked live").
+const getFast=async url=>{const f=fetchHook||fetch;const r=await f(url,{headers:{'User-Agent':'Mozilla/5.0 (compatible; supply-sync/1.0)','Accept':'text/html'},signal:AbortSignal.timeout(7000)});if(!r.ok)throw new Error(url+' answered '+r.status);return r.text()};
+async function freshOffer(alt,memo){
+ if(alt.supplier==='ERP'){const k='ERP'+alt.warehouse;if(!memo.has(k))memo.set(k,getFast(SUPPLIERS.ERP.origin+'/warehouses/'+alt.warehouse).then(h=>parseErp(h,alt.warehouse)));const o=(await memo.get(k)).find(x=>x.supplier_sku===alt.supplier_sku);return o?{in_stock:o.in_stock,cost_cents:o.cost_cents}:{in_stock:false,cost_cents:alt.cost_cents}}
+ if(!alt.url)return null;const k='JKL'+alt.url;if(!memo.has(k))memo.set(k,getFast(alt.url).then(h=>parseJklProduct(h,alt.warehouse,'',alt.url)));const o=(await memo.get(k)).find(x=>x.supplier_sku===alt.supplier_sku);return o?{in_stock:o.in_stock,cost_cents:o.cost_cents}:{in_stock:false,cost_cents:alt.cost_cents}}
+// items: catalog items in the cart. Returns {offers: Map(key → offer to order from), live, switched, problems}.
+async function verify(items){const memo=new Map(),offers=new Map(),switched=[],problems=[],fixes=[];let live=true;
+ for(const it of items){const alts=(it.alts&&it.alts.length?it.alts:[{...it.best,in_stock:it.in_stock}]);let chosen=null,reached=false,cheapestSeen=null;
+  for(const a of alts){let f=null;try{f=await freshOffer(a,memo)}catch{f=null}
+   if(f===null){live=false;if(a.in_stock&&!chosen&&!reached){chosen={...a,checked:false};break}continue}
+   reached=true;if(f.in_stock){chosen={...a,cost_cents:f.cost_cents,in_stock:true,checked:true};break}cheapestSeen=cheapestSeen||a}
+  if(!chosen){problems.push({key:it.key,kind:'out',message:it.name+' '+it.spec+' just sold out at the warehouse. Remove it or pick another warehouse.'});fixes.push({key:it.key,in_stock:false});continue}
+  const price=sell(chosen.cost_cents),moved=chosen.supplier!==it.best.supplier||chosen.supplier_sku!==it.best.supplier_sku;
+  // The buyer keeps the price they were shown as long as it still covers what the kit costs us; the saved catalog takes the
+  // new price for the next visitor. Only a price that would now be below our cost stops the checkout.
+  if(chosen.checked&&(price!==it.price_cents||moved))fixes.push({key:it.key,in_stock:true,best:chosen,price_cents:price});
+  if(chosen.checked&&it.price_cents<chosen.cost_cents){problems.push({key:it.key,kind:'price',message:'The price of '+it.name+' '+it.spec+' just changed to $'+(price/100).toFixed(2)+'. Refresh the page to see it, then check out again.'});continue}
+  if(moved)switched.push({key:it.key,from:it.best.supplier,to:chosen.supplier});
+  offers.set(it.key,chosen)}
+ if(fixes.length)await transaction(async s=>{const c=await s.get('integrations',KEY);if(!c||!Array.isArray(c.items))return;for(const fx of fixes){const i=c.items.find(x=>x.key===fx.key);if(!i)continue;i.in_stock=fx.in_stock;if(fx.best){i.best={supplier:fx.best.supplier,warehouse:fx.best.warehouse,warehouse_name:fx.best.warehouse_name,supplier_sku:fx.best.supplier_sku,supplier_code:fx.best.supplier_code,cost_cents:fx.best.cost_cents};i.price_cents=fx.price_cents}i.live_fix=now()}await s.put('integrations',KEY,c)});
+ return{offers,live,switched,problems}}
+
+module.exports={verify,V,REGION_IDS,sync,current,build,parseErp,parseJklProduct,jklLinks,parseSpec,niceName,canon,sell,MARKUP,SUPPLIERS,REGIONS,KEY,_setFetch:f=>{fetchHook=f}};

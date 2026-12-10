@@ -8,7 +8,7 @@ const money=c=>'$'+((c||0)/100).toLocaleString('en-US',{minimumFractionDigits:2,
 const store={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 async function api(path,body){const r=await fetch('/api'+path,{method:body?'POST':'GET',headers:{'X-Store-Request':'1',...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||'Something went wrong. Please try again.');return d}
 let D=null,q='',filter='all',cart=store.get('sp_cart')||{};
-const HUBS={CN:{flag:'🇨🇳',name:'China Hub',where:'Ships worldwide',slug:'china'},US:{flag:'🇺🇸',name:'USA Hub',where:'U.S. addresses only',slug:'usa'},CA:{flag:'🇨🇦',name:'Canada Hub',where:'Canadian addresses only',slug:'canada'}};
+const HUBS={CN:{flag:'🇨🇳',name:'China Hub',where:'Ships worldwide',slug:'china'},USW:{flag:'🇺🇸',name:'USA West Hub',where:'U.S. addresses only',slug:'usa-west'},USE:{flag:'🇺🇸',name:'USA East Hub',where:'U.S. addresses only',slug:'usa-east'},CA:{flag:'🇨🇦',name:'Canada Hub',where:'Canadian addresses only',slug:'canada'}};
 const bySlug=s=>Object.keys(HUBS).find(k=>HUBS[k].slug===s);
 const COUNTRIES=[['US','United States'],['CA','Canada'],['GB','United Kingdom'],['AU','Australia'],['DE','Germany'],['FR','France'],['NL','Netherlands'],['IE','Ireland'],['NZ','New Zealand'],['MX','Mexico'],['ES','Spain'],['IT','Italy'],['SE','Sweden'],['NO','Norway'],['DK','Denmark'],['CH','Switzerland'],['BE','Belgium'],['AT','Austria'],['PL','Poland'],['PT','Portugal'],['JP','Japan'],['SG','Singapore'],['AE','United Arab Emirates'],['ZA','South Africa'],['BR','Brazil']];
 
@@ -31,7 +31,7 @@ function add(key,qty){qty=Math.max(1,Math.min(500,Math.round(qty)||1));const it=
 // ---- router ----
 function go(path){history.pushState(null,'',path);route();scrollTo(0,0)}
 function nav(active){$('#hubnav').innerHTML=`<a href="/" data-nav="/" ${active==='home'?'aria-current="page"':''}>All warehouses</a>`+regions().map(r=>`<a href="/warehouse/${HUBS[r.id].slug}" data-nav="/warehouse/${HUBS[r.id].slug}" ${active===r.id?'aria-current="page"':''}>${HUBS[r.id].flag} ${HUBS[r.id].name}</a>`).join('')}
-function route(){const p=location.pathname;const m=p.match(/^\/warehouse\/([a-z]+)\/?$/);
+function route(){const p=location.pathname;const m=p.match(/^\/warehouse\/([a-z-]+)\/?$/);
  if(p.startsWith('/order'))return orderRoute();if(p==='/cart'||p==='/cart/')return cartPage();if(m&&bySlug(m[1]))return hub(bySlug(m[1]));if(q)return results();return home()}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-nav]');if(a&&!e.metaKey&&!e.ctrlKey){e.preventDefault();go(a.dataset.nav)}});
 addEventListener('popstate',route);
@@ -64,7 +64,7 @@ function wireCards(){app.querySelectorAll('[data-card],[data-row]').forEach(c=>{
 
 function cartPage(){nav('');const lines=cartLines(),R=lines[0]&&regionInfo(lines[0].it.region);const sub=lines.reduce((n,x)=>n+x.it.price_cents*x.qty,0),ship=R?R.shipping_cents:0;
  if(!lines.length){app.innerHTML=`<p class="crumbs"><a href="/" data-nav="/">Home</a> › Cart</p><div class="box" style="margin:14px 0 60px"><h2>Your cart is empty</h2><p class="note">Pick a warehouse and add kits.</p><button data-nav="/">Shop now</button></div>`;return}
- const countries=R&&R.id==='US'?[['US','United States']]:R&&R.id==='CA'?[['CA','Canada']]:COUNTRIES,f=store.get('sp_form')||{};
+ const countries=R&&(R.id==='USW'||R.id==='USE')?[['US','United States']]:R&&R.id==='CA'?[['CA','Canada']]:COUNTRIES,f=store.get('sp_form')||{};
  app.innerHTML=`<p class="crumbs"><a href="/" data-nav="/">Home</a> › Cart</p><div class="cartpage"><div class="box"><h2>Cart · ${HUBS[lines[0].it.region].flag} ${HUBS[lines[0].it.region].name}</h2><p class="note">${esc(R?R.ships:'')} · ${esc(R?R.days:'')} after it ships</p>
   ${lines.map(x=>`<div class="cl">${vial(x.it.name,x.it.spec,true)}<div><b>${esc(x.it.name)}</b> ${esc(x.it.spec)} × ${x.it.count} vials<br><span class="note">${money(x.it.price_cents)} per kit${x.it.in_stock?'':' · <b style="color:#9b2c2c">sold out</b>'}</span><br><button class="x" data-rm="${esc(x.it.key)}">Remove</button></div><div style="text-align:right"><div class="stepper"><button type="button" data-inc="${esc(x.it.key)}" data-d="-1" aria-label="Less">−</button><input value="${x.qty}" readonly aria-label="Kits"><button type="button" data-inc="${esc(x.it.key)}" data-d="1" aria-label="More">+</button></div><b>${money(x.it.price_cents*x.qty)}</b></div></div>`).join('')}
   <div class="tot"><span>Kits</span><b>${money(sub)}</b></div><div class="tot"><span>Shipping</span><b>${money(ship)}</b></div><div class="tot big"><span>Total</span><span>${money(sub+ship)}</span></div><button class="ghost" data-nav="/warehouse/${HUBS[lines[0].it.region].slug}">Keep shopping</button></div>

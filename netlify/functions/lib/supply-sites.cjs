@@ -45,7 +45,9 @@ function seal(v){const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-25
 function unseal(v){if(!v)return '';const c=crypto.createDecipheriv('aes-256-gcm',sk(),Buffer.from(v.iv,'base64'));c.setAuthTag(Buffer.from(v.tag,'base64'));return Buffer.concat([c.update(Buffer.from(v.d,'base64')),c.final()]).toString()}
 async function settings(s){return await s.get('settings',SET)||{id:SET,btcpay:{},shipping:{},sites:{},open:false}}
 const btcReady=st=>!!(st.btcpay&&st.btcpay.url&&st.btcpay.store_id&&st.btcpay.key&&st.btcpay.webhook_secret);
-const shipFor=(st,region)=>{const v=st.shipping&&st.shipping[region];return Number.isInteger(v)&&v>=0?v:null};
+// The U.S. is two areas now (USA West, USA East). A price saved for "US" before the split covers both until each has its own.
+const US_AREAS=['USW','USE'],isUS=r=>r==='US'||US_AREAS.includes(r);
+const shipFor=(st,region)=>{const sh=st.shipping||{};let v=sh[region];if(v==null&&US_AREAS.includes(region))v=sh.US;return Number.isInteger(v)&&v>=0?v:null};
 
 // ---- BTCPay (Greenfield API) ----
 let fetchHook=null;const http=(url,opt)=>(fetchHook||fetch)(url,opt);
@@ -72,24 +74,30 @@ function verifySig(st,raw,sig){if(!st.btcpay||!st.btcpay.webhook_secret)return f
 // ---- public: the site ----
 async function siteView(site){const [c,st]=await Promise.all([catalog.current(),transaction(s=>settings(s))]);const items=((c&&c.items)||[]);
  return{site:{id:site.id,name:site.name,tagline:site.tagline,accent:site.accent,accent2:site.accent2,bg:site.bg,ink:site.ink,b2b:!!site.b2b},
-  open:!!st.open&&btcReady(st)&&['CN','US','CA'].some(r=>shipFor(st,r)!=null),updated:c&&c.at||0,
-  regions:Object.entries(catalog.REGIONS).filter(([k])=>shipFor(st,k)!=null).map(([k,v])=>({id:k,...v,shipping_cents:shipFor(st,k)})),
-  items:items.map(i=>({key:i.key,name:i.name,spec:i.spec,count:i.count,region:i.region,price_cents:i.price_cents,in_stock:i.in_stock,promo:!!i.promo}))}}
+  open:!!st.open&&btcReady(st)&&catalog.REGION_IDS.some(r=>shipFor(st,r)!=null),updated:c&&c.at||0,
+  regions:catalog.REGION_IDS.filter(k=>shipFor(st,k)!=null).map(k=>({id:k,...catalog.REGIONS[k],shipping_cents:shipFor(st,k)})),
+  // only kits from a warehouse area that is open (has a shipping price) are listed; before any price is set, all are previewed
+  items:items.filter(i=>catalog.REGION_IDS.includes(i.region)&&(shipFor(st,i.region)!=null||!catalog.REGION_IDS.some(r=>shipFor(st,r)!=null))).map(i=>({key:i.key,name:i.name,spec:i.spec,count:i.count,region:i.region,price_cents:i.price_cents,in_stock:i.in_stock,promo:!!i.promo}))}}
 const COUNTRY=/^[A-Z]{2}$/;
 async function order(site,b,h){const st=await transaction(s=>settings(s));if(!st.open||!btcReady(st))fail(site.name+' is not taking orders yet.',503);
  if(b.website)return{ok:true,checkout:''}; // bot field
- const region=String(b.region||'');if(!catalog.REGIONS[region])fail('Choose where it ships from.');const ship=shipFor(st,region);if(ship==null)fail('That warehouse is not open yet.');
+ const region=String(b.region||'');if(!catalog.REGION_IDS.includes(region))fail('Choose where it ships from.');const ship=shipFor(st,region);if(ship==null)fail('That warehouse is not open yet.');
  const name=line(b.name,120),email=line(b.email,160).toLowerCase(),a=b.address||{},addr={line1:line(a.line1,160),line2:line(a.line2,160),city:line(a.city,80),state:line(a.state,60),zip:line(a.zip,20),country:line(a.country,2).toUpperCase()},phone=line(b.phone,40),company=line(b.company,120);
  if(name.length<2)fail('Enter the name to ship to.');if(!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(email))fail('Enter a valid email for your receipt and tracking.');
  if(!addr.line1||!addr.city||!addr.zip||!COUNTRY.test(addr.country))fail('Enter the full shipping address.');
- if(region==='US'&&addr.country!=='US')fail('The U.S. warehouse ships to U.S. addresses only. Choose China (worldwide) for other countries.');if(region==='CA'&&addr.country!=='CA')fail('The Canadian warehouse ships to Canadian addresses only.');
+ if(isUS(region)&&addr.country!=='US')fail('The U.S. warehouses ship to U.S. addresses only. Choose China (worldwide) for other countries.');if(region==='CA'&&addr.country!=='CA')fail('The Canadian warehouse ships to Canadian addresses only.');
  if(b.adult!==true)fail('Confirm you are 21 or older.');if(b.research!==true)fail('Confirm these products are for research use only, not for human or animal use.');
- const cat=await catalog.current();const by=new Map(((cat&&cat.items)||[]).map(i=>[i.key,i]));const lines=[];
+ const cat=await catalog.current();const by=new Map(((cat&&cat.items)||[]).map(i=>[i.key,i]));const lines=[],picked=[];
  for(const x of (Array.isArray(b.items)?b.items:[]).slice(0,60)){const it=by.get(String(x.key||''));const qty=Math.round(Number(x.qty));if(!it)fail('Something in your cart is no longer listed. Refresh the page.');if(!(qty>=1&&qty<=500))fail('Choose a quantity between 1 and 500.');if(it.region!==region)fail(it.name+' '+it.spec+' does not ship from '+catalog.REGIONS[region].name+'.');if(!it.in_stock)fail(it.name+' '+it.spec+' is out of stock right now.');
-  const l=lines.find(y=>y.key===it.key);if(l){l.qty+=qty;continue}lines.push({key:it.key,name:it.name,spec:it.spec,count:it.count,qty,unit_cents:it.price_cents,supplier:it.best.supplier,warehouse:it.best.warehouse,warehouse_name:it.best.warehouse_name,supplier_sku:it.best.supplier_sku,supplier_code:it.best.supplier_code,cost_cents:it.best.cost_cents})}
- if(!lines.length)fail('Your cart is empty.');const subtotal=lines.reduce((n,l)=>n+l.unit_cents*l.qty,0),total=subtotal+ship;if(total>5000000)fail('Orders over $50,000 need a quote. Email us.');
+  const l=lines.find(y=>y.key===it.key);if(l){l.qty+=qty;continue}picked.push(it);lines.push({key:it.key,name:it.name,spec:it.spec,count:it.count,qty,unit_cents:it.price_cents,supplier:it.best.supplier,warehouse:it.best.warehouse,warehouse_name:it.best.warehouse_name,supplier_sku:it.best.supplier_sku,supplier_code:it.best.supplier_code,cost_cents:it.best.cost_cents})}
+ if(!lines.length)fail('Your cart is empty.');
+ // Look each kit up on the supplier's own page right now (see supply-catalog.verify): in stock, same price, right supplier.
+ let check={live:false,switched:[],problems:[],offers:new Map()};try{check=await catalog.verify(picked)}catch(e){console.error('Supply live check failed.',{message:String(e.message).slice(0,160)})}
+ if(check.problems.length)fail(check.problems[0].message,409);
+ for(const l of lines){const o=check.offers.get(l.key);if(o){l.supplier=o.supplier;l.warehouse=o.warehouse;l.warehouse_name=o.warehouse_name;l.supplier_sku=o.supplier_sku;l.supplier_code=o.supplier_code;l.cost_cents=o.cost_cents}}
+ const subtotal=lines.reduce((n,l)=>n+l.unit_cents*l.qty,0),total=subtotal+ship;if(total>5000000)fail('Orders over $50,000 need a quote. Email us.');
  const token=crypto.randomBytes(18).toString('base64url'),id=site.prefix+'-'+crypto.randomBytes(5).toString('hex').toUpperCase();
- const rec={id,site:site.id,created:now(),status:'awaiting_payment',name,email,phone,company,address:addr,region,lines,subtotal_cents:subtotal,shipping_cents:ship,total_cents:total,token_hash:hash(token),ip_hash:hash('ip:'+String(h['cf-connecting-ip']||h['x-forwarded-for']||'')).slice(0,16)};
+ const rec={id,site:site.id,created:now(),status:'awaiting_payment',name,email,phone,company,address:addr,region,lines,subtotal_cents:subtotal,shipping_cents:ship,total_cents:total,stock_check:{at:now(),live:!!check.live,switched:check.switched},token_hash:hash(token),ip_hash:hash('ip:'+String(h['cf-connecting-ip']||h['x-forwarded-for']||'')).slice(0,16)};
  await transaction(s=>s.put(COL,id,rec));
  let inv;try{inv=await btc(st,'POST','/api/v1/stores/'+encodeURIComponent(st.btcpay.store_id)+'/invoices',{amount:(total/100).toFixed(2),currency:'USD',metadata:{orderId:id,buyerEmail:email,itemDesc:site.name+' order '+id},checkout:{redirectURL:originOf(site)+'/order#'+id+'.'+token,redirectAutomatically:true}})}
  catch(e){await transaction(async s=>{const o=await s.get(COL,id);o.status='canceled';o.error=String(e.message).slice(0,160);await s.put(COL,id,o)});fail('Bitcoin checkout is not answering right now. Please try again in a minute.',502)}
@@ -135,19 +143,19 @@ function batch(orders){const out={};for(const o of orders.filter(o=>o.status==='
  return Object.values(out).map(g=>({...g,orders:Object.values(g.orders)}))}
 async function adminView(){const [st,c,orders]=await transaction(async s=>[await settings(s),await s.get('integrations',catalog.KEY),await s.list(COL)]);const t=now();
  const sum=(f)=>orders.filter(f).reduce((n,o)=>n+o.total_cents,0);
- return{settings:{open:!!st.open,shipping:st.shipping||{},btcpay:{connected:btcReady(st),url:st.btcpay&&st.btcpay.url||'',store_name:st.btcpay&&st.btcpay.store_name||'',connected_at:st.btcpay&&st.btcpay.connected||0}},
+ return{settings:{open:!!st.open,shipping:Object.fromEntries(catalog.REGION_IDS.map(r=>[r,shipFor(st,r)]).filter(([,v])=>v!=null)),btcpay:{connected:btcReady(st),url:st.btcpay&&st.btcpay.url||'',store_name:st.btcpay&&st.btcpay.store_name||'',connected_at:st.btcpay&&st.btcpay.connected||0}},
   sites:Object.values(SITES).map(s=>({id:s.id,name:s.name,url:'https://'+s.hosts[0],orders:orders.filter(o=>o.site===s.id&&['paid','placed','shipped'].includes(o.status)).length})),
   catalog:{at:c&&c.at||0,items:c&&c.items?c.items.length:0,in_stock:c&&c.items?c.items.filter(i=>i.in_stock).length:0,counts:c&&c.counts||{},errors:c&&c.errors||[],last_error:c&&c.last_error||null},
   money:{paid_30:sum(o=>['paid','placed','shipped'].includes(o.status)&&o.paid>t-30*DAY),cost_30:orders.filter(o=>['paid','placed','shipped'].includes(o.status)&&o.paid>t-30*DAY).reduce((n,o)=>n+o.lines.reduce((m,l)=>m+l.cost_cents*l.qty,0),0)},
   batch:batch(orders),placed:orders.filter(o=>o.status==='placed').sort((a,b)=>a.placed-b.placed).map(o=>({id:o.id,site:SITES[o.site].name,name:o.name,placed:o.placed,supplier_orders:o.supplier_orders||{},lines:o.lines.map(l=>l.qty+' × '+l.name+' '+l.spec)})),
-  recent:orders.sort((a,b)=>b.created-a.created).slice(0,60).map(o=>({id:o.id,site:SITES[o.site].name,status:o.status,total_cents:o.total_cents,name:o.name,email:o.email,created:o.created,tracking:o.tracking&&o.tracking.number||''}))}}
+  recent:orders.sort((a,b)=>b.created-a.created).slice(0,60).map(o=>({id:o.id,site:SITES[o.site].name,status:o.status,total_cents:o.total_cents,name:o.name,email:o.email,created:o.created,tracking:o.tracking&&o.tracking.number||'',region:o.region,checked_live:o.stock_check?!!o.stock_check.live:null,switched:o.stock_check&&o.stock_check.switched&&o.stock_check.switched.length?o.stock_check.switched.map(x=>x.from+' → '+x.to).join(', '):''}))}}
 const CARRIER_URL={UPS:n=>'https://www.ups.com/track?tracknum='+n,USPS:n=>'https://tools.usps.com/go/TrackConfirmAction?tLabels='+n,FedEx:n=>'https://www.fedex.com/fedextrack/?trknbr='+n,DHL:n=>'https://www.dhl.com/us-en/home/tracking.html?tracking-id='+n,'Canada Post':n=>'https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor='+n};
 async function adminRoute(path,body,method,who,isOwner){
  if(path==='/admin/supply'&&method==='GET')return adminView();if(method!=='POST')fail('Endpoint not found.',404);
  if(path==='/admin/supply/sync'){return catalog.sync({force:true})}
  if(path==='/admin/supply/settings'){if(!isOwner)fail('Only the owner can change this.',403);return transaction(async s=>{const st=await settings(s);
-  if(body.shipping&&typeof body.shipping==='object')for(const r of ['CN','US','CA']){const v=body.shipping[r];if(v===null||v==='')delete st.shipping[r];else if(v!==undefined){const c=Math.round(Number(v)*100);if(!(c>=0&&c<=50000))fail('Shipping must be between $0 and $500.');st.shipping[r]=c}}
-  if(typeof body.open==='boolean'){if(body.open&&!btcReady(st))fail('Connect BTCPay first.',409);if(body.open&&!['CN','US','CA'].some(r=>shipFor(st,r)!=null))fail('Set shipping for at least one warehouse first.',409);st.open=body.open}
+  if(body.shipping&&typeof body.shipping==='object')for(const r of ['CN','USW','USE','CA']){const v=body.shipping[r];if(v===null||v==='')delete st.shipping[r];else if(v!==undefined){const c=Math.round(Number(v)*100);if(!(c>=0&&c<=50000))fail('Shipping must be between $0 and $500.');st.shipping[r]=c}}
+  if(typeof body.open==='boolean'){if(body.open&&!btcReady(st))fail('Connect BTCPay first.',409);if(body.open&&!catalog.REGION_IDS.some(r=>shipFor(st,r)!=null))fail('Set shipping for at least one warehouse first.',409);st.open=body.open}
   if(body.disconnect===true){st.btcpay={};st.open=false}
   st.by=who;st.at=now();await s.put('settings',SET,st);return{ok:true}})}
  if(path==='/admin/supply/connect'){if(!isOwner)fail('Only the owner can connect BTCPay.',403);return connectStart(body,who)}

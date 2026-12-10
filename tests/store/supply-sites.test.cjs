@@ -42,7 +42,7 @@ test('the catalog: both suppliers read, kits grouped by peptide/strength/region,
  const t5=it('tirzepatide-5mg-10-cn');assert.equal(t5.best.supplier,'ERP');assert.equal(t5.price_cents,4875,'$39 × 1.25');assert.equal(t5.offers,2);
  const t10=it('tirzepatide-10mg-10-cn');assert.equal(t10.best.supplier,'JKL','JKL $55 beats ERP $59');assert.equal(t10.price_cents,6875);
  const t40=it('tirzepatide-40mg-10-cn');assert.equal(t40.best.supplier,'JKL','ERP is out of stock');assert.equal(t40.price_cents,12500);
- const us=it('tirzepatide-5mg-10-us');assert.equal(us.best.supplier,'JKL');assert.equal(us.best.warehouse_name,'USA (West)');assert.equal(us.price_cents,6000);
+ const us=it('tirzepatide-5mg-10-usw');assert.equal(us.best.supplier,'JKL');assert.equal(us.best.warehouse_name,'USA (West)');assert.equal(us.price_cents,6000);assert.equal(us.region,'USW');assert.deepEqual(us.alts.map(a=>a.supplier),['JKL','ERP'],'every offer is kept, cheapest in stock first');assert.ok(!it('tirzepatide-5mg-10-us'),'no merged U.S. area any more');assert.equal(cat.v,C.V);
  assert.ok(it('pt141-10mg-10-cn'));C._setFetch(async()=>({ok:false,status:503,text:async()=>''}));const bad=await C.sync({force:true});assert.equal(bad.status,'error');assert.equal((await C.current()).items.length,cat.items.length,'a failed refresh keeps the last catalog');
  C._setFetch(async url=>PAGES[url]!==undefined?{ok:true,status:200,text:async()=>PAGES[url]}:{ok:false,status:404,text:async()=>''})});
 
@@ -60,12 +60,12 @@ test('connecting BTCPay: approve on BTCPay, the key comes back by itself, the st
  const ok=await S.authorized(state,{apiKey:B.key});assert.equal(ok.ok,true,ok.message);assert.equal(B.hooks[0].url,'http://127.0.0.1:8787/api/btcpay-webhook');assert.ok(B.hooks[0].authorizedEvents.specificEvents.includes('InvoiceSettled'));
  assert.equal((await S.authorized(state,{apiKey:B.key})).ok,false,'the approval link works once');
  const st=await transaction(s=>s.get('settings','supply_settings'));assert.ok(!JSON.stringify(st).includes(B.key),'key sealed at rest');
- await call('/admin/supply/settings',{shipping:{CN:25,US:15}},owner);await call('/admin/supply/settings',{open:true},owner);
- const v=(await call('/supply/site',null,null,SH)).body;assert.equal(v.open,true);assert.deepEqual(v.regions.map(r=>r.id),['CN','US'])});
+ await call('/admin/supply/settings',{shipping:{CN:25,USW:15}},owner);await call('/admin/supply/settings',{open:true},owner);
+ const v=(await call('/supply/site',null,null,SH)).body;assert.equal(v.open,true);assert.deepEqual(v.regions.map(r=>r.id),['CN','USW']);assert.ok(v.items.every(i=>['CN','USW'].includes(i.region)),'only kits from open warehouse areas are listed');assert.equal(v.regions[1].name,'USA West')});
 
 let orderId,token;
 test('order: checks address, region, 21+ and research use; makes a BTCPay invoice for the total; buyer goes to BTCPay',async()=>{
- const base={name:'Ana Buyer',email:'ana@example.test',phone:'555',address:{line1:'1 Main St',city:'Austin',state:'TX',zip:'78701',country:'US'},region:'US',items:[{key:'tirzepatide-5mg-10-us',qty:3}],adult:true,research:true};
+ const base={name:'Ana Buyer',email:'ana@example.test',phone:'555',address:{line1:'1 Main St',city:'Austin',state:'TX',zip:'78701',country:'US'},region:'USW',items:[{key:'tirzepatide-5mg-10-usw',qty:3}],adult:true,research:true};
  await assert.rejects(call('/supply/order',{...base,adult:false},null,SH),e=>/21/.test(e.message));await assert.rejects(call('/supply/order',{...base,research:false},null,SH),e=>/research use/.test(e.message));
  await assert.rejects(call('/supply/order',{...base,address:{...base.address,country:'GB'}},null,SH),e=>/U.S. addresses only/.test(e.message));
  await assert.rejects(call('/supply/order',{...base,items:[{key:'tirzepatide-5mg-10-cn',qty:1}]},null,SH),e=>/does not ship from/.test(e.message));
@@ -101,3 +101,51 @@ test('each site sends from its own address, and replies go to the reply inbox wh
   assert.equal(S._sender(S.SITES.shanghai).reply,'orders@shanghaipeptides.store','another site keeps its own');
   delete process.env.SUPPLY_EMAIL_REPLY_TO_BEIJING;process.env.SUPPLY_EMAIL_REPLY_TO='all@example.com';assert.equal(S._sender(bj).reply,'all@example.com')}
  finally{for(const k of ['SUPPLY_EMAIL_FROM','SUPPLY_EMAIL_FROM_BEIJING','SUPPLY_EMAIL_REPLY_TO','SUPPLY_EMAIL_REPLY_TO_BEIJING']){if(keep[k]===undefined)delete process.env[k];else process.env[k]=keep[k]}}});
+
+// ---- Three warehouse areas and the live check at checkout (Jonah, 10 Dec 2026: "a eastern and a western and a china warehouse
+// area, that copies the inventory of JKL and ERP … almost fully autonomous and nearly exactly like dropshipping") ----
+const setJklWest=on=>{PAGES['https://mia.jklchemtech.com/products/112']=jklProduct([{id:5001,sku:'JK-US-TR5',price:48,has_stock:on,is_sold_out:!on,variants:['0']}],['5mg*10vials'])};
+const buyer={name:'Wes Buyer',email:'wes@example.test',phone:'555',address:{line1:'9 Oak St',city:'Reno',state:'NV',zip:'89501',country:'US'},adult:true,research:true};
+test('three areas on every site: China, USA West and USA East, each a copy of what both suppliers hold in that warehouse',async()=>{
+ PAGES['https://emmy.erppeptide.shop/warehouses/4']=erp(4,[['411','Reta',[['10mg*10vials','4001','EMMY-DE-RT10',12,70]]]]);
+ PAGES['https://mia.jklchemtech.com/warehouses/4']=jklList([['https://mia.jklchemtech.com/products/e-7','Reta']]);PAGES['https://mia.jklchemtech.com/products/e-7']=jklProduct([{id:7001,sku:'JK-E-RT10',price:66,has_stock:true,is_sold_out:false,variants:['0']}],['10mg*10vials']);
+ assert.equal((await C.sync({force:true})).status,'ok');
+ await call('/admin/supply/settings',{shipping:{CN:65,USW:55,USE:55}},owner);
+ for(const host of ['shanghai.localhost','beijing.localhost','b2b.localhost']){const v=(await call('/supply/site',null,null,{...SH,host})).body;
+  assert.deepEqual(v.regions.map(r=>[r.id,r.name,r.shipping_cents]),[['CN','China',6500],['USW','USA West',5500],['USE','USA East',5500]],host);
+  const east=v.items.filter(i=>i.region==='USE'),west=v.items.filter(i=>i.region==='USW');assert.deepEqual(east.map(i=>i.name+' '+i.spec),['Retatrutide 10 mg']);assert.equal(east[0].price_cents,8250,'JKL East $66 beats ERP Delaware $70; × 1.25');
+  assert.ok(west.some(i=>i.name==='Tirzepatide')&&!west.some(i=>i.name==='Retatrutide'),'West lists only what the West warehouses hold')}
+ const cat=await C.current(),e=cat.items.find(i=>i.key==='retatrutide-10mg-10-use');assert.equal(e.best.warehouse_name,'USA (East)');assert.deepEqual(e.alts.map(a=>a.supplier+' '+a.warehouse_name),['JKL USA (East)','ERP USA (Delaware)']);
+ await assert.rejects(call('/supply/order',{...buyer,region:'USE',address:{...buyer.address,country:'CA'},items:[{key:'retatrutide-10mg-10-use',qty:1}]},null,SH),/U\.S\. addresses only/);
+ await assert.rejects(call('/supply/order',{...buyer,region:'USE',items:[{key:'tirzepatide-5mg-10-usw',qty:1}]},null,SH),/does not ship from USA East/);
+ await assert.rejects(call('/supply/order',{...buyer,region:'US',items:[{key:'tirzepatide-5mg-10-usw',qty:1}]},null,SH),/Choose where it ships from/)});
+test('a shipping price saved for "US" before the split covers both U.S. areas until each has its own',async()=>{
+ const keep=await transaction(s=>s.get('settings','supply_settings'));
+ await transaction(async s=>{const st=await s.get('settings','supply_settings');st.shipping={CN:6500,US:5500};await s.put('settings','supply_settings',st)});
+ const v=(await call('/supply/site',null,null,SH)).body;assert.deepEqual(v.regions.map(r=>[r.id,r.shipping_cents]),[['CN',6500],['USW',5500],['USE',5500]]);
+ assert.deepEqual((await call('/admin/supply',null,owner)).body.settings.shipping,{CN:6500,USW:5500,USE:5500});
+ await transaction(s=>s.put('settings','supply_settings',keep))});
+test('live check at checkout: the cheapest supplier sold out since the last copy, so the other supplier in that area takes the order by itself',async()=>{
+ setJklWest(false); // JKL West ran out after the catalog was copied; ERP Portland still has it at $52
+ const before=Object.keys(B.invoices).length,r=(await call('/supply/order',{...buyer,region:'USW',items:[{key:'tirzepatide-5mg-10-usw',qty:2}]},null,SH)).body;
+ const o=await transaction(s=>s.get('supply_orders',r.id));assert.equal(o.lines[0].supplier,'ERP');assert.equal(o.lines[0].warehouse_name,'USA (Portland)');assert.equal(o.lines[0].supplier_code,'EMMY-US-TR5');assert.equal(o.lines[0].cost_cents,5200);
+ assert.equal(o.lines[0].unit_cents,6000,'the buyer keeps the price they were shown');assert.equal(o.total_cents,2*6000+5500);assert.deepEqual(o.stock_check.switched,[{key:'tirzepatide-5mg-10-usw',from:'JKL',to:'ERP'}]);assert.equal(o.stock_check.live,true);
+ assert.equal(Object.keys(B.invoices).length,before+1);const it=(await C.current()).items.find(i=>i.key==='tirzepatide-5mg-10-usw');assert.equal(it.best.supplier,'ERP');assert.equal(it.price_cents,6500,'the saved catalog takes the new price for the next visitor');
+ const rec=(await call('/admin/supply',null,owner)).body.recent.find(x=>x.id===r.id);assert.equal(rec.switched,'JKL → ERP');assert.equal(rec.checked_live,true)});
+test('live check: nobody has it any more, so the buyer is told before paying and the saved catalog shows it sold out',async()=>{
+ PAGES['https://emmy.erppeptide.shop/warehouses/3']=erp(3,[['111','Tirz',[['5mg*10vials','3001','EMMY-US-TR5',0,52]]]]);const before=Object.keys(B.invoices).length;
+ await assert.rejects(call('/supply/order',{...buyer,region:'USW',items:[{key:'tirzepatide-5mg-10-usw',qty:1}]},null,SH),e=>e.status===409&&/just sold out at the warehouse/.test(e.message));
+ assert.equal(Object.keys(B.invoices).length,before,'no invoice was made');assert.equal((await C.current()).items.find(i=>i.key==='tirzepatide-5mg-10-usw').in_stock,false);
+ assert.equal((await call('/supply/site',null,null,SH)).body.items.find(i=>i.key==='tirzepatide-5mg-10-usw').in_stock,false)});
+test('live check: a supplier site that does not answer never stops a sale; the order is marked not checked live',async()=>{
+ const key='retatrutide-10mg-10-use';C._setFetch(async()=>{throw new Error('timeout')});
+ try{const r=(await call('/supply/order',{...buyer,region:'USE',items:[{key,qty:1}]},null,SH)).body,o=await transaction(s=>s.get('supply_orders',r.id));
+  assert.equal(o.status,'awaiting_payment');assert.equal(o.lines[0].supplier,'JKL');assert.equal(o.stock_check.live,false);assert.equal(o.total_cents,8250+5500);
+  assert.equal((await call('/admin/supply',null,owner)).body.recent.find(x=>x.id===r.id).checked_live,false)}
+ finally{C._setFetch(async url=>PAGES[url]!==undefined?{ok:true,status:200,text:async()=>PAGES[url]}:{ok:false,status:404,text:async()=>''})}});
+test('a catalog saved before the split is rebuilt on the next tick, and the pages know the three areas',async()=>{
+ await transaction(async s=>{const c=await s.get('integrations',C.KEY);delete c.v;c.at=Math.floor(Date.now()/1000);await s.put('integrations',C.KEY,c)});
+ assert.equal((await C.sync()).status,'ok','an old-shape catalog is not treated as fresh');assert.equal((await C.current()).v,C.V);assert.equal((await C.sync()).status,'fresh');
+ const js=fs.readFileSync(path.join(__dirname,'../../store-next/supply.js'),'utf8'),adm=fs.readFileSync(path.join(__dirname,'../../store-next/supply-admin.html'),'utf8');
+ assert.match(js,/USW:\{flag:'🇺🇸',name:'USA West Hub'[^}]*slug:'usa-west'\},USE:\{flag:'🇺🇸',name:'USA East Hub'[^}]*slug:'usa-east'\}/);assert.match(js,/\\\/warehouse\\\/\(\[a-z-\]\+\)/);
+ assert.match(adm,/\['USW','USA West'\],\['USE','USA East'\]/)});
