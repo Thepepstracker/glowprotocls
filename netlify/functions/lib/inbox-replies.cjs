@@ -95,6 +95,14 @@ function bodyText(part){if(!part)return '';const mt=lower(part.mimeType);
 function freshText(t){const lines=String(t||'').replace(/\r/g,'').split('\n');const out=[];
  for(const l of lines){if(/^On .{4,200}wrote:\s*$/i.test(l.trim())||/^-{2,}\s*Original Message/i.test(l.trim())||/^From:\s.+@/i.test(l.trim())||/^Sent from my (iPhone|iPad|Android|Samsung|Galaxy)/i.test(l.trim()))break;if(/^\s*>/.test(l))continue;out.push(l)}
  return out.join('\n').replace(/\n{3,}/g,'\n\n').trim().slice(0,3000)}
+// What a customer wrote, subject line included (Jonah, 10 Dec 2026: Dolores W. wrote her whole question in the subject
+// and left the body blank; the reply told her the email "came through blank"). The subject is shown whenever it says
+// something beyond our own "Re: Glow Lab …" line, and a blank body is labelled as such so the subject is read as the message.
+const OUR_SUBJECT=/^(re|fwd?|fw)\s*:\s*(.*\bglow lab\b.*|.*\bGLP-[0-9A-F]{10}\b.*)$/i;
+function said(m){const subj=String(hdr(m,'Subject')||'').replace(/\s+/g,' ').trim(),body=freshText(bodyText(m.payload));
+ const own=!subj||OUR_SUBJECT.test(subj)&&!/[?]/.test(subj.replace(/^.*?(GLP-[0-9A-F]{10}|glow lab)/i,''));
+ if(!body)return subj&&!own?'(The email body is empty. Their message is the subject line: "'+subj.replace(/^(re|fwd?|fw)\s*:\s*/i,'')+'")':subj?'(The email body is empty. Subject line: "'+subj+'")':'';
+ return own?body:'Subject: '+subj+'\n'+body}
 function isAutomatic(m){const auto=lower(hdr(m,'Auto-Submitted'));if(auto&&auto!=='no')return true;if(/^(bulk|list|junk|auto_reply)$/.test(lower(hdr(m,'Precedence'))))return true;
  if(hdr(m,'List-Id')||hdr(m,'List-Unsubscribe')||hdr(m,'X-Autoreply')||hdr(m,'X-Autorespond'))return true;
  return /^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?|bounce|auto)/i.test(addressOf(hdr(m,'From')).split('@')[0])}
@@ -207,6 +215,7 @@ SOUND LIKE A PERSON, NOT A TEMPLATE (Jonah, 6 Dec 2026: "humanistic responses, m
 WHAT WE ALREADY TOLD THEM
 - Read our earlier replies before writing. Never repeat the same explanation, apology or promise. If we already said Jonah is looking into it and nothing new has happened, don't say it again: give the one next step and when (for example "You'll have an email with tracking from us by tomorrow."), only if that is true; otherwise it is a still-looking update (step 5 above): they are not forgotten, what exactly I am still looking into, and when they will hear from me.
 - If several emails came from them, answer all of them together in this one reply.
+- READ THE SUBJECT LINE TOO (Jonah, 10 Dec 2026). Some customers write their whole question in the subject and leave the body empty. When a message says the body is empty and gives the subject, the subject IS their message: answer it. Never tell someone their email came through blank when the subject line has words in it.
 WHEN NO REPLY IS NEEDED
 - If their latest message only says thanks, ok, got it, sounds good, will do, perfect, a goodbye, or only confirms something we already know (for example "yes I sent the picture") with no new question, no new problem and nothing new for us to do, do not write a reply: call send_reply with no_reply_needed true (body can be "-"). An extra email there is too much. If they add something new (a new missing item, a new question), that needs a reply.
 ANSWER IT ALL IN ONE EMAIL (Jonah, 7 Dec 2026: "emails that actually can get an explanation and an answer in one email should get it")
@@ -440,9 +449,9 @@ async function run({limit=6,t=now()}={}){
   if(log.filter(r=>r.day===today&&r.to===from&&r.status!=='no_reply').length>=3){await seenAll({skip:'3 today already',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Wrote again after 3 automatic replies today: please answer yourself.'});continue}
   if(log.filter(r=>r.thread===m.threadId&&r.at>t-12*3600&&r.status!=='no_reply').length>=2){await seenAll({skip:'thread limit',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Third message in this conversation in 12 hours: please answer yourself.'});continue}
   const when=x=>new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:when(x),text:freshText(bodyText(x.payload))||'(no text)'}));
+  const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:when(x),text:x.mine?(freshText(bodyText(x.payload))||'(no text)'):(said(x)||'(no text and no subject)')}));
   // Their other unanswered emails (other threads) ride along in this one reply.
-  const extra=g.filter(c=>c.m.threadId!==m.threadId).map(c=>({when:when(c.m),subject:hdr(c.m,'Subject').slice(0,120),text:freshText(bodyText(c.m.payload)).slice(0,1200)||'(no text)'}));
+  const extra=g.filter(c=>c.m.threadId!==m.threadId).map(c=>({when:when(c.m),subject:hdr(c.m,'Subject').slice(0,120),text:said(c.m).slice(0,1200)||'(no text and no subject)'}));
   // What our automatic replies already told this person in the last 3 days.
   const told=log.filter(r=>r.to===from&&r.status==='sent'&&r.at>t-3*86400).sort((a,b)=>a.at-b.at).slice(-4).map(r=>({when:new Date(r.at*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),text:String(r.reply||'').slice(0,900)}));
   const customerName=String(orders[0].customer?.name||nameOf(hdr(m,'From'))||'').slice(0,80);
@@ -450,7 +459,7 @@ async function run({limit=6,t=now()}={}){
   const waiting=log.filter(r=>r.to===from&&r.needs_jonah&&!r.done_at&&r.at>t-WAIT_DAYS*86400).sort((a,b)=>a.at-b.at).slice(-4).map(r=>({when:new Date(r.at*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),text:String(r.reason||r.situation||'Needs my follow-up.').slice(0,240)}));
   const theirs=[...msgs.slice(-6).filter(x=>!((x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me)),...g.filter(c=>c.m.threadId!==m.threadId).map(c=>c.m)];
   let photos=[];try{photos=await customerPhotos(conn,theirs,when)}catch(e){console.error('Inbox photos failed.',{message:String(e.message).slice(0,120)})}
-  const question=g.map(c=>freshText(bodyText(c.m.payload))).filter(Boolean).join(' / ').slice(0,600);
+  const question=g.map(c=>said(c.m)).filter(Boolean).join(' / ').slice(0,600);
   let draft,check;try{const {facts,note,account}=await transaction(async s=>({facts:await enrich(s,orders),note:await notes(s),account:await accountOf(s,from)}));await liveUps(facts);
    draft=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,extra,told,photos,waiting});if(!draft.no_reply)check=await review(draft)}catch(e){
    const tries=await transaction(async s=>{const k='inbox_fail_'+id,r=(await s.get('integrations',k))||{id:k,n:0};r.n++;await s.put('integrations',k,r);return r.n});
@@ -490,12 +499,12 @@ async function preview({skip=0,count=2}={}){const conn=await transaction(s=>s.ge
   const {orders,settings}=await transaction(async s=>({orders:await buyerOrders(s,from),settings:(await s.get('settings','main'))||{}}));if(!orders.length)continue;
   if(n++<skip)continue;
   const th=await gmail(conn,'/threads/'+m.threadId+'?format=full');const msgs=(th.messages||[]).sort((a,b)=>Number(a.internalDate)-Number(b.internalDate)).filter(x=>Number(x.internalDate)<=Number(m.internalDate));
-  const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),text:freshText(bodyText(x.payload))||'(no text)'}));
+  const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),text:((x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me)?(freshText(bodyText(x.payload))||'(no text)'):(said(x)||'(no text and no subject)')}));
   const customerName=String(orders[0].customer?.name||nameOf(hdr(m,'From'))||'').slice(0,80);
   let photos=[];try{photos=await customerPhotos(conn,msgs.slice(-6).filter(x=>!((x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me)),x=>new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}catch{}
   try{const {facts,note,account}=await transaction(async s=>({facts:await enrich(s,orders),note:await notes(s),account:await accountOf(s,from)}));await liveUps(facts);
    const d=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,dry:true,photos});const c=d.no_reply?null:await review(d);
-   out.push({name:customerName,subject:hdr(m,'Subject').slice(0,200),question:freshText(bodyText(m.payload)).slice(0,600),photos:photos.filter(p=>p.data).length,result:d.no_reply?'no_reply':c.action,first_draft:d.body,actions:(d.actions||[]).map(a=>({tool:a.tool,input:a.input,result:a.result})),final:c?c.body+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''):'',fixed_by_check:!!c?.fixed,problems:c?.problems||[],needs_jonah:d.needs_jonah,situation:d.situation||'',kind:d.kind||'',urgency:d.urgency||'',reply_type:d.reply_type||'',reason:c?.action==='hold'?c.reason:d.reason})}
+   out.push({name:customerName,subject:hdr(m,'Subject').slice(0,200),question:said(m).slice(0,600),photos:photos.filter(p=>p.data).length,result:d.no_reply?'no_reply':c.action,first_draft:d.body,actions:(d.actions||[]).map(a=>({tool:a.tool,input:a.input,result:a.result})),final:c?c.body+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''):'',fixed_by_check:!!c?.fixed,problems:c?.problems||[],needs_jonah:d.needs_jonah,situation:d.situation||'',kind:d.kind||'',urgency:d.urgency||'',reply_type:d.reply_type||'',reason:c?.action==='hold'?c.reason:d.reason})}
   catch(e){out.push({name:customerName,subject:hdr(m,'Subject').slice(0,200),error:String(e.message).slice(0,200)})}}
  return{previews:out,next_skip:skip+out.length,model:modelOff===etDay(t)?fallbackModel():model()}}
 async function prune(t=now()){await transaction(async s=>{for(const r of await s.list(SEEN))if(r.at<t-10*86400)await s.remove(SEEN,r.id);const log=(await s.list(LOG)).sort((a,b)=>b.at-a.at);for(const r of log.slice(400))await s.remove(LOG,r.id)})}
@@ -527,4 +536,4 @@ async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/i
  if(path==='/admin/inbox/preview')return ok(await preview({skip:Math.max(0,Math.min(40,Number(body.skip)||0)),count:Number(body.count)||2}));
  bad('Not found.',404)}
 
-module.exports={REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}}};
+module.exports={_said:said,REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}}};

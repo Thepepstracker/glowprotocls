@@ -323,3 +323,17 @@ test('a first hand-off that can wait is not marked urgent, and a full answer car
  mail.ow2=msg('ow2','tow2',{from:'Owen Ask <owen@example.org>',subject:'powder',text:'My powder came broken apart, is that ok?',date:(T3+600)*1000});threads.tow2=['ow2'];
  claudeScript.push(reply('Hey Owen!\n\nThat is completely fine. The powder can break apart in shipping and it does not affect the product.\n\nI hope this helps!',false,'',{situation:'Powder arrived broken apart; asks if it is ok',kind:'product_question',reply_type:'answer',urgency:'now'}),OK);await inbox.run({t:T3+700});
  v=await inbox.view();r=v.replies.find(x=>x.subject==='Re: powder');assert.equal(r.needs_jonah,false);assert.equal(r.reply_type,'answer');assert.equal(r.urgency,'','no urgency on a full answer')});
+
+// ---- The subject line is read too (Jonah, 10 Dec 2026: Dolores W.'s whole question was in the subject, the body was blank,
+// and the reply said her email "came through blank") ----
+test('a question written only in the subject line reaches Claude as the message; the voice never calls it blank',async()=>{
+ assert.match(inbox._said(msg('x','t',{from:'a@b.c',subject:'Hi this is Dolores. The stuff won\'t come out after I mix it. What do I do',text:''})),/body is empty\. Their message is the subject line: "Hi this is Dolores\. The stuff won't come out/);
+ assert.equal(inbox._said(msg('x','t',{from:'a@b.c',subject:'Re: Glow Lab order received GLP-E25FE5DF2E · $94.00',text:'I finally received my order.'})),'I finally received my order.','our own subject is not repeated');
+ assert.equal(inbox._said(msg('x','t',{from:'a@b.c',subject:'Wrong item',text:'I got a KPV vial'})),'Subject: Wrong item\nI got a KPV vial','their own subject is shown with the body');
+ assert.match(inbox.VOICE,/READ THE SUBJECT LINE TOO[\s\S]*Never tell someone their email came through blank when the subject line has words/);
+ await transaction(async s=>{await s.put('orders','GLP-DOLO000001',{id:'GLP-DOLO000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:5000,customer:{name:'Dolores Wilson',email:'dolores@example.org'},items:[{id:1,name:'BPC-157 · 10 mg',quantity:1}]})});
+ const T=NOON+8*3600;mail.d1=msg('d1','td1',{from:'Dolores Wilson <dolores@example.org>',subject:'Hi this is Dolores wilson. Im trying to mix the peptides but the stuff won\'t come out. What do I do',text:'',date:T*1000});threads.td1=['d1'];const before=claudeCalls.length;
+ claudeScript.push(reply('Hi Dolores,\n\nYou can find a step-by-step guide at pepguide.me/reconstitution.\n\nHave a wonderful day!',false,'',{situation:'Asks how to mix a vial',kind:'product_question',reply_type:'answer'}),OK);await inbox.run({t:T+60});
+ const wrote=claudeCalls[before],txt=typeof wrote.messages[0].content==='string'?wrote.messages[0].content:wrote.messages[0].content.map(x=>x.text||'').join('\n');
+ assert.match(txt,/Their message is the subject line: "Hi this is Dolores wilson\. Im trying to mix the peptides/);assert.doesNotMatch(txt,/\(no text\)/);
+ const v=await inbox.view(),r=v.replies.find(x=>x.to==='dolores@example.org');assert.match(r.question,/trying to mix the peptides/,'Management shows what she asked')});
