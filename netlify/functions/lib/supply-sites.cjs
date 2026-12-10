@@ -34,7 +34,10 @@ function siteFor(h={}){const x=Object.fromEntries(Object.entries(h||{}).map(([k,
  if(process.env.STORE_LOCAL&&x['x-supply-site']&&SITES[x['x-supply-site']])return SITES[x['x-supply-site']];return null}
 const allHosts=()=>Object.values(SITES).flatMap(s=>s.hosts);
 const originOf=s=>process.env.STORE_LOCAL&&process.env.SUPPLY_LOCAL_ORIGIN?process.env.SUPPLY_LOCAL_ORIGIN:'https://'+s.hosts[0];
-const sender=s=>{const e=process.env[s.email_env]||process.env.SUPPLY_EMAIL_FROM||'';return{name:s.name,...(e?{email:e,reply:e}:{})}};
+// Each site's emails come from its own address (SUPPLY_EMAIL_FROM_BEIJING …). Replies go to that same address unless a reply
+// inbox is set for the site (SUPPLY_EMAIL_REPLY_TO_BEIJING, or SUPPLY_EMAIL_REPLY_TO for all three): a sending address on a
+// domain with no mailbox would bounce every reply, and the site tells buyers "reply to any order email" (10 Dec 2026).
+const sender=s=>{const e=process.env[s.email_env]||process.env.SUPPLY_EMAIL_FROM||'',r=process.env[String(s.email_env).replace('_FROM_','_REPLY_TO_')]||process.env.SUPPLY_EMAIL_REPLY_TO||'';return{name:s.name,...(e?{email:e,reply:r||e}:r?{reply:r}:{})}};
 
 // ---- secrets at rest (BTCPay key, webhook secret) ----
 function sk(){return crypto.createHash('sha256').update('supply-secret-v1:'+(process.env.STORE_SESSION_SECRET||'')).digest()}
@@ -175,4 +178,4 @@ async function tick(t=now()){try{await catalog.sync()}catch(e){console.error('Su
 // payments to glowglps.com"). One BTCPay store, one webhook: invoices carry metadata.source so each side picks its own.
 async function connection(s){const st=s?await settings(s):await transaction(x=>settings(x));return btcReady(st)?st:null}
 async function btcApi(st,method,path,body){return btc(st,method,path,body)}
-module.exports={connection,btcApi,SITES,siteFor,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};
+module.exports={_sender:sender,connection,btcApi,SITES,siteFor,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};

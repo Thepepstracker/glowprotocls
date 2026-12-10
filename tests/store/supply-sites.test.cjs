@@ -92,3 +92,12 @@ test('backup poll: an invoice settled without a webhook is still picked up; expi
  B.invoices.INV2.status='Expired';await S.tick();assert.equal((await transaction(s=>s.get('supply_orders',r.id))).status,'expired')});
 test('phones: every box and menu on the supplier sites is 16px, so an iPhone never zooms the page in on a tap',()=>{
  const html=fs.readFileSync(path.join(__dirname,'../../store-next/supply.html'),'utf8');assert.match(html,/@media\(max-width:740px\)\{input,select,textarea\{font-size:16px!important\}\}/)});
+test('each site sends from its own address, and replies go to the reply inbox when one is set (a sending-only domain would bounce them)',()=>{
+ const bj=S.SITES.beijing,keep={...process.env};
+ try{delete process.env.SUPPLY_EMAIL_FROM;delete process.env.SUPPLY_EMAIL_FROM_BEIJING;delete process.env.SUPPLY_EMAIL_REPLY_TO;delete process.env.SUPPLY_EMAIL_REPLY_TO_BEIJING;
+  assert.deepEqual(S._sender(bj),{name:'Beijing Peptides'},'nothing set: the shared store address, as before');
+  process.env.SUPPLY_EMAIL_FROM_BEIJING='orders@beijingpeptides.com';assert.deepEqual(S._sender(bj),{name:'Beijing Peptides',email:'orders@beijingpeptides.com',reply:'orders@beijingpeptides.com'});
+  process.env.SUPPLY_EMAIL_REPLY_TO_BEIJING='help@example.com';assert.deepEqual(S._sender(bj),{name:'Beijing Peptides',email:'orders@beijingpeptides.com',reply:'help@example.com'});
+  assert.equal(S._sender(S.SITES.shanghai).reply,'orders@shanghaipeptides.store','another site keeps its own');
+  delete process.env.SUPPLY_EMAIL_REPLY_TO_BEIJING;process.env.SUPPLY_EMAIL_REPLY_TO='all@example.com';assert.equal(S._sender(bj).reply,'all@example.com')}
+ finally{for(const k of ['SUPPLY_EMAIL_FROM','SUPPLY_EMAIL_FROM_BEIJING','SUPPLY_EMAIL_REPLY_TO','SUPPLY_EMAIL_REPLY_TO_BEIJING']){if(keep[k]===undefined)delete process.env[k];else process.env[k]=keep[k]}}});
