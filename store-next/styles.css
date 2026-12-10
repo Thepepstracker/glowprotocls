@@ -1932,3 +1932,11 @@ small.ships-later{font-size:12px}
    - Side areas on the Duo take the page background color, so html carries the app color (already set above). */
 .app-mode .app-sheet-card{max-height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .app-mode .brand-switch button,.app-mode .mgmt .mg-sub button{min-height:44px}
+/* Influencer book (10 Dec 2026) */
+.pm-book-tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}.pm-book-tools input{flex:1 1 220px;min-width:0;font-size:16px}.pm-book-tools select{font-size:16px}
+.pm-book-row{border-top:1px solid var(--line);padding:2px 0}.pm-book-row summary{display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer;padding:10px 0;list-style:none}
+.pm-book-row summary::-webkit-details-marker{display:none}.pm-book-name,.pm-book-nums{display:flex;flex-direction:column;min-width:0}.pm-book-nums{text-align:right;flex:0 0 auto}
+.pm-book-name small,.pm-book-nums small{color:var(--muted);font-size:13px}.pm-book-name strong{overflow-wrap:anywhere}
+.pm-book-body{padding:0 0 12px;font-size:14px;overflow-wrap:anywhere}.pm-book-body p{margin:6px 0}.pm-book-body ul{margin:4px 0 8px;padding-left:18px}.pm-book-body code{font-size:13px}
+.pm-book-sales{list-style:none;padding:0;margin:4px 0}.pm-book-sales li{padding:6px 0;border-top:1px solid var(--line)}.pm-book-sales small{color:var(--muted)}
+.ia-copied{margin:8px 0 4px}#ia-root h3{margin:20px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#ia-root h3 select{font-size:16px}

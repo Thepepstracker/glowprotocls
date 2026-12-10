@@ -87,6 +87,34 @@ async function summarize(){
   owed_cents:owedList.reduce((a,x)=>a+x.owed_cents,0),owed_lines:unpaid.length,owed:owedList,
   paid_cents:payments.reduce((a,p)=>a+cents(p.amount),0),payouts:payments.length,coupons:coupons.length,rewards:rewards.length}}
 
+// The influencer book (Jonah, 10 Dec 2026: "copy everything and put it in the influencer dashboard"). One row per GoAffPro
+// affiliate from the archive: profile, codes, socials, sales, earned / paid / owed (GoAffPro pending), payout method NAME only,
+// payout history and every order. No payout details (PayPal email, bank, Venmo number), no street address, no tax id.
+const ts=v=>{if(v==null||v==='')return null;const n=Number(v);if(Number.isFinite(n)&&n>0)return n>1e11?Math.floor(n/1000):Math.floor(n);const d=Date.parse(v);return Number.isFinite(d)?Math.floor(d/1000):null};
+const txt=(v,n=200)=>v==null?'':String(typeof v==='object'?JSON.stringify(v):v).slice(0,n);
+async function book(){
+ const m=await transaction(s=>s.get('integrations',KEY));if(!m||!m.finished_at)return{ready:false,copied_at:null,rows:[],totals:{}};
+ const L=k=>transaction(s=>s.list('ga_archive_'+k));
+ const [aff,orders,pending,payments,coupons,rewards]=await Promise.all(['affiliates','orders','payments_pending','payments','coupons','rewards'].map(L));
+ const owed=new Map(pending.map(p=>[String(p.affiliate_id),cents(p.amount??p.pending)]));
+ const by=(list,f)=>{const g=new Map();for(const x of list){const k=String(x.affiliate_id);if(!g.has(k))g.set(k,[]);g.get(k).push(f(x))}return g};
+ const oBy=by(orders,o=>({number:txt(o.number,40),date:ts(o.created),total_cents:cents(o.total),commission_cents:cents(o.commission),status:txt(o.status,20),customer:txt(o.customer&&(o.customer.first_name?[o.customer.first_name,o.customer.last_name].filter(Boolean).join(' '):o.customer.name)||'',80),items:(Array.isArray(o.line_items)?o.line_items:[]).slice(0,12).map(li=>txt(li.name||li.title,80)+(li.quantity>1?' ×'+li.quantity:''))}));
+ const pBy=by(payments,p=>({date:ts(p.created_at),amount_cents:cents(p.amount),method:txt(p.payment_method,30),note:txt(p.affiliate_message||p.admin_note,120)}));
+ const cBy=by(coupons,c=>txt(c.code||c.coupon||c.name,40));
+ const rBy=by(rewards,r=>({date:ts(r.created_at),amount_cents:cents(r.amount),status:txt(r.status,20)}));
+ const rows=aff.map(a=>{const id=String(a.id),os=(oBy.get(id)||[]).sort((x,y)=>(y.date||0)-(x.date||0)),ok=os.filter(o=>o.status!=='rejected');
+  const codes=[...new Set([a.coupon,...(Array.isArray(a.coupons)?a.coupons.map(c=>c&&(c.code||c)):[]),...(cBy.get(id)||[])].filter(Boolean).map(c=>txt(c,40)))];
+  return{goaffpro_id:id,name:txt(a.name||[a.first_name,a.last_name].filter(Boolean).join(' ')||a.email,120),email:txt(a.email,120),phone:txt(a.phone,40),status:txt(a.status,20),
+   ref_code:txt(a.ref_code,60),codes,instagram:txt(a.instagram,120),facebook:txt(a.facebook,120),website:txt(a.website,160),twitter:txt(a.twitter,120),
+   place:[a.city,a.state,a.country].filter(Boolean).map(x=>txt(x,40)).join(', '),birthday:txt(a.date_of_birth,20),commission:txt(a.commission,60),
+   joined:ts(a.created_at),approved:ts(a.approved_at),blocked:ts(a.blocked_at),last_login:ts(a.last_login),note:txt(a.admin_note,300),signup:txt(a.signup_page,80),
+   payout_method:txt(a.payment_method,30),earned_cents:cents(a.total_referral_earnings)+cents(a.total_other_earnings)+cents(a.total_network_earnings),
+   paid_cents:cents(a.total_amount_paid),owed_cents:owed.has(id)?owed.get(id):cents(a.total_amount_pending),
+   orders:ok.length,sales_cents:ok.reduce((t,o)=>t+o.total_cents,0),last_sale:ok[0]?ok[0].date:null,order_list:os.slice(0,60),payouts:(pBy.get(id)||[]).sort((x,y)=>(y.date||0)-(x.date||0)),rewards:rBy.get(id)||[]}});
+ rows.sort((x,y)=>y.sales_cents-x.sales_cents||y.earned_cents-x.earned_cents||x.name.localeCompare(y.name));
+ const sum=k=>rows.reduce((t,r)=>t+r[k],0);
+ return{ready:true,copied_at:m.finished_at,rows,totals:{affiliates:rows.length,approved:rows.filter(r=>r.status==='approved').length,blocked:rows.filter(r=>r.status==='blocked').length,invited:rows.filter(r=>r.status==='invited').length,
+  sales_cents:sum('sales_cents'),orders:sum('orders'),earned_cents:sum('earned_cents'),paid_cents:sum('paid_cents'),owed_cents:sum('owed_cents'),owed_people:rows.filter(r=>r.owed_cents>0).length,payouts:payments.length,codes:coupons.length}}}
 async function view(){const m=await transaction(s=>s.get('integrations',KEY));return{running:!!running||!!(m&&m.running&&m.started_at>now()-1800),archive:m||null}}
 async function download(){const out={exported_at:now(),note:'Copy of the Glow Lab GoAffPro program. Contains affiliate payout details: keep private.'};
  for(const [name] of SECTIONS)out[name]=(await transaction(s=>s.list('ga_archive_'+name))).map(({__key,...r})=>r);
@@ -99,4 +127,4 @@ async function adminRoute(path,method,who,isOwner){
  if(path==='/admin/partners/goaffpro-archive/run'&&method==='POST')return{...start(who),...(await view())};
  if(path==='/admin/partners/goaffpro-archive/download'&&method==='GET')return download();
  fail('Endpoint not found.',404)}
-module.exports={adminRoute,summarize,_pull:pull,_setGa:f=>{gaHook=f}};
+module.exports={adminRoute,book,summarize,_pull:pull,_setGa:f=>{gaHook=f}};

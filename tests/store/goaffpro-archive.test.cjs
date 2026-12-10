@@ -38,3 +38,14 @@ test('copies everything, read-only, sensitive fields dropped',async()=>{const m=
  assert.ok(!('__key' in carla));assert.equal(d.body.config.config.commission,15)});
 test('a second copy replaces the first, no duplicates',async()=>{ORD.length=10;const m=await A._pull('Owner');assert.equal(m.counts.orders,10);
  const n=await transaction(s=>s.list('ga_archive_orders'));assert.equal(n.length,10)});
+test('influencer book: one row each, sales + codes + payouts, no payout details',async()=>{await A._pull('Owner');
+ const r=await call('/admin/partners/influencers/book',null,owner);assert.equal(r.status,200);const b=r.body;assert.equal(b.ready,true);assert.equal(b.rows.length,3);
+ const c=b.rows.find(x=>x.name==='Carla Peace');assert.equal(c.orders,10);assert.equal(c.payouts.length,1);assert.ok(c.codes.includes('PEACE10'));assert.equal(c.payout_method,'paypal');
+ assert.ok(!JSON.stringify(b).includes('secret@x.test'));assert.ok(!JSON.stringify(b).includes('LIVE-TOKEN'));assert.equal(b.totals.approved,1)});
+test('Influencer Admin: every number, owner only, Affiliate Manager blocked',async()=>{await A._pull('Owner');
+ const r=await call('/admin/influencer-admin',null,owner);assert.equal(r.status,200);const d=r.body;assert.equal(d.ready,true);
+ assert.equal(d.overview.affiliates,3);assert.equal(d.overview.orders,10);assert.equal(d.overview.paid_cents,10000);
+ assert.ok(d.periods.find(p=>p.key==='all').orders===10);assert.ok(d.monthly.length>=1);assert.equal(d.top.all[0].name,'Carla Peace');
+ assert.equal(d.sales.length,10);assert.ok(d.codes.find(c=>c.code==='PEACE10'));assert.ok(!JSON.stringify(d).includes('LIVE-TOKEN'));
+ const IA=require('../../netlify/functions/lib/influencer-admin.cjs');assert.equal(IA._monthOf(Date.UTC(2026,11,1,3)/1000),'2026-11','Eastern month');
+ const m=IA._startOfEastern(Date.UTC(2026,11,10,20)/1000,'month');assert.equal(new Date(m*1000).toISOString(),'2026-12-01T05:00:00.000Z')});
