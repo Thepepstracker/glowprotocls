@@ -49,10 +49,22 @@ async function pullAll(){
    for(const v of list){if(!v||v.id==null||seenVisits.has(String(v.id)))continue;seenVisits.add(String(v.id));added++;const n=Number(v.id);if(Number.isSafeInteger(n)&&n>since)since=n;const when=toTime(v.created_at);if(when&&when<now()-30*86400)continue;const k=String(v.affiliate_id||'');if(!k)continue;const t=traffic[k]||(traffic[k]={d30:0,d7:0});t.d30++;if(when>=week)t.d7++}if(!added)break}
  }catch(e){errors.traffic=e.kind==='authorization'?'Clicks need the traffic permission on the GoAffPro key.':'Clicks could not be loaded from GoAffPro right now.'}
  return{at:now(),affiliates:[...affiliates.values()],orders:[...orders.values()],traffic,errors}}
+// After the switch to our own commission (glow-ledger.cjs, 10 Dec 2026): store orders counted in our ledger are added to the
+// GoAffPro picture, each influencer's "pending" becomes what our ledger owes, and if GoAffPro cannot be reached (or is turned
+// off) the affiliates and their history come from our GoAffPro copy, so the Partners app and dashboards keep working.
+async function withLedger(pull){const L=require('./glow-ledger.cjs');if(!await L.on())return pull();
+ let data;try{data=await pull()}catch(e){const [aff,ord]=await transaction(async s=>[await s.list('ga_archive_affiliates'),await s.list('ga_archive_orders')]);if(!aff.length)throw e;
+  data={at:now(),affiliates:aff.filter(a=>['approved','pending'].includes(a.status)).map(cleanAffiliate),orders:ord.map(cleanOrder),traffic:{},errors:{sync:'GoAffPro is off or could not be reached. Showing our own copy and our own ledger.'}}}
+ try{const have=new Set(data.affiliates.map(a=>a.id));for(const a of await L.localAffiliates())if(!have.has(a.id))data.affiliates.push(a); // approved after the switch
+  {const [clicks,affs]=await transaction(async s=>[await require('./growth.cjs').affClicks(s),await s.list('affiliates')]);const gidOf=new Map(affs.filter(a=>a.goaffpro_id).map(a=>[a.slug,String(a.goaffpro_id)]));data.traffic=data.traffic||{};
+   for(const [slug,c] of Object.entries(clicks)){const g=gidOf.get(slug);if(!g)continue;const t=data.traffic[g]||(data.traffic[g]={d30:0,d7:0});t.d30=Math.max(t.d30,c.d30);t.d7=Math.max(t.d7,c.d7)}} // our own clicks
+  await L.reconcile();const mine=await L.cacheOrders(),owed=await L.owed();const seen=new Set(data.orders.map(o=>o.number));
+  data.orders=[...data.orders,...mine.filter(o=>!seen.has(o.number))];for(const a of data.affiliates){if(owed.has(a.id))a.pending=Math.max(0,owed.get(a.id));else a.pending=0}data.ledger=true}catch(e){data.errors={...(data.errors||{}),ledger:'Our commission ledger could not be added: '+String(e.message||e).slice(0,120)}}
+ return data}
 async function refresh(force){
  const cached=await transaction(s=>s.get('integrations',CACHE_KEY));if(!force&&cached&&cached.at>now()-CACHE_FRESH)return cached;
  if(force&&refreshing)await refreshing.catch(()=>{}); // a pull started before a change (an approval) would miss it
- if(!refreshing)refreshing=(async()=>{const started=Date.now();try{const data=await pullAll();if(started>=lastChange)await transaction(s=>s.put('integrations',CACHE_KEY,data));return data}finally{refreshing=null}})(); // a pull that began before an approval is not saved over it
+ if(!refreshing)refreshing=(async()=>{const started=Date.now();try{const data=await withLedger(pullAll);if(started>=lastChange)await transaction(s=>s.put('integrations',CACHE_KEY,data));return data}finally{refreshing=null}})(); // a pull that began before an approval is not saved over it
  if(cached&&!force){refreshing.catch(()=>{});return cached} // show what we have; the new copy is ready next time
  try{return await refreshing}catch(e){if(cached)return{...cached,errors:{...(cached.errors||{}),sync:'GoAffPro could not be reached just now. Showing the last copy.'}};throw Object.assign(new Error(e.kind==='authorization'?'GoAffPro rejected the store key. Check the GoAffPro access token permissions.':'GoAffPro could not be reached. Try again in a minute.'),{status:502})}}
 

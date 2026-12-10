@@ -33,6 +33,7 @@ const handleOk=(via,h)=>{h=String(h||'').trim();if(via==='cashapp')return /^\$?[
 
 // ---- What is owed (GoAffPro), and which of it is safe to pay (paid + delivered) ----
 async function unpaid({force=false}={}){
+ {const L=require('./glow-ledger.cjs');if(await L.on()){await L.reconcile();const tx=await L.payoutLines();const out={id:'aff_unpaid',at:now(),tx,source:'ledger'};await transaction(s=>s.put('integrations','aff_unpaid',out));return out}} // after the switch: our own ledger
  const c=await transaction(s=>s.get('integrations','aff_unpaid'));if(c&&!force&&c.at>now()-CACHE_FRESH)return c;
  try{const d=await ga('/admin/payments/transactions/unpaid?upto='+encodeURIComponent(new Date().toISOString()));
   const tx=(Array.isArray(d&&d.transactions)?d.transactions:[]).slice(0,5000).map(x=>({tx_id:Number(x.tx_id),gid:String(x.affiliate_id),cents:cents(x.amount),event:String(x.event_type||'').slice(0,40),entity:String(x.entity_type||'').slice(0,30),entity_id:x.entity_id!=null?String(x.entity_id):'',number:String(x.metadata&&(x.metadata.order_number||x.metadata.number)||'').slice(0,40),created:Math.floor(Date.parse(x.created_at)/1000)||0})).filter(x=>Number.isSafeInteger(x.tx_id)&&x.gid);
@@ -76,7 +77,8 @@ async function pointsTo(s,email,name,pts,key,note){const accounts=require('./cus
  const wallet=await s.get('rewards_wallets',id)||{customer_id:id,balance:0,reserved:0};const eventId=id+':'+key;if(await s.get('rewards_ledger',eventId))return{id,already:true};
  wallet.balance+=pts;wallet.sequence=(wallet.sequence||0)+1;await s.put('rewards_wallets',id,wallet);
  await s.put('rewards_ledger',eventId,{id:eventId,customer_id:id,kind:'affiliate_payout',points:pts,reserved_delta:0,order_id:null,note,created:now(),balance_after:wallet.balance,reserved_after:wallet.reserved,sequence:wallet.sequence});return{id}}
-async function tellGoAffPro(rec,method,note){const r=await ga('/admin/payments',{payments:[{affiliate_id:rec.gid,amount:Math.round(rec.due_cents)/100,payment_method:method,admin_note:String(note).slice(0,200),affiliate_message:method==='Glow Points'?'Paid as '+rec.points.toLocaleString('en-US')+' Glow Points':'Sent by '+method,tx_ids:rec.tx_ids}]},'POST');
+async function tellGoAffPro(rec,method,note){if(await require('./glow-ledger.cjs').on())return'ledger'; // after the switch the payout record itself is the proof; GoAffPro is not told
+const r=await ga('/admin/payments',{payments:[{affiliate_id:rec.gid,amount:Math.round(rec.due_cents)/100,payment_method:method,admin_note:String(note).slice(0,200),affiliate_message:method==='Glow Points'?'Paid as '+rec.points.toLocaleString('en-US')+' Glow Points':'Sent by '+method,tx_ids:rec.tx_ids}]},'POST');
  if(r&&r.error)throw new Error(String(r.error).slice(0,160));return(r&&r.payments&&r.payments[0]&&r.payments[0].id)||true}
 async function run({t=now(),force=false,by='autopilot'}={}){
  const e=et(t);if(!force&&(e.d!==1||e.min<RUN_MIN))return{status:'waiting',next:nextPayout(t).date};

@@ -1,0 +1,90 @@
+'use strict';
+// Glow's own commission ledger (Jonah, 10 Dec 2026: "i need the whole influncer swithc to our own dashboard to be done soon").
+// Replaces GoAffPro as the place where influencer commission is counted. Nothing changes until the owner presses
+// "Switch to our own commission" (POST /admin/influencer-admin/switch, type SWITCH). At that moment:
+//   • every influencer starts with exactly what GoAffPro says it still owes them (from our GoAffPro copy, payments/pending),
+//     one "opening_balance" line each, so nothing is lost and nothing is counted twice;
+//   • from then on, each paid Glow order with an influencer earns commission here: (products − discount) × their rate
+//     (15% unless the shop link has its own rate). Canceled, refunded, unpaid, test and self-bought orders earn nothing, and
+//     a change later (refund, cancel) is taken back with an adjustment line;
+//   • orders already sent to GoAffPro before the switch are never counted again here;
+//   • the store stops sending orders to GoAffPro (goaffpro-orders.cjs), payouts read this ledger instead of GoAffPro
+//     (affiliate-payouts.cjs), and the Partners app / Affiliates / Influencer Admin show these sales.
+// Money is integer cents. Lines are never edited: a correction is a new line. "gid" is the influencer's GoAffPro id, kept as
+// the key because payouts, the Partners app and re-applications already use it.
+const crypto=require('node:crypto');
+const {transaction}=require('./store-db.cjs');
+const now=()=>Math.floor(Date.now()/1000);
+const fail=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
+const META='glow_ledger';
+const DEFAULT_BPS=1500;
+const cents=v=>{const n=Number(v);return Number.isFinite(n)?Math.round(n*100):0};
+const brandOf=o=>o&&o.brand||'glow';
+
+async function meta(s){return s?s.get('integrations',META):transaction(x=>x.get('integrations',META))}
+const isOn=m=>!!(m&&m.cutover_at);
+async function on(){try{return isOn(await meta())}catch{return false}}
+
+// What this order should have earned, in cents, and for whom.
+function target(o,a,m){
+ const gid=String(o.goaffpro_affiliate_id||a&&a.goaffpro_id||'');
+ if(!isOn(m)||!gid||brandOf(o)!=='glow'||o.commission_provider==='native'||o.is_test!==false)return{gid,cents:0};
+ if(!o.paid||o.paid<m.cutover_at||o.goaffpro_status==='synced')return{gid,cents:0};
+ if(!['paid','shipped'].includes(o.status)||o.balance_due_cents||o.refund_due_cents)return{gid,cents:0};
+ const buyer=String(o.customer&&o.customer.email||'').trim().toLowerCase();if(a&&a.email&&buyer&&buyer===String(a.email).trim().toLowerCase())return{gid,cents:0};
+ const bps=Number.isSafeInteger(o.commission_bps)?o.commission_bps:Number.isSafeInteger(a&&a.commission_bps)?a.commission_bps:DEFAULT_BPS;
+ return{gid,cents:Math.max(0,Math.floor(Math.max(0,(o.subtotal||0)-(o.discount||0))*bps/10000))}}
+
+async function line(s,gid,kind,c,extra={}){const id=crypto.randomUUID();await s.put('glow_ledger',id,{id,gid:String(gid),kind,cents:c,created:now(),...extra});return id}
+
+async function reconcileOrder(s,o,m){
+ m=m||await meta(s);if(!isOn(m)||brandOf(o)!=='glow')return;
+ const prev=await s.get('glow_ledger_orders',o.id);const a=o.affiliate?await s.get('affiliates',o.affiliate):null;const t=target(o,a,m);
+ if(!prev&&!t.cents)return;
+ if(prev&&prev.gid!==t.gid&&prev.cents)await line(s,prev.gid,'commission_adjustment',-prev.cents,{order_id:o.id,note:'Order moved to another influencer'});
+ const old=prev&&prev.gid===t.gid?prev.cents:0;
+ if(t.gid&&t.cents!==old)await line(s,t.gid,old===0&&t.cents>0?'commission_earned':'commission_adjustment',t.cents-old,{order_id:o.id,note:t.cents<old?'Order canceled, refunded or changed':'Commission on order '+o.id});
+ await s.put('glow_ledger_orders',o.id,{order_id:o.id,gid:t.gid,cents:t.cents,affiliate:o.affiliate||'',paid:o.paid||0,updated:now()})}
+async function reconcile(){const m=await meta();if(!isOn(m))return{on:false};
+ const orders=await transaction(s=>s.list('orders'));let n=0;
+ for(const o of orders)if(brandOf(o)==='glow'&&(o.affiliate||o.goaffpro_affiliate_id)&&(o.paid||0)>=m.cutover_at){await transaction(s=>reconcileOrder(s,o,m));n++}
+ await transaction(async s=>{const x=await s.get('integrations',META);if(x){x.reconciled_at=now();await s.put('integrations',META,x)}});return{on:true,checked:n}}
+
+// The switch. Owner only, once. Needs a GoAffPro copy from the last hour so the opening balances are today's.
+async function start(by){
+ const m=await meta();if(isOn(m))fail('Commission is already counted here (switched '+new Date(m.cutover_at*1000).toLocaleDateString('en-US')+').',409);
+ const arch=await transaction(s=>s.get('integrations','goaffpro_archive'));
+ if(!arch||!arch.finished_at||arch.finished_at<now()-3600)fail('Refresh from GoAffPro first, so the starting balances are from the last hour.',409);
+ if(arch.errors&&arch.errors.payments_pending)fail('The last copy could not read what GoAffPro owes. Refresh from GoAffPro and try again.',409);
+ const pending=await transaction(s=>s.list('ga_archive_payments_pending'));
+ const t=now();const opening=pending.map(p=>({gid:String(p.affiliate_id),name:String(p.name||'').slice(0,120),cents:cents(p.amount!=null?p.amount:p.pending)})).filter(x=>x.gid&&x.cents>0);
+ await transaction(async s=>{if(isOn(await meta(s)))fail('Already switched.',409);
+  for(const x of opening){const id='open:'+x.gid;if(!await s.get('glow_ledger',id))await s.put('glow_ledger',id,{id,gid:x.gid,kind:'opening_balance',cents:x.cents,created:t,note:'Owed by GoAffPro on '+new Date(t*1000).toISOString().slice(0,10)+' ('+x.name+')'})}
+  await s.put('integrations',META,{id:META,cutover_at:t,by:String(by||'Owner').slice(0,80),opening_cents:opening.reduce((a,x)=>a+x.cents,0),opening_people:opening.length,archive_at:arch.finished_at})});
+ await reconcile();return status()}
+
+// Lines payouts can pay. Lines already on a payout (aff_payouts.tx_ids) are left out by affiliate-payouts.cjs itself.
+async function payoutLines(){const all=await transaction(s=>s.list('glow_ledger'));
+ return all.map(e=>({tx_id:e.id,gid:String(e.gid),cents:e.cents,event:e.kind==='opening_balance'?'opening balance':e.order_id?'order':String(e.kind),entity:e.order_id?'order':'balance',entity_id:e.order_id?String(e.order_id):'',number:e.order_id?String(e.order_id):'',created:e.created}))}
+
+// Owed per influencer = every line not yet on a payout.
+async function owed(){const [all,pays]=await transaction(async s=>[await s.list('glow_ledger'),await s.list('aff_payouts')]);const taken=new Set();for(const r of pays)if(r.status!=='failed')for(const id of r.tx_ids||[])taken.add(id);
+ const by=new Map();for(const e of all){if(taken.has(e.id))continue;by.set(e.gid,(by.get(e.gid)||0)+e.cents)}return by}
+
+// Store orders counted here, in the same shape as GoAffPro orders in the Partners cache (partners.cjs cleanOrder).
+async function cacheOrders(){const m=await meta();if(!isOn(m))return[];
+ const [rows,orders]=await transaction(async s=>[await s.list('glow_ledger_orders'),await s.list('orders')]);const byId=new Map(orders.map(o=>[o.id,o]));
+ return rows.filter(r=>r.gid&&r.cents>0).map(r=>{const o=byId.get(r.order_id)||{};return{id:'store-'+r.order_id,affiliate_id:r.gid,number:String(r.order_id),total:o.total||0,subtotal:Math.max(0,(o.subtotal||0)-(o.discount||0)),commission:r.cents,status:'approved',created:o.paid||o.created||r.paid||0,
+  buyer:String(o.customer&&o.customer.name||'').slice(0,120),email:String(o.customer&&o.customer.email||'').toLowerCase().slice(0,160),items:(o.items||[]).slice(0,30).map(i=>({name:String(i.name||'Item').slice(0,120),qty:Math.max(1,i.quantity||1)})),source:'store'}})}
+
+// A new influencer's id after the switch: 10 digits starting with 9 (GoAffPro ids are 8 digits), so every screen that keys on
+// the GoAffPro id keeps working.
+async function localId(){return transaction(async s=>{const m=await s.get('integrations',META);if(!isOn(m))fail('Not switched yet.',409);m.next_local=(m.next_local||9000000000)+1;await s.put('integrations',META,m);return String(m.next_local)})}
+// Influencers approved after the switch, in the Partners cache's shape.
+async function localAffiliates(){return(await transaction(s=>s.list('affiliates'))).filter(a=>a.local&&a.goaffpro_id&&(a.brand||'glow')==='glow').map(a=>({id:String(a.goaffpro_id),name:a.name,first_name:String(a.name||'').split(' ')[0],email:String(a.email||'').toLowerCase(),phone:a.phone||'',instagram:a.instagram||'',facebook:'',website:'',ref_code:a.slug,coupon:'',status:a.active?'approved':'blocked',created_at:a.joined||0,approved_at:a.joined||0,birthday:'',earned:0,paid:0,pending:0,orders:0,note:''}))}
+// The same orders in our GoAffPro copy's shape (dollars, GoAffPro field names), for the Influencer Admin and the book.
+async function archiveOrders(){return(await cacheOrders()).map(o=>({id:o.id,affiliate_id:o.affiliate_id,number:o.number,total:o.total/100,subtotal:o.subtotal/100,commission:o.commission/100,status:'approved',created:o.created,customer:{name:o.buyer},customer_email:o.email,is_paid:true,line_items:o.items.map(i=>({name:i.name,quantity:i.qty})),source:'store'}))}
+async function status(){const m=await meta();if(!isOn(m))return{on:false};const o=await owed();const lines=await transaction(s=>s.list('glow_ledger'));
+ return{on:true,cutover_at:m.cutover_at,by:m.by,opening_cents:m.opening_cents,opening_people:m.opening_people,reconciled_at:m.reconciled_at||null,owed_cents:[...o.values()].reduce((a,c)=>a+c,0),owed_people:[...o.values()].filter(c=>c>0).length,
+  earned_since_cents:lines.filter(e=>e.kind!=='opening_balance').reduce((a,e)=>a+e.cents,0),orders_since:lines.filter(e=>e.kind==='commission_earned').length}}
+module.exports={localId,localAffiliates,on,meta,isOn,target,reconcileOrder,reconcile,start,payoutLines,owed,cacheOrders,archiveOrders,status,DEFAULT_BPS};

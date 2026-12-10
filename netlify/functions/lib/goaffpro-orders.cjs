@@ -18,6 +18,8 @@ async function findRemote(o){
  return{remote_id:String(r.id),remote_status:r.status};
 }
 async function report(id){
+ // After the switch to our own commission (glow-ledger.cjs), orders are counted here and never sent to GoAffPro.
+ {const L=require('./glow-ledger.cjs'),m=await L.meta();if(L.isOn(m)){await transaction(async s=>{const o=await s.get('orders',id);if(o)await L.reconcileOrder(s,o,m)});return{status:'ledger',message:'Counted in Glow’s own commission ledger.'}}}
  const claim=await transaction(async s=>{
   const o=await s.get('orders',id);if(!o)return{status:'blocked',message:'Order not found.'};
   if(o.is_test!==false)return{status:'test_only',message:'Test orders are never sent to GoAffPro.'};

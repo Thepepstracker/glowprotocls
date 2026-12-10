@@ -25,6 +25,8 @@ async function view({isOwner=true}={}){
  if(!meta||!meta.finished_at)return{ready:false,refreshing};
  const L=k=>transaction(s=>s.list('ga_archive_'+k));
  const [aff,orders,pending,payments,coupons,rewards,misc,cache]=await Promise.all([L('affiliates'),L('orders'),L('payments_pending'),L('payments'),L('coupons'),L('rewards'),L('misc'),transaction(s=>s.get('integrations','goaffpro_partners'))]);
+ const LG=require('./glow-ledger.cjs'),ledger=await LG.status();
+ if(ledger.on){const seen=new Set(orders.map(o=>String(o.number)));for(const o of await LG.archiveOrders())if(!seen.has(String(o.number)))orders.push(o)} // after the switch: sales counted by us
  const book=await archive.book();
  const name=new Map(aff.map(a=>[String(a.id),txt(a.name||[a.first_name,a.last_name].filter(Boolean).join(' ')||a.email||a.id,120)]));
  const traffic=(cache&&cache.traffic)||{};
@@ -48,13 +50,15 @@ async function view({isOwner=true}={}){
  const custName=c=>txt(c&&(c.first_name?[c.first_name,c.last_name].filter(Boolean).join(' '):c.name)||'',80);
  const sales=orders.map(o=>({date:ts(o.created),goaffpro_id:String(o.affiliate_id),affiliate:name.get(String(o.affiliate_id))||String(o.affiliate_id),number:txt(o.number,40),customer:custName(o.customer),email:txt(o.customer_email||(o.customer&&o.customer.email),120),total_cents:cents(o.total),subtotal_cents:cents(o.subtotal),commission_cents:cents(o.commission),status:txt(o.status,20),paid:o.is_paid===true||o.is_paid===1,new_customer:o.is_new_customer===true||o.is_new_customer===1,coupons:Array.isArray(o.coupons)?o.coupons.map(c=>txt(c&&(c.code||c),40)):[],items:(Array.isArray(o.line_items)?o.line_items:[]).slice(0,12).map(li=>txt(li.name||li.title,80)+((Number(li.quantity)||1)>1?' ×'+li.quantity:''))})).sort((a,b)=>(b.date||0)-(a.date||0));
  const affById=new Map(aff.map(a=>[String(a.id),a]));
- const owed=pending.map(p=>{const a=affById.get(String(p.affiliate_id))||{};return{goaffpro_id:String(p.affiliate_id),name:txt(p.name||name.get(String(p.affiliate_id)),120),email:txt(a.email,120),owed_cents:cents(p.amount??p.pending),earned_cents:cents(p.total_earned),paid_cents:cents(p.total_paid),method:txt(p.payment_method||a.payment_method,30),details:isOwner?payDetails(a.payment_details):''}}).filter(x=>x.owed_cents>0).sort((a,b)=>b.owed_cents-a.owed_cents);
+ const ledgerOwed=ledger.on?await LG.owed():null;
+ const owedRows=ledgerOwed?[...ledgerOwed].map(([gid,c])=>({affiliate_id:gid,name:name.get(gid),amount:c/100})):pending;
+ const owed=owedRows.map(p=>{const a=affById.get(String(p.affiliate_id))||{};return{goaffpro_id:String(p.affiliate_id),name:txt(p.name||name.get(String(p.affiliate_id)),120),email:txt(a.email,120),owed_cents:cents(p.amount??p.pending),earned_cents:cents(p.total_earned),paid_cents:cents(p.total_paid),method:txt(p.payment_method||a.payment_method,30),details:isOwner?payDetails(a.payment_details):''}}).filter(x=>x.owed_cents>0).sort((a,b)=>b.owed_cents-a.owed_cents);
  const history=payments.map(p=>({date:ts(p.created_at),goaffpro_id:String(p.affiliate_id),name:name.get(String(p.affiliate_id))||String(p.affiliate_id),amount_cents:cents(p.amount),method:txt(p.payment_method,30),note:txt(p.affiliate_message||p.admin_note,160)})).sort((a,b)=>(b.date||0)-(a.date||0));
  const codes=coupons.map(c=>({code:txt(c.code||c.coupon||c.name,40),goaffpro_id:c.affiliate_id!=null?String(c.affiliate_id):'',affiliate:c.affiliate_id!=null?name.get(String(c.affiliate_id))||'':'',type:txt(c.type||c.discount_type||c.coupon_type,30),value:txt(c.discount_value??c.amount??c.value,20),uses:sales.filter(s=>s.coupons.some(x=>x.toLowerCase()===String(c.code||'').toLowerCase())).length})).sort((a,b)=>b.uses-a.uses||a.code.localeCompare(b.code));
  const config=(misc.find(m=>m.__key==='config')||{}).data;
  const settings=[];const walk=(o,p='',d=0)=>{if(!o||typeof o!=='object'||d>3||settings.length>80)return;for(const [k,v] of Object.entries(o)){if(/token|secret|key|password|webhook/i.test(k))continue;if(v&&typeof v==='object'&&!Array.isArray(v))walk(v,p+k+' › ',d+1);else if(v!==''&&v!=null)settings.push({name:(p+k).replace(/_/g,' '),value:txt(v,140)})}};walk(config&&(config.config||config.store||config));
  const all=periods.find(p=>p.key==='all');
- return{ready:true,refreshing,copied_at:meta.finished_at,errors:meta.errors||{},
+ return{ready:true,refreshing,copied_at:meta.finished_at,errors:meta.errors||{},ledger,
   overview:{affiliates:aff.length,active:aff.filter(a=>a.status==='approved').length,invited:aff.filter(a=>a.status==='invited').length,blocked:aff.filter(a=>a.status==='blocked').length,pending:aff.filter(a=>a.status==='pending').length,
    orders:all.orders,rejected:orders.length-ok.length,revenue_cents:all.revenue_cents,commission_cents:all.commission_cents,earned_cents:book.totals.earned_cents,paid_cents:history.reduce((a,x)=>a+x.amount_cents,0),payouts:history.length,owed_cents:owed.reduce((a,x)=>a+x.owed_cents,0),owed_people:owed.length,
    sellers_ever:new Set(ok.map(o=>o._aff)).size,codes:coupons.length,rewards:rewards.length,clicks_30:clicks('30d'),clicks_7:clicks('7d'),payout_methods:aff.reduce((m,a)=>{const k=txt(a.payment_method,30);if(k)m[k]=(m[k]||0)+1;return m},{})},
@@ -65,6 +69,7 @@ async function view({isOwner=true}={}){
 
 async function adminRoute(path,method,who,isOwner){
  if(path==='/admin/influencer-admin'&&method==='GET')return view({isOwner:true});
+ if(path==='/admin/influencer-admin/switch'&&method==='POST'){if(!isOwner)fail('Only the owner can switch commission over.',403);return require('./glow-ledger.cjs').start(who)}
  if(path==='/admin/influencer-admin/refresh'&&method==='POST')return archive.adminRoute('/admin/partners/goaffpro-archive/run','POST',who,true);
  fail('Endpoint not found.',404)}
 module.exports={adminRoute,view,_monthOf:monthOf,_startOfEastern:startOfEastern};

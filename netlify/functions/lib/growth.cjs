@@ -172,7 +172,17 @@ async function appStats(s){const r=await s.get('integrations','app-stats')||{ins
  return{installs:r.installs,installs_today:r.days[day]?.installs||0,installs_week:sum('installs',week),opens_today:r.days[day]?.opens||0,opens_week:sum('opens',week),alerts_on:alerts.length}}
 async function event(s,body,h){const e=String(body.e||''),src=SOURCES.test(String(body.src||''))?body.src:'direct';if(BOT.test(String(h['user-agent']||'')))return;if(e==='app_install'||e==='app_open')return appEvent(s,e);if(!EVENTS.includes(e))return;
  const bid=require('./brands.cjs').fromHeaders(h).id,key=bid==='glow'?src:bid+':'+src;
+ if(e==='visit'&&bid==='glow')try{await affClick(s,h)}catch{} // our own influencer click count (10 Dec 2026)
  const id='day-'+etDay(),d=await s.get('analytics',id)||{id,day:etDay(),s:{}};const row=d.s[key]||(d.s[key]={visit:0,bag:0,checkout:0});if(Object.keys(d.s).length>60&&!d.s[key])return;row[e]=(row[e]||0)+1;await s.put('analytics',id,d)}
+// Influencer clicks without GoAffPro (10 Dec 2026): a visit (once per browser session) that lands on an influencer's shop link
+// (/store-next/<slug> or /<slug>, read from the page address the browser sends) counts one click for that influencer, per
+// Eastern day. Kept 60 days.
+async function affClick(s,h){let path='';try{path=new URL(String(h.referer||h.referrer||'')).pathname}catch{return}
+ const m=path.match(/^\/(?:store-next\/)?([a-z0-9][a-z0-9-]{1,59})\/?$/);if(!m)return;const a=await s.get('affiliates',m[1]);if(!a||!a.active||(a.brand||'glow')!=='glow')return;
+ const day=etDay(),c=await s.get('integrations','aff_clicks')||{id:'aff_clicks',days:{}};const d=c.days[day]||(c.days[day]={});d[a.slug]=(d[a.slug]||0)+1;
+ for(const k of Object.keys(c.days))if(k<new Date(Date.parse(day+'T12:00:00Z')-60*864e5).toISOString().slice(0,10))delete c.days[k];await s.put('integrations','aff_clicks',c)}
+async function affClicks(s){const c=await s.get('integrations','aff_clicks')||{days:{}},day=etDay(),from=n=>new Date(Date.parse(day+'T12:00:00Z')-(n-1)*864e5).toISOString().slice(0,10),out={};
+ for(const [d,row] of Object.entries(c.days))for(const [slug,n] of Object.entries(row)){const r=out[slug]||(out[slug]={d30:0,d7:0});if(d>=from(30))r.d30+=n;if(d>=from(7))r.d7+=n}return out}
 async function funnel(s,days){const n=[7,30,90].includes(days)?days:7,today=etDay(),start=new Date(Date.parse(today+'T12:00:00Z')-(n-1)*864e5).toISOString().slice(0,10);
  const bySrc={},blank=()=>({visit:0,bag:0,checkout:0,orders:0,paid:0,revenue_cents:0}),daily={};
  for(const d of await s.list('analytics')){if(!d.day||d.day<start||d.day>today)continue;const dd=daily[d.day]||(daily[d.day]=blank());for(const[k,v]of Object.entries(d.s||{})){if(k.includes(':'))continue;const r=bySrc[k]||(bySrc[k]=blank());for(const e of EVENTS){r[e]+=v[e]||0;dd[e]+=v[e]||0}}}
@@ -224,4 +234,4 @@ async function route(path,body,h,method,{session}){
  if(path==='/admin/review'&&method==='POST'){await transaction(s=>session(s,h));const action=String(body.action||'');if(!['approve','hide','pending'].includes(action))bad('Choose approve or hide.');
   return ok(await transaction(async s=>{const r=await s.get('reviews',String(body.id||'').slice(0,40));if(!r)bad('Review not found.',404);r.status=action==='approve'?'approved':action==='hide'?'hidden':'pending';if(action==='approve')r.approved_at=now();await s.put('reviews',r.id,r);return r}))}
  return null}
-module.exports={checkouts,checkoutEmail,unfinishedKind,nudgeDue,NUDGE,appStats,appEvent,RULES,route,reorders,bags,reviews,saveBag,bagItems,funnel,event,reviewSummary,flagsOf,makeRef,readRef,reorderEmail,bagEmail,reviewEmail,reviewDue,emailKey};
+module.exports={affClicks,affClick,checkouts,checkoutEmail,unfinishedKind,nudgeDue,NUDGE,appStats,appEvent,RULES,route,reorders,bags,reviews,saveBag,bagItems,funnel,event,reviewSummary,flagsOf,makeRef,readRef,reorderEmail,bagEmail,reviewEmail,reviewDue,emailKey};

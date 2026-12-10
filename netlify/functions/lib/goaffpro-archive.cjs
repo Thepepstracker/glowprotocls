@@ -93,10 +93,12 @@ async function summarize(){
 const ts=v=>{if(v==null||v==='')return null;const n=Number(v);if(Number.isFinite(n)&&n>0)return n>1e11?Math.floor(n/1000):Math.floor(n);const d=Date.parse(v);return Number.isFinite(d)?Math.floor(d/1000):null};
 const txt=(v,n=200)=>v==null?'':String(typeof v==='object'?JSON.stringify(v):v).slice(0,n);
 async function book(){
+ const LEDGER_ON=await require('./glow-ledger.cjs').on();
  const m=await transaction(s=>s.get('integrations',KEY));if(!m||!m.finished_at)return{ready:false,copied_at:null,rows:[],totals:{}};
  const L=k=>transaction(s=>s.list('ga_archive_'+k));
  const [aff,orders,pending,payments,coupons,rewards]=await Promise.all(['affiliates','orders','payments_pending','payments','coupons','rewards'].map(L));
- const owed=new Map(pending.map(p=>[String(p.affiliate_id),cents(p.amount??p.pending)]));
+ let owed=new Map(pending.map(p=>[String(p.affiliate_id),cents(p.amount??p.pending)]));
+ {const L=require('./glow-ledger.cjs');if(await L.on()){const seen=new Set(orders.map(o=>String(o.number)));for(const o of await L.archiveOrders())if(!seen.has(String(o.number)))orders.push(o);owed=await L.owed()}} // after the switch: our own ledger
  const by=(list,f)=>{const g=new Map();for(const x of list){const k=String(x.affiliate_id);if(!g.has(k))g.set(k,[]);g.get(k).push(f(x))}return g};
  const oBy=by(orders,o=>({number:txt(o.number,40),date:ts(o.created),total_cents:cents(o.total),commission_cents:cents(o.commission),status:txt(o.status,20),customer:txt(o.customer&&(o.customer.first_name?[o.customer.first_name,o.customer.last_name].filter(Boolean).join(' '):o.customer.name)||'',80),items:(Array.isArray(o.line_items)?o.line_items:[]).slice(0,12).map(li=>txt(li.name||li.title,80)+(li.quantity>1?' ×'+li.quantity:''))}));
  const pBy=by(payments,p=>({date:ts(p.created_at),amount_cents:cents(p.amount),method:txt(p.payment_method,30),note:txt(p.affiliate_message||p.admin_note,120)}));
@@ -109,7 +111,7 @@ async function book(){
    place:[a.city,a.state,a.country].filter(Boolean).map(x=>txt(x,40)).join(', '),birthday:txt(a.date_of_birth,20),commission:txt(a.commission,60),
    joined:ts(a.created_at),approved:ts(a.approved_at),blocked:ts(a.blocked_at),last_login:ts(a.last_login),note:txt(a.admin_note,300),signup:txt(a.signup_page,80),
    payout_method:txt(a.payment_method,30),earned_cents:cents(a.total_referral_earnings)+cents(a.total_other_earnings)+cents(a.total_network_earnings),
-   paid_cents:cents(a.total_amount_paid),owed_cents:owed.has(id)?owed.get(id):cents(a.total_amount_pending),
+   paid_cents:cents(a.total_amount_paid),owed_cents:owed.has(id)?Math.max(0,owed.get(id)):(LEDGER_ON?0:cents(a.total_amount_pending)),
    orders:ok.length,sales_cents:ok.reduce((t,o)=>t+o.total_cents,0),last_sale:ok[0]?ok[0].date:null,order_list:os.slice(0,60),payouts:(pBy.get(id)||[]).sort((x,y)=>(y.date||0)-(x.date||0)),rewards:rBy.get(id)||[]}});
  rows.sort((x,y)=>y.sales_cents-x.sales_cents||y.earned_cents-x.earned_cents||x.name.localeCompare(y.name));
  const sum=k=>rows.reduce((t,r)=>t+r[k],0);

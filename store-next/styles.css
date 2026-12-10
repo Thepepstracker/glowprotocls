@@ -1940,3 +1940,4 @@ small.ships-later{font-size:12px}
 .pm-book-body{padding:0 0 12px;font-size:14px;overflow-wrap:anywhere}.pm-book-body p{margin:6px 0}.pm-book-body ul{margin:4px 0 8px;padding-left:18px}.pm-book-body code{font-size:13px}
 .pm-book-sales{list-style:none;padding:0;margin:4px 0}.pm-book-sales li{padding:6px 0;border-top:1px solid var(--line)}.pm-book-sales small{color:var(--muted)}
 .ia-copied{margin:8px 0 4px}#ia-root h3{margin:20px 0 8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}#ia-root h3 select{font-size:16px}
+.ia-switch{display:flex;flex-direction:column;gap:6px;border:1px solid #e7cf8f;background:var(--panel,#fff);border-radius:12px;padding:14px;margin:6px 0 14px}.ia-switch.ok{border-color:#9bd3a4}.ia-switch span{color:var(--muted);font-size:14px}
