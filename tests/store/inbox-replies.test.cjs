@@ -58,7 +58,7 @@ test('a real buyer gets a reply in the same thread, from Jonah, with her real fa
  mail.m1=msg('m1','t3',{from:'Amy Clark <amy.clark@example.org>',subject:'Klarna?',text:'Hi I can\'t find the Klarna option on my invoice.\n\nOn Tue, Dec 2, 2026 at 9:00 AM Jonah wrote:\n> old quoted text'});threads.t3=['m1'];
  claudeScript.push(reply('Hi Amy,\n\nThank you for reaching out. Here is your card invoice: https://invoice.stripe.com/i/test_123\n\nPlease let me know if there\'s anything else I can help with.\n\nWarmly,\nJonah'),OK);
  const r=await inbox.run({t:NOON});assert.equal(r.sent,1);assert.equal(sent.length,1);
- const sys=JSON.stringify(claudeCalls[0].system);assert.match(sys,/GLP-AMY0000001/);assert.match(sys,/invoice\.stripe\.com\/i\/test_123/);
+ const sys=JSON.stringify(claudeCalls[0].system);assert.match(sys,/GLP-AMY0000001/);assert.match(sys,/GLOW SERUMS \(cosmetics for external use only/,'the serum and gift-set facts ride along');assert.match(sys,/SETS AND GIFT BOXES/);assert.match(sys,/invoice\.stripe\.com\/i\/test_123/);
  const convo=claudeCalls[0].messages[0].content;assert.match(convo,/Klarna option/);assert.doesNotMatch(convo,/old quoted text/,'quoted history is dropped');
  const {head,body}=decoded(sent[0].raw);assert.equal(sent[0].threadId,'t3');
  assert.match(head,/^To: amy\.clark@example\.org$/m);assert.match(head,/<jonah@glowglps\.com>/);assert.match(head,/^Subject: Re: Klarna\?$/m);assert.match(head,/^In-Reply-To: <m1@mail\.example>$/m);assert.match(head,/^Auto-Submitted: auto-replied$/m);
@@ -103,7 +103,7 @@ test('helpers: quoted text, automatic senders, addresses',()=>{
  assert.equal(inbox.isAutomatic({payload:{headers:[{name:'From',value:'Pat <pat@example.org>'}]}}),false);
  assert.equal(inbox.cleanBody('Hi **Pat**,\n\nThanks!\n\nWarmly,\nJonah'),'Hi Pat,\n\nThanks!')});
 
-test('the final check reads the draft against the facts before it goes out',async()=>{const review=claudeCalls.find(b=>b.tools?.[0]?.name==='verdict');assert.match(JSON.stringify(review.system),/GLP-AMY0000001/);assert.match(review.messages[0].content,/THE DRAFT REPLY/)});
+test('the final check reads the draft against the facts before it goes out',async()=>{const review=claudeCalls.find(b=>b.tools?.[0]?.name==='verdict');assert.match(JSON.stringify(review.system),/GLOW SERUMS/,'the final check sees the serum facts too');assert.match(JSON.stringify(review.system),/GLP-AMY0000001/);assert.match(review.messages[0].content,/THE DRAFT REPLY/)});
 
 test('a thank-you with nothing to answer gets no email (logged as read)',async()=>{
  mail.k1=msg('k1','tk',{from:'amy.clark@example.org',subject:'Re: Klarna?',text:'Thank you so much!',date:NOON*1000+20});threads.tk=['k1'];
