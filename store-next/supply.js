@@ -21,7 +21,15 @@ function logo(s){return `<svg viewBox="0 0 34 34" aria-hidden="true"><rect width
 function theme(s){const r=document.documentElement.style;r.setProperty('--accent',s.accent);r.setProperty('--accent2',s.accent2);r.setProperty('--ink',s.ink);document.title=s.name+' · Research peptides by the kit';$('#bname').textContent=s.name;$('#fname').textContent=s.name;$('#logoMark').innerHTML=logo(s)}
 const regions=()=>D.regions.length?D.regions:[];
 const regionInfo=id=>D.regions.find(r=>r.id===id);
-function save(){store.set('sp_cart',cart);const lines=cartLines();$('#cartN').textContent=lines.reduce((n,x)=>n+x.qty,0);$('#cartT').textContent=lines.length?money(lines.reduce((n,x)=>n+x.it.price_cents*x.qty,0)):''}
+// Visitors & carts for the admin dashboard (11 Dec 2026). A random id for this browser and one for the cart, nothing else.
+const rid=()=>{const a=new Uint8Array(12);crypto.getRandomValues(a);return Array.from(a,b=>b.toString(36).padStart(2,'0')).join('').slice(0,20)};
+function vid(){let v=store.get('sp_vid');if(!v||!/^[A-Za-z0-9_-]{8,40}$/.test(v)){v=rid();store.set('sp_vid',v)}return v}
+function cid(){let v=store.get('sp_cid');if(!v||!/^[A-Za-z0-9_-]{8,40}$/.test(v)){v=rid();store.set('sp_cid',v)}return v}
+function track(b){try{fetch('/api/supply/event',{method:'POST',keepalive:true,headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({...b,vid:vid()}),credentials:'same-origin'}).catch(()=>{})}catch{}}
+let lastView='',cartTimer=0,cartSent=null;
+function trackView(page){const k=page+location.pathname;if(k===lastView)return;lastView=k;track({kind:'view',page,ref:document.referrer&&!sessionStorage.getItem('sp_ref')?document.referrer:''});try{sessionStorage.setItem('sp_ref','1')}catch{}}
+function trackCart(){clearTimeout(cartTimer);cartTimer=setTimeout(()=>{const items=Object.entries(cart).map(([key,qty])=>({key,qty}));const k=JSON.stringify(items);if(k===cartSent)return;if(cartSent===null&&!items.length){cartSent=k;return}cartSent=k;track({kind:'cart',cid:cid(),items})},1200)}
+function save(){store.set('sp_cart',cart);trackCart();const lines=cartLines();$('#cartN').textContent=lines.reduce((n,x)=>n+x.qty,0);$('#cartT').textContent=lines.length?money(lines.reduce((n,x)=>n+x.it.price_cents*x.qty,0)):''}
 const cartLines=()=>Object.entries(cart).map(([k,qty])=>({it:D.items.find(i=>i.key===k),qty})).filter(x=>x.it);
 let tt;function toast(m){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';document.body.appendChild(t)}t.textContent=m;t.classList.remove('hide');clearTimeout(tt);tt=setTimeout(()=>t.classList.add('hide'),2200)}
 function add(key,qty){qty=Math.max(1,Math.min(500,Math.round(qty)||1));const it=D.items.find(i=>i.key===key);if(!it||!it.in_stock)return;const first=cartLines()[0];
@@ -32,6 +40,7 @@ function add(key,qty){qty=Math.max(1,Math.min(500,Math.round(qty)||1));const it=
 function go(path){history.pushState(null,'',path);route();scrollTo(0,0)}
 function nav(active){$('#hubnav').innerHTML=`<a href="/" data-nav="/" ${active==='home'?'aria-current="page"':''}>All warehouses</a>`+regions().map(r=>`<a href="/warehouse/${HUBS[r.id].slug}" data-nav="/warehouse/${HUBS[r.id].slug}" ${active===r.id?'aria-current="page"':''}>${HUBS[r.id].flag} ${HUBS[r.id].name}</a>`).join('')}
 function route(){const p=location.pathname;const m=p.match(/^\/warehouse\/([a-z-]+)\/?$/);
+ trackView(p.startsWith('/order')?'order':p==='/cart'||p==='/cart/'?'cart':m&&bySlug(m[1])?'warehouse':q?'search':'home');
  if(p.startsWith('/order'))return orderRoute();if(p==='/cart'||p==='/cart/')return cartPage();if(m&&bySlug(m[1]))return hub(bySlug(m[1]));if(q)return results();return home()}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-nav]');if(a&&!e.metaKey&&!e.ctrlKey){e.preventDefault();go(a.dataset.nav)}});
 addEventListener('popstate',route);
@@ -78,8 +87,8 @@ function cartPage(){nav('');const lines=cartLines(),R=lines[0]&&regionInfo(lines
  app.querySelectorAll('[data-inc]').forEach(b=>b.onclick=()=>{const k=b.dataset.inc;cart[k]=Math.max(0,(cart[k]||0)+Number(b.dataset.d));if(!cart[k])delete cart[k];save();cartPage()});
  app.querySelectorAll('[data-rm]').forEach(b=>b.onclick=()=>{delete cart[b.dataset.rm];save();cartPage()});
  const form=$('#co');if(form)form.onsubmit=async e=>{e.preventDefault();const fd=Object.fromEntries(new FormData(form));const b=form.querySelector('button.acc'),err=form.querySelector('.err');err.textContent='';b.disabled=true;store.set('sp_form',{...fd,adult:undefined,research:undefined,website:undefined});
-  try{const r=await api('/supply/order',{name:fd.name,email:fd.email,phone:fd.phone,company:fd.company||'',address:{line1:fd.line1,line2:fd.line2,city:fd.city,state:fd.state,zip:fd.zip,country:fd.country},region:R.id,items:lines.map(x=>({key:x.it.key,qty:x.qty})),adult:!!form.adult.checked,research:!!form.research.checked,website:fd.website||''});
-   store.set('sp_last',{id:r.id,token:r.token});cart={};save();location.href=r.checkout||('/order#'+r.id+'.'+r.token)}catch(x){err.textContent=x.message;b.disabled=false}}}
+  try{const r=await api('/supply/order',{name:fd.name,email:fd.email,phone:fd.phone,company:fd.company||'',address:{line1:fd.line1,line2:fd.line2,city:fd.city,state:fd.state,zip:fd.zip,country:fd.country},region:R.id,items:lines.map(x=>({key:x.it.key,qty:x.qty})),adult:!!form.adult.checked,research:!!form.research.checked,website:fd.website||'',cid:cid()});
+   store.set('sp_last',{id:r.id,token:r.token});store.set('sp_cid',null);cartSent='[]';cart={};save();location.href=r.checkout||('/order#'+r.id+'.'+r.token)}catch(x){err.textContent=x.message;b.disabled=false}}}
 
 function orderRoute(){const m=location.hash.match(/^#([A-Z0-9]{3}-[A-F0-9]{10})\.([A-Za-z0-9_-]{20,40})$/);if(m)return orderPage(m[1],m[2]);const l=store.get('sp_last');if(l)return orderPage(l.id,l.token);home()}
 async function orderPage(id,token){nav('');app.innerHTML='<div class="status box"><p>Checking your order…</p></div>';let o;try{o=await api('/supply/status',{id,token})}catch(x){app.innerHTML=`<div class="status box"><h2>Order not found</h2><p>${esc(x.message)}</p><button data-nav="/">Back to the shop</button></div>`;return}

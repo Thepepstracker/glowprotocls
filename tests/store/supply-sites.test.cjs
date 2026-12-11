@@ -166,3 +166,33 @@ test('a per-mL strength with a vial count after it reads cleanly too',()=>{
  assert.deepEqual([C.parseSpec('10ml*150.3mg/ml/vial*10vials').label,C.parseSpec('10ml*150.3mg/ml/vial*10vials').count],['10 ml (150.3 mg/ml)',10]);
  assert.equal(C.parseSpec('10ml*865mg/vial*10vials').label,'10 ml (865 mg)');assert.equal(C.parseSpec('5mg+5mg*10vials').label,'5 mg + 5 mg');
 });
+
+test('dashboard: page views and carts are counted per site without keeping an IP, a cart that checks out is marked, and the owner sees sales, profit, orders, kits and visitors',async()=>{
+ const D=require('../../netlify/functions/lib/supply-dashboard.cjs'),ev=(b,ip='203.0.113.7',ua='Mozilla/5.0 (iPhone)')=>call('/supply/event',b,null,{...SH,'cf-connecting-ip':ip,'user-agent':ua});
+ await ev({kind:'view',page:'home',vid:'visitorAAAA1',ref:'https://www.google.com/search'});await ev({kind:'view',page:'warehouse',vid:'visitorAAAA1'});await ev({kind:'view',page:'home',vid:'visitorBBBB2',ref:'https://shanghaipeptides.store/x'},'198.51.100.9');
+ await ev({kind:'view',page:'home',vid:'botbotbot1'},'192.0.2.1','Googlebot/2.1');await ev({kind:'view',page:'home',vid:'x'.repeat(10)},'192.0.2.2');
+ const cat=await C.current(),st=await transaction(s=>s.get('settings','supply_settings')),it=cat.items.find(i=>i.in_stock&&i.region==='USW')||cat.items.find(i=>i.in_stock);
+ await ev({kind:'cart',vid:'visitorAAAA1',cid:'cartcartcart1',items:[{key:it.key,qty:2},{key:'not-a-kit',qty:1}]});
+ await ev({kind:'cart',vid:'visitorBBBB2',cid:'cartcartcart2',items:[{key:it.key,qty:1}]},'198.51.100.9');
+ const day=D.etDay(Math.floor(Date.now()/1000)),raw=JSON.stringify(await transaction(s=>s.list('supply_stats')))+JSON.stringify(await transaction(s=>s.list('supply_carts')));
+ assert.ok(!/203\.0\.113\.7|198\.51\.100\.9|visitorAAAA1|cartcartcart1|iPhone/.test(raw),'no IP, user agent or raw id is stored');
+ await assert.rejects(call('/admin/supply/dashboard'),e=>e.status===401||e.status===403);
+ let v=(await call('/admin/supply/dashboard',null,owner)).body;const f=v.funnel.shanghai.today;
+ assert.equal(f.visitors,3,'two people + one more browser; the bot is left out');assert.equal(f.views,4);assert.equal(f.cart_visitors,2);assert.deepEqual(f.refs,[['google.com',1]],'its own domain is not a source');assert.equal(f.pages.warehouse,1);
+ assert.equal(v.funnel.beijing.today.visitors,0,'each site counts its own');assert.equal(v.funnel.all.today.visitors,3);
+ const c1=v.carts.find(c=>c.items[0].qty===2);assert.equal(c1.items.length,1,'unknown kits are dropped');assert.equal(c1.value_cents,it.price_cents*2);assert.equal(c1.order,'');
+ const sh=v.orders.find(o=>o.id===orderId);assert.equal(sh.status,'shipped');assert.equal(sh.cost_cents,14400);assert.equal(sh.profit_cents,19500-14400);assert.equal(sh.lines[0].supplier,'JKL');assert.equal(sh.address.city,'Austin');
+ const row=v.daily.find(x=>x.site==='shanghai'&&x.day===D.etDay(sh.paid));assert.ok(row.sales_cents>=19500&&row.cost_cents>=14400&&row.paid>=1);
+ assert.deepEqual(v.sites.map(s=>s.id),['shanghai','beijing','b2b']);assert.deepEqual(v.periods.map(p=>p.id),['today','d7','d30','d90','all']);assert.equal(v.periods[0].from,day);
+ // the buyer checks out from that cart: it shows as checked out, and later cart changes under that id don't reopen it
+ assert.ok(st.open,'checkout is open in this test');{const r=(await call('/supply/order',{name:'Cart Buyer',email:'cart@example.test',address:{line1:'2 Main St',city:'Austin',state:'TX',zip:'78701',country:it.region==='CN'?'GB':it.region==='CA'?'CA':'US'},region:it.region,items:[{key:it.key,qty:2}],adult:true,research:true,cid:'cartcartcart1'},null,SH)).body;
+  v=(await call('/admin/supply/dashboard',null,owner)).body;assert.equal(v.carts.find(c=>c.order===r.id).value_cents,it.price_cents*2);assert.equal(v.funnel.shanghai.today.checkouts>=1,true);
+  await ev({kind:'cart',vid:'visitorAAAA1',cid:'cartcartcart1',items:[]});assert.ok((await call('/admin/supply/dashboard',null,owner)).body.carts.some(c=>c.order===r.id))}
+ // one address cannot flood the counts
+ for(let i=0;i<30;i++)await ev({kind:'cart',vid:'floodflood'+i,cid:'floodcart'+String(i).padStart(3,'0'),items:[{key:it.key,qty:1}]},'192.0.2.50');
+ assert.ok((await call('/admin/supply/dashboard',null,owner)).body.carts.length<=2+1+25)});
+
+test('dashboard front end: the supplier sites send page views and carts, the order carries its cart id, Management has the view',()=>{
+ const js=fs.readFileSync(path.join(__dirname,'../../store-next/supply.js'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../../store-next/app.js'),'utf8');
+ assert.match(js,/\/api\/supply\/event/);assert.match(js,/kind:'view'/);assert.match(js,/kind:'cart'/);assert.match(js,/cid:cid\(\)\}\)/);assert.ok(!/userAgent|navigator\.language/.test(js),'nothing about the device is sent');
+ assert.match(app,/view'\)==='supplier-sites'/);assert.match(app,/view=supplier-sites">Supplier sites dashboard/);for(const t of ['Sales &amp; profit','Every order','Top kits &amp; buyers','Visitors &amp; carts'].map(x=>x.replace(/&amp;/g,'&')))assert.ok(app.includes("'"+t+"'"),t)});

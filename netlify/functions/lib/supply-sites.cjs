@@ -9,9 +9,11 @@
 //   Public  GET  /supply/site                 the site, its catalog, regions, readiness           (by Host)
 //           POST /supply/order                cart + address → order + BTCPay invoice → checkoutLink
 //           POST /supply/status {id, token}   the buyer's order page
+//           POST /supply/event                page views and carts for the dashboard (supply-dashboard.cjs)
 //   BTCPay  POST /api/btcpay-webhook          raw body, BTCPay-Sig: sha256=HMAC (tools/sevalla/server.cjs)
 //           POST /api/btcpay-authorized?state= BTCPay's key hand-back (form post)
 //   Admin   GET  /admin/supply                 settings, catalog status, the batch, recent orders
+//           GET  /admin/supply/dashboard       sales & profit, orders, kits & buyers, visitors & carts (supply-dashboard.cjs)
 //           POST /admin/supply/settings · /connect · /sync · /placed · /tracking · /cancel
 const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs'),emails=require('./store-email.cjs'),catalog=require('./supply-catalog.cjs');
 const now=()=>Math.floor(Date.now()/1000);
@@ -102,6 +104,7 @@ async function order(site,b,h){const st=await transaction(s=>settings(s));if(!st
  let inv;try{inv=await btc(st,'POST','/api/v1/stores/'+encodeURIComponent(st.btcpay.store_id)+'/invoices',{amount:(total/100).toFixed(2),currency:'USD',metadata:{orderId:id,buyerEmail:email,itemDesc:site.name+' order '+id},checkout:{redirectURL:originOf(site)+'/order#'+id+'.'+token,redirectAutomatically:true}})}
  catch(e){await transaction(async s=>{const o=await s.get(COL,id);o.status='canceled';o.error=String(e.message).slice(0,160);await s.put(COL,id,o)});fail('Bitcoin checkout is not answering right now. Please try again in a minute.',502)}
  await transaction(async s=>{const o=await s.get(COL,id);o.btcpay={invoice_id:String(inv.id),checkout:String(inv.checkoutLink||'')};await s.put(COL,id,o)});
+ try{await require('./supply-dashboard.cjs').cartOrdered(site,b.cid,id)}catch{}
  return{ok:true,id,token,checkout:String(inv.checkoutLink||'')}}
 async function status(site,b){const m=String(b.id||'').match(/^[A-Z0-9]{3}-[A-F0-9]{10}$/);const o=m&&await transaction(s=>s.get(COL,m[0]));if(!o||o.site!==site.id||!eq(hash(String(b.token||'')),o.token_hash))fail('Order not found.',404);
  if(o.status==='awaiting_payment'||o.status==='confirming')await refreshInvoice(o.id).catch(()=>{});const x=await transaction(s=>s.get(COL,o.id));
@@ -151,7 +154,7 @@ async function adminView(){const [st,c,orders]=await transaction(async s=>[await
   recent:orders.sort((a,b)=>b.created-a.created).slice(0,60).map(o=>({id:o.id,site:SITES[o.site].name,status:o.status,total_cents:o.total_cents,name:o.name,email:o.email,created:o.created,tracking:o.tracking&&o.tracking.number||'',region:o.region,checked_live:o.stock_check?!!o.stock_check.live:null,switched:o.stock_check&&o.stock_check.switched&&o.stock_check.switched.length?o.stock_check.switched.map(x=>x.from+' → '+x.to).join(', '):''}))}}
 const CARRIER_URL={UPS:n=>'https://www.ups.com/track?tracknum='+n,USPS:n=>'https://tools.usps.com/go/TrackConfirmAction?tLabels='+n,FedEx:n=>'https://www.fedex.com/fedextrack/?trknbr='+n,DHL:n=>'https://www.dhl.com/us-en/home/tracking.html?tracking-id='+n,'Canada Post':n=>'https://www.canadapost-postescanada.ca/track-reperage/en#/search?searchFor='+n};
 async function adminRoute(path,body,method,who,isOwner){
- if(path==='/admin/supply'&&method==='GET')return adminView();if(method!=='POST')fail('Endpoint not found.',404);
+ if(path==='/admin/supply'&&method==='GET')return adminView();if(path==='/admin/supply/dashboard'&&method==='GET')return require('./supply-dashboard.cjs').view(SITES);if(method!=='POST')fail('Endpoint not found.',404);
  if(path==='/admin/supply/sync'){return catalog.sync({force:true})}
  if(path==='/admin/supply/settings'){if(!isOwner)fail('Only the owner can change this.',403);return transaction(async s=>{const st=await settings(s);
   if(body.shipping&&typeof body.shipping==='object')for(const r of ['CN','USW','USE','CA']){const v=body.shipping[r];if(v===null||v==='')delete st.shipping[r];else if(v!==undefined){const c=Math.round(Number(v)*100);if(!(c>=0&&c<=50000))fail('Shipping must be between $0 and $500.');st.shipping[r]=c}}
@@ -171,7 +174,8 @@ async function publicRoute(path,body,h,method){const site=siteFor(h);if(!site)re
  if(path==='/supply/site'&&method==='GET')return{status:200,headers:{'Cache-Control':'no-store'},body:await siteView(site)};
  if(method!=='POST')return null;if(h['x-store-request']!=='1')fail('Request protection header required.',403);
  if(path==='/supply/order')return{status:200,headers:{},body:await order(site,body,h)};
- if(path==='/supply/status')return{status:200,headers:{'Cache-Control':'no-store'},body:await status(site,body)};return null}
+ if(path==='/supply/status')return{status:200,headers:{'Cache-Control':'no-store'},body:await status(site,body)};
+ if(path==='/supply/event')return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./supply-dashboard.cjs').event(site,body,h,catalog)};return null}
 
 // ---- autopilot: catalog every 6 h, unpaid invoices every few minutes, the morning list at 9 AM Eastern ----
 let lastPoll=0;
@@ -179,7 +183,7 @@ async function tick(t=now()){try{await catalog.sync()}catch(e){console.error('Su
  if(Date.now()-lastPoll>4*60*1000){lastPoll=Date.now();const open=await transaction(async s=>(await s.list(COL)).filter(o=>['awaiting_payment','confirming'].includes(o.status)&&o.btcpay&&o.created>t-3*DAY));for(const o of open.slice(0,40)){try{await refreshInvoice(o.id)}catch{}}
   try{await require('./store-core.cjs').btcpayPoll(t)}catch(e){console.error('Store Bitcoin check failed.',{message:String(e.message).slice(0,160)})}}
  const e=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(t*1000)).reduce((m,p)=>(m[p.type]=p.value,m),{});const day=e.year+'-'+e.month+'-'+e.day;
- if(Number(e.hour)>=9){const sent=await transaction(s=>s.get('integrations','supply_morning'));if(!sent||sent.day!==day){const orders=await transaction(s=>s.list(COL));const b=batch(orders);await transaction(s=>s.put('integrations','supply_morning',{id:'supply_morning',day,at:now(),groups:b.length}));
+ if(Number(e.hour)>=9){const sent=await transaction(s=>s.get('integrations','supply_morning'));if(!sent||sent.day!==day){const orders=await transaction(s=>s.list(COL));const b=batch(orders);await transaction(s=>s.put('integrations','supply_morning',{id:'supply_morning',day,at:now(),groups:b.length}));try{await require('./supply-dashboard.cjs').cleanup(t)}catch{}
   if(b.length){try{await require('./web-push.cjs').sendAll({kind:'orders',title:'₿ Supplier list: '+b.reduce((n,g)=>n+g.orders.length,0)+' orders to place',body:b.map(g=>g.supplier+' '+g.warehouse_name+': '+g.kits+' kits · '+money(g.cost_cents)).join(' · ').slice(0,180),url:'/store-next/supply-admin.html',tag:'supply-morning-'+day})}catch{}}}}}
 
 // The main store (glowglps.com) takes Bitcoin through the same BTCPay connection (Jonah, 8 Dec 2026: "lets add bitcoin
