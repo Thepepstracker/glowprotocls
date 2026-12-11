@@ -223,10 +223,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold)!important;box-s
  header .brand img{width:34px;height:auto}
  header nav{flex-wrap:nowrap!important;overflow-x:auto;gap:18px!important;padding:0 0 4px;align-items:center;margin:0;-webkit-overflow-scrolling:touch;scrollbar-width:none;width:100%}
  header nav::-webkit-scrollbar{display:none}
- header nav.nav-more::after{content:'';position:sticky;right:0;flex:none;width:48px;margin-left:-48px;align-self:stretch;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 85%);pointer-events:none}
+ body>header:has(nav.nav-more)::after{content:'';position:absolute;right:0;bottom:6px;width:52px;height:46px;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 80%);pointer-events:none;z-index:1}
  header nav a{white-space:nowrap;font-size:15px}
  header .bag-toggle{position:absolute;top:9px;right:16px;margin:0;padding:8px 14px;font-size:13px;z-index:2}
- header nav{padding-right:4px}header nav .glow-language{margin-left:4px;flex:none}header nav .glow-language select{padding-top:7px!important;padding-bottom:7px!important;min-height:36px}
+ header nav{padding-right:4px}header nav .glow-language{margin:0 0 0 4px;flex:none}header nav .glow-language select{padding-top:7px!important;padding-bottom:7px!important;min-height:36px}
  .glow-language{font-size:11px}.glow-language select{min-width:96px!important;padding:6px 22px 6px 8px!important}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
@@ -1949,3 +1949,19 @@ small.ships-later{font-size:12px}
 .sk-call .button,.sk-up .button{display:inline-block;margin-top:6px}.sk-up ul{margin:6px 0 4px;padding-left:20px}.sk-call-url{grid-column:1/-1}.sk-call-url input{font-size:16px}
 .gc-chip-prem{background:linear-gradient(135deg,#ffd9c9,#d79a8f);color:#3b1820;border-color:#ffd9c9}.gc.gc-prem{box-shadow:0 0 0 2px #d79a8f,0 16px 36px rgba(91,45,58,.28)}
 .sk-call a.button,.sk-up a.button{display:inline-block;background:#1b1b1b;color:#fff;padding:13px 20px;border-radius:12px;text-decoration:none;font-weight:600;text-align:center}.sk-up a.button.secondary{background:#fff;color:#1b1b1b;border:1px solid #1b1b1b}
+
+/* Website marathon, 10 Dec 2026 */
+/* Links marked as buttons look and tap like buttons (they were plain 20px text links). Zero specificity, so every styled button keeps its own look. */
+:where(a.button){display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:11px 18px;border-radius:7px;background:#1b1b1b;color:#fff;font-weight:700;text-decoration:none;text-align:center;border:1px solid #1b1b1b}
+:where(a.button):hover{background:#000;color:#fff}
+:where(a.button.secondary){background:#fff;color:#1b1b1b;border:1px solid var(--line,#e5dccb)}
+:where(a.button.secondary):hover{background:var(--cream,#f7f3ec);color:#1b1b1b}
+/* Small "tap to open" rows big enough for a thumb */
+.product-more-photos>summary,.merch-alternate>summary,.co-promo>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+@media(max-width:740px){
+ /* iPhone zooms the whole page when a box under 16px is tapped, and older customers then get stuck zoomed in. */
+ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=submit]):not([type=button]):not([type=color]),textarea,select{font-size:16px!important}
+ header nav .glow-language select{font-size:16px!important}
+}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pp-missing a.button{color:#fff}

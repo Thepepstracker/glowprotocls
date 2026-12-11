@@ -4,7 +4,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const lab=require('../../netlify/functions/lib/labels.cjs');
 test('every kind has its stickers placed exactly once per sticker, and every label belongs to a kind with an image and thumbnail',()=>{
- const L=lab.lib();assert.deepEqual(Object.keys(L.kinds).sort(),['big','box','nasal','nasalbox','serum','square','vial','vial15']);
+ const L=lab.lib();assert.deepEqual(Object.keys(L.kinds).sort(),['big','box','nasal','nasalbox','serum','serumbox','square','vial','vial15']);
  assert.equal(L.kinds.nasal.cm.length,10);assert.equal(L.kinds.big.cm.length,30);for(const m of [...L.kinds.nasal.cm,...L.kinds.big.cm])assert.equal(m.length,6);
  const n=L.labels.filter(l=>l.kind==='nasal');assert.equal(n.length,21,'15 sprays + Glutathione 1,500 mg (24 Nov 2026) + Rose Recovery Mist 60 mL (25 Nov 2026, same 4 × 2 in sticker) + GLP-2T 30 mg and GLP-3R 30 mg in 10 mL (4 Dec 2026) and in 15 mL (8 Dec 2026)');assert.ok(n.some(l=>l.id==='nasal-glp-2t-30-mg-15-ml')&&n.some(l=>l.id==='nasal-glp-3r-30-mg-15-ml'));assert.ok(n.some(l=>l.id==='nasal-glp-2t-30-mg')&&n.some(l=>l.id==='nasal-glp-3r-30-mg'));assert.ok(n.some(l=>l.id==='nasal-rose-recovery-mist-60-ml'));assert.ok(n.some(l=>l.id==='nasal-glutathione-1500-mg'));assert.deepEqual(L.labels.filter(l=>l.kind==='big').map(l=>l.id),['big-bac-water-30-ml','big-nasal-glp-2t-30-mg-15-ml','big-nasal-glp-3r-30-mg-15-ml','big-nasal-rose-recovery-mist-60-ml','big-glow-lab-brand'],'BAC Water 30 mL and the Glow Lab brand label (13 Nov)');
  for(const l of L.labels)assert.ok(Array.isArray(l.img)&&l.thumb&&l.thumb[1]>0,l.id);
@@ -75,3 +75,11 @@ test('nasal box labels: one vertical twin per nasal label, same 2 × 4 in sheet'
  assert.equal(b.length,n.length);for(const l of n)assert.ok(L.byId.has('nasalbox-'+l.id.slice(6)),l.id);
  assert.deepEqual(L.kinds.nasalbox.cm,L.kinds.nasal.cm,'same sticker positions as the nasal sheet');assert.equal(L.kinds.nasalbox.aspect,'1/2');
  const pg=Array(10).fill('nasalbox-kpv-10-mg');const pdf=lab.pdf([pg],'t','nasalbox');assert.ok(pdf.length>100000);assert.throws(()=>lab.layoutPages([['nasalbox-kpv-10-mg','nasal-kpv-10-mg',...Array(8).fill(null)]],'nasalbox'),/different sheets/)});
+
+// Vertical serum labels (10 Dec 2026, Jonah: "the vertical labels like for the nasals but for the serums … one for every
+// serum we have"): one per hub serum label, on the same 2 × 4 in nasal sheet, printed on its side like the nasal box labels.
+test('vertical serum labels: one per serum, same sticker spots as the nasal sheet',()=>{const L=lab.lib(),s=L.labels.filter(l=>l.kind==='serum'),v=L.labels.filter(l=>l.kind==='serumbox');
+ assert.equal(v.length,s.length+1,'every serum + the Plump Protocol lip balm');for(const l of s)assert.ok(L.byId.has('serumbox-'+l.id.slice(6)),l.id);assert.ok(L.byId.has('serumbox-plump-protocol-7-ml'));
+ assert.deepEqual(L.kinds.serumbox.cm,L.kinds.nasal.cm);for(const l of v){assert.equal(l.w,2400);assert.equal(l.h,1200)}
+ const pg=v.map(l=>l.id).concat([null]);const pdf=lab.pdf([pg],'t','serumbox').toString('latin1');assert.equal((pdf.match(/ cm\n\/L\d+ Do/g)||[]).length,9);
+ assert.throws(()=>lab.plan([{id:'serumbox-glow-eyes',count:1},{id:'nasalbox-kpv-10-mg',count:1}],{kind:'serumbox'}))});

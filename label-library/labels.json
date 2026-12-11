@@ -5719,6 +5719,168 @@
     5372908,
     8460
    ]
+  },
+  {
+   "id": "serumbox-protocol-01-15-ml",
+   "name": "Protocol 01",
+   "strength": "15 mL \u00b7 0.5 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    0,
+    144185
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5849529,
+    11524
+   ]
+  },
+  {
+   "id": "serumbox-protocol-01-50-ml",
+   "name": "Protocol 01",
+   "strength": "50 mL \u00b7 1.7 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    144185,
+    143718
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5861053,
+    11488
+   ]
+  },
+  {
+   "id": "serumbox-protocol-02-15-ml",
+   "name": "Protocol 02",
+   "strength": "15 mL \u00b7 0.5 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    287903,
+    138688
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5872541,
+    11223
+   ]
+  },
+  {
+   "id": "serumbox-protocol-02-30-ml",
+   "name": "Protocol 02",
+   "strength": "30 mL \u00b7 1 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    426591,
+    137846
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5883764,
+    11134
+   ]
+  },
+  {
+   "id": "serumbox-glow-eyes",
+   "name": "Glow Eyes",
+   "strength": "10 mL \u00b7 0.34 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    564437,
+    149741
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5894898,
+    11835
+   ]
+  },
+  {
+   "id": "serumbox-glow-eyes-luxe-kpv",
+   "name": "Glow Eyes Luxe with KPV",
+   "strength": "10 mL \u00b7 0.34 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    714178,
+    153601
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5906733,
+    12578
+   ]
+  },
+  {
+   "id": "serumbox-cu-hair-01-30-ml",
+   "name": "Cu-Hair 01",
+   "strength": "30 mL \u00b7 1 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    867779,
+    135653
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5919311,
+    10959
+   ]
+  },
+  {
+   "id": "serumbox-cu-hair-02-30-ml",
+   "name": "Cu-Hair 02",
+   "strength": "30 mL \u00b7 1 fl oz",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    1003432,
+    136910
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5930270,
+    11094
+   ]
+  },
+  {
+   "id": "serumbox-plump-protocol-7-ml",
+   "name": "Plump Protocol",
+   "strength": "7 mL \u00b7 0.24 oz \u00b7 lip balm",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-27.bin",
+    1140342,
+    150949
+   ],
+   "kind": "serumbox",
+   "thumb": [
+    5941364,
+    12425
+   ]
   }
  ],
  "sheets": [
@@ -7033,6 +7195,97 @@
     ]
    ],
    "tip": "Heather's Glow Lab Protocols square, placed exactly where her Canva sheet puts it."
+  },
+  "serumbox": {
+   "name": "Serum labels \u00b7 vertical",
+   "cols": 2,
+   "rows": 5,
+   "sheet": "Same nasal sheet \u00b7 PLS-591CG clear \u00b7 2 \u00d7 4 in \u00b7 10 per sheet \u00b7 stand it up on the serum box",
+   "start_count": 10,
+   "aspect": "1/2",
+   "cm": [
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     13.52862,
+     617.81071
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     317.0593,
+     615.63767
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     12.11493,
+     473.74774
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     315.64562,
+     471.5747
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     10.70124,
+     329.68477
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     314.23193,
+     327.51173
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     9.28756,
+     185.6218
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     312.81824,
+     183.44876
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     7.87387,
+     41.55883
+    ],
+    [
+     289.93976,
+     -2.07575,
+     1.41369,
+     144.06297,
+     311.40456,
+     39.38578
+    ]
+   ],
+   "tip": "Stand the sticker up on the front of the nasal spray box: logo on top, RESEARCH USE ONLY at the bottom."
   }
  }
 }
