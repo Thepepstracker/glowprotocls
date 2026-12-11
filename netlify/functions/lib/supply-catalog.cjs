@@ -38,6 +38,9 @@ const canon=n=>niceName(n).toLowerCase().replace(/[^a-z0-9+]/g,'');
 function parseSpec(raw){let t=clean(raw).replace(/^\d+\s*:\s*/,'');const promo=/promo/i.test(t);t=t.replace(/\s*·.*$/,'').trim();
  // A note in brackets after the size ("600mg*10vials (CFDA certification)") used to hide the vial count (6-vial kits showed as 10) and print the raw text.
  let note='';const nb=t.match(/^(.*?\S)\s*\(([^()]{1,60})\)\s*$/);if(nb){t=nb[1];note=nb[2].trim()}
+ // Other supplier text seen live: Chinese tags ("国标"), a stray "?", a repeated size after the count ("10mg*10vials: 10 mg"), and a strength per mL instead of a vial count ("10 ml*150.3 mg/ml/vial").
+ t=t.replace(/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+/g,' ').replace(/\?+/g,'').replace(/(vials?)\s*:.*$/i,'$1').replace(/\s+/g,' ').trim();
+ const conc=t.match(/^(.*?\d.*?)\s*\*\s*([\d.]+\s*(?:mg|mcg|iu|g)(?:\s*\/\s*ml)?)(?:\s*\/\s*vial)?\s*$/i);if(conc&&!note){t=conc[1]+'*10vials';note=conc[2].replace(/\s*\/\s*/g,'/').replace(/(\d)\s*(mg|mcg|iu|g)/i,(x,a,u)=>a+' '+u.toLowerCase())}
  const m=t.match(/^(.*?)\s*\*\s*(\d*)\s*(vials?|pcs|bottles?)?\s*$/i);let label=(m?m[1]:t).trim(),count=m&&m[2]?Number(m[2]):10;if(!count||count>200)count=10;
  label=label.replace(/(\d)\s*(mg|mcg|ml|iu|g)\b/gi,(x,a,b)=>a+' '+b.toLowerCase()).replace(/\s*\+\s*/g,' + ');if(note)label+=' ('+note+')';return{label,count,promo,key:label.toLowerCase().replace(/\s+/g,'')}}
 const cents=v=>{const n=parseFloat(String(v==null?'':v).replace(/[^0-9.]/g,''));return Number.isFinite(n)?Math.round(n*100):0};

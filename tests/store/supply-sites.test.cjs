@@ -156,3 +156,9 @@ test('a note in brackets after the size keeps the right vial count and a clean l
  assert.equal(C.parseSpec('1200 mg*10vials (CFDA certification)').label,'1200 mg (CFDA certification)');
  assert.deepEqual(C.parseSpec('5mg*10vials'),{label:'5 mg',count:10,promo:false,key:'5mg'});assert.equal(C.parseSpec('20mg*5vials').count,5);assert.equal(C.parseSpec('111: 10mg*10vials · Promo').promo,true);
 });
+test('other supplier size text seen live: Chinese tags, stray marks, repeated sizes and per-mL strengths read cleanly',()=>{
+ assert.deepEqual([C.parseSpec('60mg*6vials 国标').label,C.parseSpec('60mg*6vials 国标').count],['60 mg',6]);
+ assert.equal(C.parseSpec('1200mg*10vials国标').label,'1200 mg');assert.equal(C.parseSpec('10mg*10vials: 10 mg').label,'10 mg');assert.equal(C.parseSpec('10mg*10vials?').label,'10 mg');
+ assert.equal(C.parseSpec('10 ml*150.3 mg/ml/vial').label,'10 ml (150.3 mg/ml)');assert.equal(C.parseSpec('10 ml*865 mg/vial').label,'10 ml (865 mg)');assert.equal(C.parseSpec('10 ml*1 mg/ml').label,'10 ml (1 mg/ml)');
+ assert.equal(C.niceName('BPC157 Double Chamber Cartridge'),'BPC-157 Double Chamber Cartridge');
+});
