@@ -16,7 +16,7 @@ test('setup: serums, the five 1 mL minis (never sold alone), The Mantel Minis, a
  await put(320,{name:'Angel’s Wings Duo',sku:'bf-angels-wings-duo',price:6800,regular_price:11299,components:[{id:32,qty:1},{id:35,qty:1}]});
  await put(326,{name:'Mito-31 · 2-vial set',sku:'bf-mito-31-2-vial-set',price:4900,components:[{id:2,qty:2}]})})});
 test('the facts name every mini in The Mantel Minis, give each serum its use, storage and comparison, and stay quiet on peptide use',async()=>{const f=await bot.serumFacts();
- assert.match(f,/The Mantel Minis · 5 minis: \$20\.00[^\n]*\n  Inside: 1 × Protocol 01 · 1 mL mini, 1 × Protocol 02 · 1 mL mini, 1 × Rose Recovery Mist · 1 mL mini, 1 × Cu-Hair 02 · 1 mL mini, 1 × Glow Eyes · 1 mL mini/);
+ assert.match(f,/The Mantel Minis · 5 minis: \$20\.00 in stock[^\n]*\n  Inside: 1 × Protocol 01 · 1 mL mini, 1 × Protocol 02 · 1 mL mini, 1 × Rose Recovery Mist · 1 mL mini, 1 × Cu-Hair 02 · 1 mL mini, 1 × Glow Eyes · 1 mL mini/);
  assert.match(f,/Angel’s Wings Duo: \$68\.00 \(was \$112\.99\) SOLD OUT/,'a box is sold out when one of its serums is');assert.match(f,/Inside: 2 × Mito-31 · 10 mg/);
  assert.match(f,/\* Protocol 01 \(Face serum, for: Face, neck and chest\)\n  About: A lightweight, leave-on serum/);assert.match(f,/How to use: Apply a few drops to clean, dry skin once or twice a day[^\n]*Patch test first\./);
  assert.match(f,/Compared: Cu-Hair 02 is the multi-ingredient scalp serum/);assert.match(f,/Glow Eyes[^\n]*\n[\s\S]*?On sale now: 0\.34 fl oz \/ 10 mL: \$30\.00 SOLD OUT/);assert.match(f,/Patch test recommended/);
@@ -35,4 +35,10 @@ test('try a question: the owner sees the reply the emailer would send, with the 
   return{ok:true,status:200,json:async()=>out,text:async()=>JSON.stringify(out)}});
  const r=await inbox.tryQuestion({question:'What comes in the mantel minis?'});assert.equal(r.result,'send');assert.match(r.final,/five 1 mL minis/);assert.equal(r.needs_jonah,false);
  const sys=JSON.stringify(calls[0].system);assert.match(sys,/The Mantel Minis · 5 minis/);assert.match(sys,/Glow Eyes · 1 mL mini/);assert.match(sys,/SERUMS, GIFT SETS AND MINIS: ANSWER FULLY/);
- assert.match(JSON.stringify(calls[1].system),/The Mantel Minis · 5 minis/,'the final check sees them too');await assert.rejects(inbox.tryQuestion({question:''}),/Type a question/)});
+ assert.match(JSON.stringify(calls[1].system),/The Mantel Minis · 5 minis/,'the final check sees them too');assert.match(JSON.stringify(calls[1].messages),/PRODUCT LOOKUPS/);await assert.rejects(inbox.tryQuestion({question:''}),/Type a question/)});
+test('the final check sees what the writer looked up, so it never strips a real price or stock line (live 11 Dec: it removed real BPC-157 prices)',async()=>{const calls=[];let n=0;
+ inbox._setFetch(async(url,opts={})=>{const b=JSON.parse(opts.body);calls.push(b);const tool=(name,input)=>({stop_reason:'tool_use',content:[{type:'tool_use',id:'t'+(++n),name,input}]});
+  const out=b.tools&&b.tools[0]&&b.tools[0].name==='verdict'?tool('verdict',{ok:true}):calls.filter(c=>!(c.tools&&c.tools[0]&&c.tools[0].name==='verdict')).length===1?tool('find_products',{query:'BPC-157'}):tool('send_reply',{body:'Hey there! BPC-157 10 mg is $30.00 and in stock. I can\'t advise on use.',needs_jonah:false,reason:'',situation:'Asks about BPC-157',kind:'product_question',urgency:'later',reply_type:'answer'});
+  return{ok:true,status:200,json:async()=>out,text:async()=>JSON.stringify(out)}});
+ const r=await inbox.tryQuestion({question:'How much is BPC-157?'});assert.equal(r.result,'send');const rv=calls.find(c=>c.tools&&c.tools[0]&&c.tools[0].name==='verdict');
+ const m=JSON.stringify(rv.messages);assert.match(m,/PRODUCT LOOKUPS/);assert.match(m,/BPC-157 · 10 mg/);assert.match(m,/\$30\.00/);assert.match(inbox.REVIEW,/A price, stock status or link that is in those is a real fact: keep it/)});
