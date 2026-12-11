@@ -122,3 +122,16 @@ html:has(body.brand-zader){background:#021221}.brand-zader footer{margin-bottom:
 .brand-zader .op-h span{background:linear-gradient(180deg,#9feaf5,#03b9d5);-webkit-background-clip:text;background-clip:text;color:transparent}
 .brand-zader .op-l li{background:rgba(255,255,255,.06);border-color:rgba(3,185,213,.35);color:#e6f8fb;box-shadow:none}
 .brand-zader .op-go{background:#03b9d5;color:#021221}
+/* Website marathon (10 Dec 2026): on iPhones the product list was two cards across while each card kept its own
+   photo-beside-text row, so names showed as "Ad", prices as "$" and the Add to bag button disappeared. Phones now get
+   one product per row again (the Oct layout), the photo sits in its own column, and the size text is readable on navy. */
+.brand-zader .card-sizes b{color:#f4f6f9}
+@media(max-width:640px){
+.brand-zader #products .grid{grid-template-columns:1fr}
+.brand-zader #products .card{grid-template-areas:none;grid-template-rows:none;row-gap:0}
+.brand-zader #products .card>*,.brand-zader #products .card>h3,.brand-zader #products .card>.stock,.brand-zader #products .card>.bottom{grid-area:auto/2}
+.brand-zader #products .card>.vial-photo-frame{grid-column:1;grid-row:1/span 6;width:116px;margin:0;align-self:start}
+.brand-zader #products .card>.vial-photo-frame .product-image{width:116px;height:132px;margin:0}
+.brand-zader #products .card>.card-sizes{margin:4px 0 2px}
+.brand-zader #products .card>.bottom{margin-top:8px}
+}

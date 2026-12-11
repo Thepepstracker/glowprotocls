@@ -104,6 +104,12 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
    let zp;try{zp=decodeURIComponent(url.pathname)}catch{return send(400,'Invalid path')}
    if(zp==='/store-next/app.webmanifest')return send(200,zaderManifest(url.searchParams.get('s')),'application/manifest+json',{'Cache-Control':'no-cache'});
    if(zp==='/store-next/partners.webmanifest')return send(200,zaderPartnersManifest(),'application/manifest+json',{'Cache-Control':'no-cache'});
+   // Zader product pages and sitemap (website marathon, 10 Dec 2026): each product link gets its own title, photo and canonical
+   // (they all said zaderhealth.com/ before, so Google saw one page), and the sitemap lists every product, like Glow.
+   const zSlug=(zp.match(/^\/store-next\/p\/([a-z0-9-]{1,80})\/?$/)||[])[1];
+   if(zSlug||zp==='/sitemap.xml'){const extras=require('../../netlify/functions/lib/shop-extras.cjs');let products=null;try{const r=await apiHandler({httpMethod:'GET',headers:req.headers,queryStringParameters:{route:'/catalog'},body:''});if(r.statusCode===200)products=JSON.parse(r.body).products||null}catch{}
+    if(zp==='/sitemap.xml'){let xml=(await fs.readFile(path.join(ROOT,'store-next/zader-sitemap.xml'))).toString();if(products)xml=extras.sitemapWith(xml,{products,origin:'https://zaderhealth.com'});return send(200,xml,'application/xml',{'Cache-Control':'no-cache'})}
+    let html=zaderApp((await fs.readFile(path.join(ROOT,'store-next/zader.html'))).toString());if(products)html=extras.productHead(html,{products,slug:zSlug,origin:'https://zaderhealth.com',brandName:'Zader Health',fallbackImage:'/img/zader/og.jpg'});return send(200,html,'text/html; charset=utf-8')}
    const z=zaderRoute(zp);
    if(z?.redirect)return send(301,'',undefined,{Location:z.redirect});
    if(z?.file){const data=await fs.readFile(path.join(ROOT,z.file));const type=TYPES[path.extname(z.file)];return send(200,type.startsWith('text/html')?(z.partners?zaderPartners(data.toString()):z.file==='store-next/zader.html'?zaderApp(data.toString()):data.toString()):data,type)}

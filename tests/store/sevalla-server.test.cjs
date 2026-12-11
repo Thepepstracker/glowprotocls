@@ -61,3 +61,15 @@ test('robots.txt names the sitemap of the site being asked, not the other domain
  const a=await get('glowglps.com');assert.match(a,/Sitemap: https:\/\/glowglps\.com\/sitemap\.xml/);assert.doesNotMatch(a,/glowlabprotocols\.com\/sitemap/);assert.match(a,/User-agent: \*/);
  const b=await get('glowlabprotocols.com');assert.match(b,/Sitemap: https:\/\/glowlabprotocols\.com\/sitemap\.xml/);
 });
+// Website marathon, 10 Dec 2026: every zaderhealth.com product page said canonical zaderhealth.com/ and the sitemap had only 5 pages.
+test('zaderhealth.com product pages carry their own title, photo and canonical; the sitemap lists every product',async t=>{
+ const products=[{id:1,name:'BPC-157 · 5 mg',slug:'bpc-157',size:'5 mg',price:4500,stock:5,in_stock:true,image:'/img/zader/bpc.webp'},{id:2,name:'BPC-157 · 10 mg',slug:'bpc-157',size:'10 mg',price:7000,stock:5,in_stock:true},{id:3,name:'NAD+ · 500 mg',slug:'nad',size:'500 mg',price:9000,stock:0,in_stock:false}];
+ const server=createServer({apiHandler:async()=>({statusCode:200,headers:{'Content-Type':'application/json'},body:JSON.stringify({products})})});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));const base='http://127.0.0.1:'+server.address().port;
+ const z=p=>fetch(base+p,{headers:{'x-forwarded-host':'zaderhealth.com'},redirect:'manual'});
+ const r=await z('/store-next/p/bpc-157');assert.equal(r.status,200);const html=await r.text();
+ assert.match(html,/<title>BPC-157 · 5 mg, 10 mg · Zader Health<\/title>/);assert.match(html,/<link rel="canonical" href="https:\/\/zaderhealth\.com\/store-next\/p\/bpc-157">/);
+ assert.match(html,/og:image" content="https:\/\/zaderhealth\.com\/img\/zader\/bpc\.webp"/);assert.match(html,/brand-zader\.css/);assert.doesNotMatch(html,/Glow Lab|glowglps|og-glow/);
+ const n=await (await z('/store-next/p/nad')).text();assert.match(n,/og:image" content="https:\/\/zaderhealth\.com\/img\/zader\/og\.jpg"/);assert.doesNotMatch(n,/og-glow/);
+ const u=await (await z('/store-next/p/not-a-product')).text();assert.match(u,/brand-zader\.css/);assert.match(u,/<link rel="canonical" href="https:\/\/zaderhealth\.com\/">/);
+ const sm=await (await z('/sitemap.xml')).text();for(const l of ['https://zaderhealth.com/contact','https://zaderhealth.com/store-next/p/bpc-157','https://zaderhealth.com/store-next/p/nad'])assert.ok(sm.includes('<loc>'+l+'</loc>'),l);assert.doesNotMatch(sm,/glowglps|glowlabprotocols/);
+});
