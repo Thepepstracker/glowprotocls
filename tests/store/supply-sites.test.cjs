@@ -162,3 +162,7 @@ test('other supplier size text seen live: Chinese tags, stray marks, repeated si
  assert.equal(C.parseSpec('10 ml*150.3 mg/ml/vial').label,'10 ml (150.3 mg/ml)');assert.equal(C.parseSpec('10 ml*865 mg/vial').label,'10 ml (865 mg)');assert.equal(C.parseSpec('10 ml*1 mg/ml').label,'10 ml (1 mg/ml)');
  assert.equal(C.niceName('BPC157 Double Chamber Cartridge'),'BPC-157 Double Chamber Cartridge');
 });
+test('a per-mL strength with a vial count after it reads cleanly too',()=>{
+ assert.deepEqual([C.parseSpec('10ml*150.3mg/ml/vial*10vials').label,C.parseSpec('10ml*150.3mg/ml/vial*10vials').count],['10 ml (150.3 mg/ml)',10]);
+ assert.equal(C.parseSpec('10ml*865mg/vial*10vials').label,'10 ml (865 mg)');assert.equal(C.parseSpec('5mg+5mg*10vials').label,'5 mg + 5 mg');
+});

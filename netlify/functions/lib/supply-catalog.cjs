@@ -42,6 +42,7 @@ function parseSpec(raw){let t=clean(raw).replace(/^\d+\s*:\s*/,'');const promo=/
  t=t.replace(/[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+/g,' ').replace(/\?+/g,'').replace(/(vials?)\s*:.*$/i,'$1').replace(/\s+/g,' ').trim();
  const conc=t.match(/^(.*?\d.*?)\s*\*\s*([\d.]+\s*(?:mg|mcg|iu|g)(?:\s*\/\s*ml)?)(?:\s*\/\s*vial)?\s*$/i);if(conc&&!note){t=conc[1]+'*10vials';note=conc[2].replace(/\s*\/\s*/g,'/').replace(/(\d)\s*(mg|mcg|iu|g)/i,(x,a,u)=>a+' '+u.toLowerCase())}
  const m=t.match(/^(.*?)\s*\*\s*(\d*)\s*(vials?|pcs|bottles?)?\s*$/i);let label=(m?m[1]:t).trim(),count=m&&m[2]?Number(m[2]):10;if(!count||count>200)count=10;
+ label=label.replace(/^(.*?\d.*?)\s*\*\s*([\d.]+\s*(?:mg|mcg|iu|g)(?:\s*\/\s*ml)?)(?:\s*\/\s*vial)?$/i,(x,a,c)=>a+' ('+c.replace(/\s*\/\s*/g,'/')+')'); // "10ml*150.3mg/ml/vial*10vials"
  label=label.replace(/(\d)\s*(mg|mcg|ml|iu|g)\b/gi,(x,a,b)=>a+' '+b.toLowerCase()).replace(/\s*\+\s*/g,' + ');if(note)label+=' ('+note+')';return{label,count,promo,key:label.toLowerCase().replace(/\s+/g,'')}}
 const cents=v=>{const n=parseFloat(String(v==null?'':v).replace(/[^0-9.]/g,''));return Number.isFinite(n)?Math.round(n*100):0};
 const sell=c=>Math.round(c*MARKUP);
