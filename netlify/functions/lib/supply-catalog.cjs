@@ -32,12 +32,14 @@ const ALIASES={tirz:'Tirzepatide',tirzepatide:'Tirzepatide',reta:'Retatrutide',r
  'bac water':'Bacteriostatic Water','bacteriostatic water':'Bacteriostatic Water',ba:'Bacteriostatic Water',glutathione:'Glutathione',epithalon:'Epithalon',epitalon:'Epithalon',ipamorelin:'Ipamorelin',
  selank:'Selank',semax:'Semax',dsip:'DSIP',kpv:'KPV',tesamorelin:'Tesamorelin',sermorelin:'Sermorelin',oxytocin:'Oxytocin',pinealon:'Pinealon','thymosin alpha 1':'Thymosin Alpha-1','thymosin alpha-1':'Thymosin Alpha-1',ta1:'Thymosin Alpha-1'};
 const clean=s=>String(s||'').replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim();
-function niceName(raw){const n=clean(raw);const k=n.toLowerCase();if(ALIASES[k])return ALIASES[k];const k2=k.replace(/\s+/g,'');if(ALIASES[k2])return ALIASES[k2];return n.length<=3?n.toUpperCase():n}
+function niceName(raw){const n=clean(raw);const k=n.toLowerCase();if(ALIASES[k])return ALIASES[k];const k2=k.replace(/\s+/g,'');if(ALIASES[k2])return ALIASES[k2];return n.length<=3?n.toUpperCase():n.replace(/\bBPC-?157\b/gi,'BPC-157').replace(/\bTB-?500\b/gi,'TB-500').replace(/\bGHK-?Cu\b/gi,'GHK-Cu')}
 const canon=n=>niceName(n).toLowerCase().replace(/[^a-z0-9+]/g,'');
 // "5mg*10vials", "111: 10mg*10vials · Promo", "10mg*vials", "3ml*10vials", "5mg+5mg*10vials"
 function parseSpec(raw){let t=clean(raw).replace(/^\d+\s*:\s*/,'');const promo=/promo/i.test(t);t=t.replace(/\s*·.*$/,'').trim();
+ // A note in brackets after the size ("600mg*10vials (CFDA certification)") used to hide the vial count (6-vial kits showed as 10) and print the raw text.
+ let note='';const nb=t.match(/^(.*?\S)\s*\(([^()]{1,60})\)\s*$/);if(nb){t=nb[1];note=nb[2].trim()}
  const m=t.match(/^(.*?)\s*\*\s*(\d*)\s*(vials?|pcs|bottles?)?\s*$/i);let label=(m?m[1]:t).trim(),count=m&&m[2]?Number(m[2]):10;if(!count||count>200)count=10;
- label=label.replace(/(\d)\s*(mg|mcg|ml|iu|g)\b/gi,(x,a,b)=>a+' '+b.toLowerCase()).replace(/\s*\+\s*/g,' + ');return{label,count,promo,key:label.toLowerCase().replace(/\s+/g,'')}}
+ label=label.replace(/(\d)\s*(mg|mcg|ml|iu|g)\b/gi,(x,a,b)=>a+' '+b.toLowerCase()).replace(/\s*\+\s*/g,' + ');if(note)label+=' ('+note+')';return{label,count,promo,key:label.toLowerCase().replace(/\s+/g,'')}}
 const cents=v=>{const n=parseFloat(String(v==null?'':v).replace(/[^0-9.]/g,''));return Number.isFinite(n)?Math.round(n*100):0};
 const sell=c=>Math.round(c*MARKUP);
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Research Peptides</title>
-<meta name="description" content="Research peptides by the kit of 10 vials. Pay in Bitcoin. Ships from China, the USA or Canada.">
+<meta name="description" content="Research peptides by the kit. Pay in Bitcoin. Ships from China, the USA or Canada.">
 <!-- Supplier sites (6–7 Dec 2026): shanghaipeptides.store, beijingpeptides.com, b2bpeptides.store. Wholesale-style shop
      (warehouse hubs, product cards with a strength picker and a quantity stepper, a cart page), our own names, colors,
      wording and vial artwork. Pay in Bitcoin through BTCPay. Everything comes from /api/supply/site for the domain. -->
@@ -34,7 +34,7 @@ nav.hubs a{padding:12px 14px;font-weight:700;font-size:14px;border-bottom:3px so
 .hubgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:0 0 26px}
 .hub{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:6px;transition:border-color .15s}.hub:hover{border-color:var(--accent)}
 .hub .flag{font-size:28px}.hub b{font-size:18px}.hub small{color:var(--muted)}.hub .go{margin-top:6px;font-weight:800;color:var(--accent)}
-h2.sec{font-size:20px;margin:6px 0 12px;display:flex;justify-content:space-between;align-items:baseline}h2.sec a{font-size:14px;color:var(--accent)}
+h2.sec{font-size:20px;margin:6px 0 12px;display:flex;justify-content:space-between;align-items:baseline}h2.sec a{font-size:14px;color:var(--accent);display:inline-flex;align-items:center;min-height:40px;padding:0 4px}
 .crumbs{color:var(--muted);font-size:13px;margin:16px 0 4px}.crumbs a{color:var(--muted)}
 .hubhead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px;margin:0 0 14px}.hubhead h1{margin:0;font-size:28px}.hubhead p{margin:2px 0 0;color:var(--muted)}
 .filters{display:flex;gap:6px;flex-wrap:wrap}.filters button{background:#fff;color:var(--ink);border:1px solid var(--line);min-height:36px;padding:6px 12px;font-size:13px}.filters button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -56,7 +56,7 @@ table.list th,table.list td{padding:10px 12px;border-bottom:1px solid var(--line
 table.list td.n{text-align:right;font-variant-numeric:tabular-nums}
 .cartpage{display:grid;grid-template-columns:1.3fr 1fr;gap:18px;margin:18px 0 50px;align-items:start}
 .box{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px}.box h2{margin:0 0 10px;font-size:20px}
-.cl{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.cl .x{background:none;color:var(--muted);min-height:0;padding:2px 0;font-weight:600;font-size:13px;text-decoration:underline}
+.cl{display:grid;grid-template-columns:56px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.cl .x{background:none;color:var(--muted);min-height:40px;padding:8px 0;font-weight:600;font-size:13px;text-decoration:underline}
 .tot{display:flex;justify-content:space-between;margin:8px 0}.tot.big{font-size:20px;font-weight:900}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}.check{display:flex;gap:10px;align-items:flex-start;font-weight:500;margin:12px 0 0;color:var(--ink);font-size:14px}.check input{width:20px;height:20px;min-height:0;flex:none;margin-top:2px;accent-color:var(--accent)}
 .err{color:#9b2c2c;font-weight:700;min-height:1.4em;margin:10px 0 0}.note{color:var(--muted);font-size:13px}
@@ -65,21 +65,21 @@ table.list td.n{text-align:right;font-variant-numeric:tabular-nums}
 footer{background:#fff;border-top:1px solid var(--line);padding:26px 0 40px;color:var(--muted);font-size:13px}footer .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}footer b{color:var(--ink)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-weight:700;z-index:60;max-width:90vw;text-align:center}
 .hide{display:none!important}
-@media (max-width:820px){.cartpage{grid-template-columns:1fr}.hsearch{display:none}.banner{padding:22px 18px}}
-@media (max-width:520px){#tlShip{display:none}.two{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr);gap:10px}.card .info{padding:10px}.card .price{font-size:18px}.card .act{flex-direction:column;align-items:stretch}.stepper{width:100%;justify-content:space-between}}
+@media (max-width:820px){.cartpage{grid-template-columns:1fr}header.main .wrap{flex-wrap:wrap;row-gap:0}.hsearch{order:3;flex:1 0 100%;max-width:none;margin:0 0 10px}.banner{padding:22px 18px}nav.hubs{position:relative}nav.hubs::after{content:"";position:absolute;top:0;right:0;bottom:0;width:44px;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 80%);pointer-events:none}nav.hubs .wrap::after{content:"";flex:0 0 32px}}
+@media (max-width:520px){#tlShip{display:none}#cartT{display:none}.ribbon{top:auto;bottom:10px;right:auto;left:10px}.two{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,1fr);gap:10px}.card .info{padding:10px}.card .price{font-size:18px}.card .act{flex-direction:column;align-items:stretch}.stepper{width:100%;justify-content:space-between}}
 
 /* Phones (10 Dec 2026): iPhone zooms the whole page in when a box has text under 16px. Every box and menu is 16px on a phone. */
 @media(max-width:740px){input,select,textarea{font-size:16px!important}}
 </style>
 </head>
 <body>
-<div class="topline"><div class="wrap"><span>₿ <b>Bitcoin only</b> · kits of 10 vials · research use only</span><span id="tlShip"></span></div></div>
+<div class="topline"><div class="wrap"><span>₿ <b>Bitcoin only</b> · sold by the kit · research use only</span><span id="tlShip"></span></div></div>
 <header class="main"><div class="wrap"><a class="logo" href="/" data-nav="/"><span id="logoMark"></span><span id="bname">Research Peptides</span></a>
  <div class="hsearch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="hq" type="search" placeholder="Search peptides" aria-label="Search peptides"></div>
  <a class="cartlink" href="/cart" data-nav="/cart">Cart <b id="cartN">0</b> <span id="cartT"></span></a></div></header>
 <nav class="hubs" aria-label="Warehouses"><div class="wrap" id="hubnav"></div></nav>
 <main id="app" class="wrap"><p style="padding:60px 0;color:#6b6e76">Loading…</p></main>
-<footer><div class="wrap cols"><div><b id="fname"></b><p>Research peptides by the kit of 10 vials, shipped directly from the warehouse you choose. Prices in U.S. dollars, paid in Bitcoin.</p></div><div><b>Research use only</b><p>Not for human or animal use. Not drugs, food or cosmetics. You must be 21 or older to order.</p></div><div><b>Questions</b><p>Reply to any order email and a person will answer.</p></div></div></footer>
+<footer><div class="wrap cols"><div><b id="fname"></b><p>Research peptides by the kit, shipped directly from the warehouse you choose. Prices in U.S. dollars, paid in Bitcoin.</p></div><div><b>Research use only</b><p>Not for human or animal use. Not drugs, food or cosmetics. You must be 21 or older to order.</p></div><div><b>Questions</b><p>Reply to any order email and a person will answer.</p></div></div></footer>
 <script src="/store-next/supply.js"></script>
 </body>
 </html>

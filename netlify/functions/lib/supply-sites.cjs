@@ -105,7 +105,7 @@ async function order(site,b,h){const st=await transaction(s=>settings(s));if(!st
  return{ok:true,id,token,checkout:String(inv.checkoutLink||'')}}
 async function status(site,b){const m=String(b.id||'').match(/^[A-Z0-9]{3}-[A-F0-9]{10}$/);const o=m&&await transaction(s=>s.get(COL,m[0]));if(!o||o.site!==site.id||!eq(hash(String(b.token||'')),o.token_hash))fail('Order not found.',404);
  if(o.status==='awaiting_payment'||o.status==='confirming')await refreshInvoice(o.id).catch(()=>{});const x=await transaction(s=>s.get(COL,o.id));
- return{id:x.id,status:x.status,created:x.created,total_cents:x.total_cents,shipping_cents:x.shipping_cents,region:catalog.REGIONS[x.region].name,lines:x.lines.map(l=>({name:l.name,spec:l.spec,qty:l.qty,unit_cents:l.unit_cents})),tracking:x.tracking||null,checkout:x.status==='awaiting_payment'&&x.btcpay?x.btcpay.checkout:''}}
+ return{id:x.id,status:x.status,created:x.created,total_cents:x.total_cents,shipping_cents:x.shipping_cents,region:catalog.REGIONS[x.region].name,lines:x.lines.map(l=>({key:l.key,name:l.name,spec:l.spec,qty:l.qty,unit_cents:l.unit_cents})),tracking:x.tracking||null,checkout:x.status==='awaiting_payment'&&x.btcpay?x.btcpay.checkout:''}}
 
 // ---- payment ----
 async function setPaid(id,state,why){const r=await transaction(async s=>{const o=await s.get(COL,id);if(!o)return null;const before=o.status;

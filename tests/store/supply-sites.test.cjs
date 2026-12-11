@@ -149,3 +149,10 @@ test('a catalog saved before the split is rebuilt on the next tick, and the page
  const js=fs.readFileSync(path.join(__dirname,'../../store-next/supply.js'),'utf8'),adm=fs.readFileSync(path.join(__dirname,'../../store-next/supply-admin.html'),'utf8');
  assert.match(js,/USW:\{flag:'🇺🇸',name:'USA West Hub'[^}]*slug:'usa-west'\},USE:\{flag:'🇺🇸',name:'USA East Hub'[^}]*slug:'usa-east'\}/);assert.match(js,/\\\/warehouse\\\/\(\[a-z-\]\+\)/);
  assert.match(adm,/\['USW','USA West'\],\['USE','USA East'\]/)});
+// Beijing marathon, 10 Dec 2026: live sizes like "60mg*6vials (CFDA certification)" printed the raw supplier text and said "kit of 10".
+test('a note in brackets after the size keeps the right vial count and a clean label',()=>{
+ assert.deepEqual(C.parseSpec('60mg*6vials (CFDA certification)'),{label:'60 mg (CFDA certification)',count:6,promo:false,key:'60mg(cfdacertification)'});
+ assert.deepEqual(C.parseSpec('10mg*10vials (lyophilized powder)'),{label:'10 mg (lyophilized powder)',count:10,promo:false,key:'10mg(lyophilizedpowder)'});
+ assert.equal(C.parseSpec('1200 mg*10vials (CFDA certification)').label,'1200 mg (CFDA certification)');
+ assert.deepEqual(C.parseSpec('5mg*10vials'),{label:'5 mg',count:10,promo:false,key:'5mg'});assert.equal(C.parseSpec('20mg*5vials').count,5);assert.equal(C.parseSpec('111: 10mg*10vials · Promo').promo,true);
+});
