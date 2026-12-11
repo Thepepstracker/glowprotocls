@@ -1618,9 +1618,15 @@ body.xm-snowing{background:transparent}
 /* Black Friday 2026 */
 .nav-bf{color:#b3122e!important;font-weight:700}
 .sale-now,.product-offer-price .regular-price+.price,.bf-price .sale-now{color:#c8102e!important}
-.sub-card-bf{flex-wrap:wrap;background:#fff3f3;border-color:#e7b4b4}
-.sub-card-bf .sc-label b{color:#c8102e}
-.sub-card-bf .sc-first{flex-basis:100%;font-size:11.5px;color:#6b4b4b;font-weight:600}
+/* Subscribe & save 40% (11 Dec 2026, Jonah: "take out the translucent red and make it look a lil better"): no pink box; the
+   same clean hairline row as the normal subscribe line, on three tidy lines that always fit the card. */
+.sub-card-price.sub-card-bf{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label label" "price go" "note note";align-items:baseline;column-gap:8px;row-gap:3px;box-sizing:border-box;width:auto;max-width:100%;align-self:stretch;min-width:0;background:none;border:0;border-top:1px solid var(--hair);border-radius:0;padding:10px 0 0}
+.sub-card-bf .sc-label{grid-area:label;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.sub-card-bf .sc-label b{color:#c8102e;font-weight:800}
+.sub-card-bf strong{grid-area:price}
+.sub-card-bf .sc-go{grid-area:go;justify-self:end}
+.sub-card-bf .sc-first{grid-area:note;font-size:11.5px;font-weight:500;color:var(--muted);letter-spacing:0}
+.sub-card-bf:hover,.sub-card-bf:focus-visible{background:none}
 .bf-page{max-width:1240px;margin:0 auto;padding:8px 0 40px}
 .bf-head{text-align:center;margin:6px auto 14px;max-width:760px}
 .bf-head h1{margin:6px 0}
