@@ -1,7 +1,7 @@
 'use strict';
 const http=require('node:http'),fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const ROOT=path.resolve(__dirname,'../..');
-const TYPES={'.webmanifest':'application/manifest+json','.mp3':'audio/mpeg','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.xml':'application/xml','.pdf':'application/pdf','.woff2':'font/woff2'};
+const TYPES={'.webmanifest':'application/manifest+json','.mp3':'audio/mpeg','.mp4':'video/mp4','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.jpg':'image/jpeg','.jpeg':'image/jpeg','.png':'image/png','.svg':'image/svg+xml','.webp':'image/webp','.ico':'image/x-icon','.txt':'text/plain; charset=utf-8','.xml':'application/xml','.pdf':'application/pdf','.woff2':'font/woff2'};
 const security={'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cache-Control':'no-store'};
 async function body(req,limit){const chunks=[];let size=0;for await(const chunk of req){size+=chunk.length;if(size>limit)throw Object.assign(new Error('Request too large'),{status:413});chunks.push(chunk)}return Buffer.concat(chunks).toString('utf8')}
 function publicFile(p){
@@ -140,6 +140,13 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   let data;try{data=await fs.readFile(target)}catch{return send(404,'Not found')}
   const type=TYPES[path.extname(file)];
   if(type.startsWith('text/html')){data=storeApp(adminApp(shareCard(await transform(data.toString(),req),decoded),decoded),decoded);if(productSlug){const products=await catalog();if(products)data=require('../../netlify/functions/lib/shop-extras.cjs').productHead(data,{products,slug:productSlug,origin:siteOrigin,brandName:'Glow Lab Protocols'})}return send(200,data,type)}
+  // Videos (Jonah, 11 Dec 2026: the nasal box QR plays the how-to-mix video). iPhones only play a video when the server answers
+  // byte ranges (206), so a Range request gets just that part.
+  if(type==='video/mp4'){const size=data.length,base={'Accept-Ranges':'bytes','Cache-Control':'public, max-age=86400'},m=String(req.headers.range||'').match(/^bytes=(\d*)-(\d*)$/);
+   if(m&&(m[1]||m[2])){let s,e;if(m[1]){s=Number(m[1]);e=m[2]?Math.min(Number(m[2]),size-1):size-1}else{s=Math.max(0,size-Number(m[2]));e=size-1}
+    if(s>e||s>=size)return send(416,'',type,{...base,'Content-Range':'bytes */'+size});
+    return send(206,data.subarray(s,e+1),type,{...base,'Content-Range':'bytes '+s+'-'+e+'/'+size,'Content-Length':String(e-s+1)})}
+   return send(200,data,type,{...base,'Content-Length':String(size)})}
   // Pages stay no-store. Photos may be kept for an hour; scripts and styles are re-checked on every visit (a 304 when unchanged).
   const etag='"'+crypto.createHash('sha1').update(data).digest('base64url')+'"',cache=type.startsWith('image/')?'public, max-age=3600, stale-while-revalidate=86400':'no-cache',headers={ETag:etag,'Cache-Control':cache};
   if(String(req.headers['if-none-match']||'').split(/\s*,\s*/).map(t=>t.replace(/^W\//,'')).includes(etag)){res.writeHead(304,{...security,...headers});return res.end()}

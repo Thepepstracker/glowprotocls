@@ -3494,6 +3494,24 @@
    ]
   },
   {
+   "id": "nasalbox-how-to-mix",
+   "name": "How to mix (back of box, QR to the video)",
+   "strength": "QR",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-28.bin",
+    0,
+    168721
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5953789,
+    22688
+   ]
+  },
+  {
    "id": "big-bac-water-30-ml",
    "name": "BAC Water",
    "strength": "30 mL",
@@ -5893,6 +5911,11 @@
    "id": "glp-logo-circle-6up",
    "name": "GLP logo circles",
    "note": "6 per sheet \u00b7 3 in round (PLS-819 sheet)"
+  },
+  {
+   "id": "nasal-file-tabs",
+   "name": "Nasal spray file tabs",
+   "note": "NASALS + every nasal spray (18 stickers) for the plastic tabs on the file folders \u00b7 same 1.75 \u00d7 0.75 in sheet as the vials"
   }
  ],
  "kinds": {

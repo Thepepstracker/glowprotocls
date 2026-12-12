@@ -134,6 +134,20 @@ function report(orders,visitors,products,L,all,extra={}){
    best:earlier.reduce((b,x)=>!b||x.sales_cents>b.sales_cents?x:b,null)}}}
 
 // ---- routes ----
+// Free shirts for any time you pick (Jonah, 11 Dec 2026: "a button in the live area to click free tshirts", "turn on free
+// shirts for customizable time periods", "every box gets one"). Turn on now / Turn off, or add a From–To window. Every paid
+// order placed inside a window gets a shirt in its box (Packing Check shows 👕 FREE SHIRT); this is on top of the
+// automatic first-15 shirts each live already gets. Kept in integrations/free_shirt_windows.
+const SHIRTS='free_shirt_windows',MAX_WINDOW=72*3600;
+async function shirtWindows(s){const r=await s.get('integrations',SHIRTS);return(r&&Array.isArray(r.windows)?r.windows:[]).slice().sort((a,b)=>b.from-a.from)}
+async function shirtRoute(s,body,who){const t=now(),r=await s.get('integrations',SHIRTS)||{id:SHIRTS,windows:[]},W=r.windows,open=W.find(w=>!w.to),a=String(body.action||'');
+ if(a==='on'){if(open)bad('Free shirts are already on (since '+new Date(open.from*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+').',409);W.push({id:'SW-'+t.toString(36),from:t,to:null,by:who,at:t,note:String(body.note||'').slice(0,120)})}
+ else if(a==='off'){if(!open)bad('Free shirts are not on.',409);open.to=Math.max(open.from+60,t);open.off_by=who}
+ else if(a==='add'){const from=epoch(body.from),to=epoch(body.to);if(!from||!to)bad('Pick a start and an end time.');if(to<=from)bad('The end must be after the start.');if(to-from>MAX_WINDOW)bad('Keep one window to 3 days or less.');if(from>t+30*86400)bad('Pick a start within the next 30 days.');
+  W.push({id:'SW-'+t.toString(36)+'-'+W.length,from,to,by:who,at:t,note:String(body.note||'').slice(0,120)})}
+ else if(a==='remove'){const i=W.findIndex(w=>w.id===String(body.id||''));if(i<0)bad('That time window was not found.',404);W.splice(i,1)}
+ else bad('Choose on, off, add or remove.');
+ r.windows=W.slice(-200);await s.put('integrations',SHIRTS,r);return{shirts:await shirtWindows(s)}}
 async function route(path,body,h,method,{session}){
  if(path==='/live/ping'&&method==='POST')return{status:200,headers:{},body:await ping(body||{},h)};
  if(!path.startsWith('/admin/live'))return null;
@@ -142,7 +156,8 @@ async function route(path,body,h,method,{session}){
  if(path==='/admin/live'&&method==='GET')return ok(await transaction(async s=>{
   const all=(await s.list('live_sessions')).filter(x=>x.id!==ACTIVE&&x.started_at),orders=await list(s,'orders'),L=await active(s);
   let online_now=0;if(L){const t=now();online_now=(await s.list('live_visitors')).filter(v=>v.live===L.id&&t-(v.last||0)<=ONLINE_WINDOW).length}
-  return{site_now:await siteNow(s),active:L?{...summary(orders,L),online_now}:null,lives:all.sort((a,b)=>b.started_at-a.started_at).slice(0,100).map(x=>summary(orders,x))}}));
+  return{site_now:await siteNow(s),shirts:await shirtWindows(s),active:L?{...summary(orders,L),online_now}:null,lives:all.sort((a,b)=>b.started_at-a.started_at).slice(0,100).map(x=>summary(orders,x))}}));
+ if(path==='/admin/live/shirts'&&method==='POST')return ok(await transaction(s=>shirtRoute(s,body||{},who)));
  if(path==='/admin/live/start'&&method==='POST')return ok(await transaction(async s=>{
   if(await active(s))bad('A live is already running. End it first.',409);const t=now();let id=newId(t);for(let k=2;await s.get('live_sessions',id);k++){if(k>9)bad('Too many lives started this minute.',409);id=newId(t)+'-'+k}
   const goal=int(body.goal_dollars);const L={id,started_at:t,ended_at:null,started_by:who,goal_cents:goal?goal*100:0,tiktok:{},note:''};

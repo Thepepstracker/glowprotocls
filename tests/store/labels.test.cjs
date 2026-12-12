@@ -46,3 +46,17 @@ test('routes: sign-in required; list, build and thumbnails work when signed in',
   assert.equal(await L.route('/admin/other',{},{},'GET',ok),null);
  }finally{db.transaction=orig}
 });
+
+test('the nasal spray file tabs sheet is on the Vial labels page and its PDF is there (Jonah, 11 Dec 2026)',async()=>{
+ const lab=require('../../netlify/functions/lib/labels.cjs'),L=lab.lib();const x=L.sheets.find(s=>s.id==='nasal-file-tabs');
+ require('node:assert/strict').ok(x&&/Nasal spray file tabs/.test(x.name));const pdf=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../label-library/sheet-nasal-file-tabs.pdf'));
+ require('node:assert/strict').equal(pdf.slice(0,5).toString(),'%PDF-')});
+
+test('the how-to-mix back-of-box nasal label is a nasal box label with a full image and thumb (Jonah, 11 Dec 2026)',async()=>{
+ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
+ const lab=require('../../netlify/functions/lib/labels.cjs'),L=lab.lib(),l=L.byId.get('nasalbox-how-to-mix');
+ assert.ok(l);assert.equal(l.kind,'nasalbox');
+ const fd=fs.openSync(path.join(__dirname,'../../label-library',l.img[0]),'r'),b=Buffer.alloc(l.img[2]);fs.readSync(fd,b,0,l.img[2],l.img[1]);fs.closeSync(fd);
+ assert.equal(zlib.inflateSync(b).length,l.w*l.h*3);
+ const pages=lab.plan([{id:l.id,count:10}],{kind:'nasalbox'});assert.equal(pages.length,1);assert.equal(lab.pdf(pages,'t','nasalbox').slice(0,5).toString(),'%PDF-');
+});

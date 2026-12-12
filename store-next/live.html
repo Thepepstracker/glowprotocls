@@ -94,6 +94,9 @@ header .golive.on{background:#fff;border-color:#fff;color:#b3261e}
 .logt td{white-space:nowrap;padding:9px 8px;border-bottom:1px solid #f0eadf;font-variant-numeric:tabular-nums}.logt tr.on td{background:#fff4f2}.logt tr:hover td{background:#fffaf0;cursor:pointer}
 .tablewrap{overflow-x:auto}
 .rp-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}.rp-h h2{margin:0}
+.shirts-on{background:#e9efff;border-color:#1f4fd8}.shirt-state{font-weight:700;color:#12308a;margin:0 0 10px}.shirt-state.off{color:var(--muted);font-weight:600}
+#shirtBtn{background:#1f4fd8;border-color:#1f4fd8;color:#fff;font-weight:700;min-height:44px}#shirtBtn.on{background:#fff;color:#1f4fd8}
+.shirt-add{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:12px}.shirt-add label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:3px}.shirt-add input{font:inherit;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);min-height:44px}.shirt-add button{min-height:44px}
 .badge{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;background:#fbeae5;color:#b3261e;margin-left:6px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
 .kpi{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#fffdf8}.kpi b{display:block;font-size:24px;font-variant-numeric:tabular-nums}.kpi small{color:var(--muted);font-size:13px}
@@ -142,6 +145,12 @@ header .golive.on{background:#fff;border-color:#fff;color:#b3261e}
   <section class="panel f15" aria-label="First 15 orders this live"><h2>🏁 First 15 orders this live <span class="muted" style="font-size:13px;font-weight:400" id="f15n"></span></h2>
     <p class="note" style="margin:-4px 0 10px">In the order they came in, counted from when this live started. Tick each one as you take care of it and add a note if you like. Ticks and notes are saved on this device.</p>
     <div class="tablewrap"><table class="f15t"><thead><tr><th>#</th><th>Time</th><th>Customer</th><th>Order</th><th>Total</th><th>Paid?</th><th>Done</th><th>Note</th></tr></thead><tbody id="f15"><tr><td colspan="8" class="muted">No orders yet this live.</td></tr></tbody></table></div></section>
+  <section class="panel" id="shirtPanel" aria-label="Free shirts"><h2>👕 Free shirts <span class="muted" style="font-size:13px;font-weight:400">every paid order in these times gets a shirt in its box</span></h2>
+    <p class="shirt-state off" id="shirtState">Free shirts are off.</p>
+    <button type="button" id="shirtBtn">👕 Turn on free shirts now</button>
+    <form class="shirt-add" id="shirtAdd"><label>From<input type="datetime-local" name="from" required></label><label>To<input type="datetime-local" name="to" required></label><button type="submit">Add these times</button></form>
+    <p class="note">Times are Eastern. The first 15 of every live still get a shirt by themselves. These times are on top of that: every box ordered inside them gets one, and Packing Check shows 👕 FREE SHIRT on each.</p>
+    <ul class="rows" id="shirtList"></ul></section>
   <div class="cols">
     <section class="panel" aria-label="Orders as they come in"><h2>Orders as they come in <span class="muted" style="font-size:13px;font-weight:400" id="upd"></span></h2><ul class="feed" id="feed"><li class="muted" style="display:block">No orders yet tonight.</li></ul></section>
     <div>
@@ -261,7 +270,21 @@ function fetchLive(){return api('/admin/live').then(function(d){var was=liveInfo
 function dur(m){m=Math.max(0,Math.round(m));return (m>=60?Math.floor(m/60)+'h ':'')+(m%60)+'m'}
 function dayLabel(t){return new Date(t*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric'})}
 function tick(){var c=$('liveClock');if(!liveInfo||!liveInfo.active){c.textContent='';return}var sec=Math.max(0,Math.floor(Date.now()/1000-liveInfo.active.started_at));c.textContent='LIVE '+Math.floor(sec/3600)+':'+String(Math.floor(sec/60)%60).padStart(2,'0')+':'+String(sec%60).padStart(2,'0')}
-function renderLive(){var b=$('liveBtn'),on=!!(liveInfo&&liveInfo.active);b.textContent=on?'■ End live':'● Start live';b.classList.toggle('on',on);tick();
+// Free shirts for any time (Jonah, 11 Dec 2026). POST /admin/live/shirts {action:on|off|add|remove}.
+function shirtTime(t){return new Date(t*1000).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}
+function renderShirts(){var W=(liveInfo&&liveInfo.shirts)||[],open=W.filter(function(w){return !w.to})[0],st=$('shirtState'),b=$('shirtBtn');if(!st)return;
+  st.textContent=open?'Free shirts are ON since '+shirtTime(open.from)+'. Every paid order gets a shirt until you turn it off.':'Free shirts are off.';st.className='shirt-state'+(open?'':' off');$('shirtPanel').classList.toggle('shirts-on',!!open);
+  b.textContent=open?'■ Turn off free shirts':'👕 Turn on free shirts now';b.classList.toggle('on',!!open);
+  $('shirtList').innerHTML=W.length?W.slice(0,20).map(function(w){return '<li><span>👕 '+esc(shirtTime(w.from))+' → '+(w.to?esc(shirtTime(w.to)):'<b>now (still on)</b>')+'</span><button type="button" class="mini" data-shirt-rm="'+esc(w.id)+'">Remove</button></li>'}).join(''):'<li class="muted">No shirt times yet.</li>'}
+// The times she types are Eastern (the store's clock), whatever time zone the phone or computer is set to.
+function shirtEpoch(x){var m=String(x||'').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);if(!m)return 0;var g=Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5])/1000;
+  var p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(g*1000)).forEach(function(q){p[q.type]=q.value});
+  var asET=Date.UTC(+p.year,p.month-1,+p.day,+p.hour,+p.minute)/1000;return g+(g-asET)}
+function shirtApi(body){return api('/admin/live/shirts',body).then(function(d){liveInfo=liveInfo||{};liveInfo.shirts=d.shirts;renderShirts();return d})}
+$('shirtBtn').addEventListener('click',function(){var b=this,on=!!((liveInfo&&liveInfo.shirts)||[]).filter(function(w){return !w.to}).length;b.disabled=true;shirtApi({action:on?'off':'on'}).then(function(){toast(on?'Free shirts turned off':'Free shirts are on: every paid order from now gets one')}).catch(function(e){toast(e.message)}).then(function(){b.disabled=false})});
+$('shirtAdd').addEventListener('submit',function(e){e.preventDefault();var f=this,v=function(n){return shirtEpoch(f.elements[n].value)},btn=f.querySelector('button');btn.disabled=true;shirtApi({action:'add',from:v('from'),to:v('to')}).then(function(){f.reset();toast('Shirt times added')}).catch(function(e){toast(e.message)}).then(function(){btn.disabled=false})});
+document.addEventListener('click',function(e){var r=e.target.closest('[data-shirt-rm]');if(!r)return;if(!confirm('Remove these shirt times? Boxes not packed yet will no longer show a free shirt.'))return;r.disabled=true;shirtApi({action:'remove',id:r.dataset.shirtRm}).then(function(){toast('Removed')}).catch(function(e){toast(e.message);r.disabled=false})});
+function renderLive(){renderShirts();var b=$('liveBtn'),on=!!(liveInfo&&liveInfo.active);b.textContent=on?'■ End live':'● Start live';b.classList.toggle('on',on);tick();
   var L=(liveInfo&&liveInfo.lives)||[];$('lives').innerHTML=L.length?'<div class="tablewrap"><table class="logt"><thead><tr><th>Day</th><th>Started</th><th>Ended</th><th>Length</th><th>Sales</th><th>Orders</th><th>Buyers</th><th>Peak on site</th><th></th></tr></thead><tbody>'+L.map(function(x){return '<tr data-report="'+esc(x.id)+'" class="'+(x.ended_at?'':'on')+'"><td>'+dayLabel(x.started_at)+'</td><td>'+hm(x.started_at)+'</td><td>'+(x.ended_at?hm(x.ended_at):'<span class="badge">LIVE</span>')+'</td><td>'+dur(x.minutes)+'</td><td><b>'+money(x.sales_cents)+'</b></td><td>'+x.orders+'</td><td>'+x.buyers+'</td><td>'+(x.ended_at?(x.peak_online||0):'–')+'</td><td><button class="mini" type="button" data-report="'+esc(x.id)+'">Analytics</button></td></tr>'}).join('')+'</tbody></table></div>':'<p class="muted">No lives logged yet. Press <b>● Start live</b> at the top when you go live and <b>■ End live</b> when you finish. Every live is saved here with its full analytics.</p>'}
 $('liveBtn').addEventListener('click',function(){var b=this,on=!!(liveInfo&&liveInfo.active);if(on&&!confirm('End the live now? The time is saved and the full report is ready right away.'))return;b.disabled=true;
   api(on?'/admin/live/stop':'/admin/live/start',on?{}:{goal_dollars:Number(cfg.goal)>0?Number(cfg.goal):3672}).then(function(d){toast(on?'Live ended · '+hm(d.live.ended_at):'You are live · started '+hm(d.live.started_at));seen=null;return fetchLive().then(fetchData).then(function(){if(on)loadReport(d.live.id)})}).catch(function(e){toast(e.message)}).then(function(){b.disabled=false})});

@@ -73,3 +73,12 @@ test('zaderhealth.com product pages carry their own title, photo and canonical; 
  const u=await (await z('/store-next/p/not-a-product')).text();assert.match(u,/brand-zader\.css/);assert.match(u,/<link rel="canonical" href="https:\/\/zaderhealth\.com\/">/);
  const sm=await (await z('/sitemap.xml')).text();for(const l of ['https://zaderhealth.com/contact','https://zaderhealth.com/store-next/p/bpc-157','https://zaderhealth.com/store-next/p/nad'])assert.ok(sm.includes('<loc>'+l+'</loc>'),l);assert.doesNotMatch(sm,/glowglps|glowlabprotocols/);
 });
+test('the nasal box QR page plays the how-to-mix video, with byte ranges for iPhones (Jonah, 11 Dec 2026)',async t=>{
+ const server=createServer({apiHandler:async()=>({statusCode:200,headers:{},body:'{}'})});await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>server.close(r)));const base='http://127.0.0.1:'+server.address().port;
+ const page=await fetch(base+'/nasal');assert.equal(page.status,200);const html=await page.text();assert.match(html,/How to mix your nasal spray/);assert.match(html,/src="\/store-next\/media\/nasal-how-to-mix\.mp4"/);
+ const full=await fetch(base+'/store-next/media/nasal-how-to-mix.mp4');assert.equal(full.status,200);assert.equal(full.headers.get('content-type'),'video/mp4');assert.equal(full.headers.get('accept-ranges'),'bytes');const size=(await full.arrayBuffer()).byteLength;assert.ok(size>100000);
+ const part=await fetch(base+'/store-next/media/nasal-how-to-mix.mp4',{headers:{Range:'bytes=0-1'}});assert.equal(part.status,206);assert.equal(part.headers.get('content-range'),'bytes 0-1/'+size);assert.equal((await part.arrayBuffer()).byteLength,2);
+ const tail=await fetch(base+'/store-next/media/nasal-how-to-mix.mp4',{headers:{Range:'bytes=-10'}});assert.equal(tail.status,206);assert.equal((await tail.arrayBuffer()).byteLength,10);
+ assert.equal((await fetch(base+'/store-next/media/nasal-how-to-mix.mp4',{headers:{Range:'bytes='+(size+5)+'-'}})).status,416);
+ assert.equal((await fetch(base+'/store-next/media/nasal-how-to-mix-poster.jpg')).status,200);
+});

@@ -72,7 +72,7 @@ test('square box labels: 12 per sheet, 3 across, same grid as Heather’s Canva 
 
 // Vertical nasal box label (Jonah, 4 Dec 2026: "reorganize the nasal label to be vertical" … "it will be going on the box").
 test('nasal box labels: one vertical twin per nasal label, same 2 × 4 in sheet',()=>{const L=lab.lib(),n=L.labels.filter(l=>l.kind==='nasal'),b=L.labels.filter(l=>l.kind==='nasalbox');
- assert.equal(b.length,n.length);for(const l of n)assert.ok(L.byId.has('nasalbox-'+l.id.slice(6)),l.id);
+ assert.equal(b.length,n.length+1,'every nasal + the how-to-mix back-of-box label');assert.ok(L.byId.has('nasalbox-how-to-mix'));for(const l of n)assert.ok(L.byId.has('nasalbox-'+l.id.slice(6)),l.id);
  assert.deepEqual(L.kinds.nasalbox.cm,L.kinds.nasal.cm,'same sticker positions as the nasal sheet');assert.equal(L.kinds.nasalbox.aspect,'1/2');
  const pg=Array(10).fill('nasalbox-kpv-10-mg');const pdf=lab.pdf([pg],'t','nasalbox');assert.ok(pdf.length>100000);assert.throws(()=>lab.layoutPages([['nasalbox-kpv-10-mg','nasal-kpv-10-mg',...Array(8).fill(null)]],'nasalbox'),/different sheets/)});
 

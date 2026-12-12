@@ -1465,15 +1465,19 @@ var shirtMap={},shirtList=[];
 SHIRT.autoFrom=Date.UTC(2026,11,2,5)/1000;SHIRT.minMinutes=15;SHIRT.auto=[];
 function liveName(L){var d=new Date(L.started_at*1000),o={timeZone:'America/New_York'},h=Number(d.toLocaleString('en-US',Object.assign({hour:'numeric',hourCycle:'h23'},o)));
   return d.toLocaleDateString('en-US',Object.assign({weekday:'long'},o))+' '+(h<5?'midnight':h<17?'day':h<20?'evening':'night')+' live · '+d.toLocaleDateString('en-US',Object.assign({month:'short',day:'numeric'},o))+', '+d.toLocaleTimeString('en-US',Object.assign({hour:'numeric',minute:'2-digit'},o))}
-function shirtLives(){return SHIRT.lives.concat(SHIRT.auto)}
+function shirtLives(){return SHIRT.lives.concat(SHIRT.auto,SHIRT.windows||[])}
 function fetchShirtLives(){return fetch('/api/admin/live',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;
   var t=Math.floor(Date.now()/1000),list=(d.lives||[]).slice();if(d.active&&!list.some(function(x){return x.id===d.active.id}))list.push(d.active);
   SHIRT.auto=list.filter(function(L){return L&&L.started_at>=SHIRT.autoFrom&&(!L.ended_at||L.ended_at-L.started_at>=SHIRT.minMinutes*60)}).sort(function(a,b){return a.started_at-b.started_at})
    .map(function(L){return{name:liveName(L),from:L.started_at,to:L.ended_at||Math.min(t+60,L.started_at+8*3600),id:L.id}});
+  // Free-shirt windows from the Live page (11 Dec 2026): every paid order placed inside one gets a shirt, one per box.
+  SHIRT.windows=(d.shirts||[]).map(function(w){return{name:'Free shirts '+windowName(w),from:w.from,to:w.to||t+60,id:w.id,everyone:true}});
   buildShirts();render()},function(){})}
+function windowName(w){var f=function(x){return new Date(x*1000).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};return f(w.from)+' – '+(w.to?f(w.to):'now (still on)')}
 function buildShirts(){shirtMap={};shirtList=[];var who=function(o){var c=o.customer||{};return String(c.email||c.name||o.id).toLowerCase().trim()};
   shirtLives().forEach(function(L){var seen={},n=0;
     all.filter(function(o){return o.is_test!==true&&o.paid&&(o.status==='paid'||o.status==='shipped')&&o.created>=L.from&&o.created<L.to}).sort(function(a,b){return a.created-b.created}).forEach(function(o){
+      if(L.everyone){if(shirtMap[o.id]||(o.ships_with&&shirtMap[o.ships_with]))return;n++;shirtMap[o.id]={live:L.name,rank:n,everyone:true};shirtList.push(o);return}
       var w=who(o);if(n>=SHIRT.per||seen[w])return;seen[w]=1;n++;shirtMap[o.id]={live:L.name,rank:n};shirtList.push(o)})})}
 
 
@@ -1605,12 +1609,12 @@ function incomingBox(){var el=document.getElementById('incoming');if(!el)return;
    '<div class="inc-sec"><h4>Deliveries ('+ships.length+')</h4>'+(ships.length?ships.map(ship).join(''):'<p class="small">Nothing on order.</p>')+'</div>'+
    '<p class="small">'+(incoming&&incoming.checked_at?'Supplier checked '+new Date(incoming.checked_at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}):'Supplier not checked yet')+(old?' · <b class="red">over 3 hours old</b>':'')+'</p></details>'}
 function shirtTag(o){var x=shirtMap[o.id];return x?'<span class="tag shirt" title="First '+SHIRT.per+' paid orders from the '+esc(x.live)+' get a free shirt">👕 FREE SHIRT</span>':''}
-function shirtLine(o){var x=shirtMap[o.id];return x?'<div class="shirtline">👕 Put a free shirt in this box · '+esc(x.live)+' #'+x.rank+' of '+SHIRT.per+'</div>':''}
+function shirtLine(o){var x=shirtMap[o.id];return x?'<div class="shirtline">👕 Put a free shirt in this box · '+esc(x.live)+' #'+x.rank+(x.everyone?'':' of '+SHIRT.per)+'</div>':''}
 function shirtBox(){var el=document.getElementById('shirts');if(!el)return;if((view!=='todo'&&view!=='all')||!shirtList.length){el.innerHTML='';return}
   var inQ={};orders.forEach(function(o){inQ[o.id]=1});var pack=shirtList.filter(function(o){return inQ[o.id]}),mail=shirtList.filter(function(o){return !inQ[o.id]});
   var rows=shirtLives().filter(function(L){return shirtList.some(function(o){return shirtMap[o.id].live===L.name})}).map(function(L){return '<tr><td colspan="4"><b>'+esc(L.name)+'</b></td></tr>'+shirtList.filter(function(o){return shirtMap[o.id].live===L.name}).map(function(o){var x=shirtMap[o.id],c=o.customer||{};
     return '<tr><td>#'+x.rank+'</td><td>'+esc(c.name||'')+'</td><td>'+esc(o.id)+'<br><span class="small">ordered '+esc(new Date(o.created*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}))+'</span></td><td>'+(inQ[o.id]?'<span class="go2">In the box (on this list)</span>':'<span class="mail">Already shipped · mail it</span>')+'</td></tr>'}).join('')}).join('');
-  el.innerHTML='<details class="shirts"><summary>👕 Free shirts · first '+SHIRT.per+' from each live · '+pack.length+' go in boxes here · '+mail.length+' already shipped, mail separately</summary><table><tbody>'+rows+'</tbody></table></details>'}
+  el.innerHTML='<details class="shirts"><summary>👕 Free shirts · first '+SHIRT.per+' from each live'+((SHIRT.windows||[]).length?' + every order in your shirt windows':'')+' · '+pack.length+' go in boxes here · '+mail.length+' already shipped, mail separately</summary><table><tbody>'+rows+'</tbody></table></details>'}
 function buyAllBox(){var el=document.getElementById('buyAll');if(!el)return;
   if(view!=='todo'&&view!=='all'){el.innerHTML='';return}
   var L=buyAllLists(),h='';
