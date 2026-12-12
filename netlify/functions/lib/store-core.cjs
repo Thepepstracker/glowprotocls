@@ -706,6 +706,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
     if((o.last_payment_reminder_at||0)>clock()-300)fail('A reminder was requested recently. Wait five minutes before sending another.',429);
     emailJob=await emails.queueReminder(s,o,reminderToken(o),jobId);o.last_payment_reminder_at=clock();o.last_payment_reminder_job=jobId;await s.put('orders',o.id,o);await audit(s,'payment_reminder_requested',o.id);return{ok:true,job_id:jobId};
    }
+   if(path==='/admin/heard-from'&&method==='GET')return require('./heard-from.cjs').summary(s,reqBrand.id);
    if(path==='/admin/customers'&&method==='GET')return require('./brand-scope.cjs').customers(await accounts.adminData(s),reqBrand.id==='glow'?[]:await (s.listLite?s.listLite('orders'):s.list('orders')),reqBrand.id);
    // Serum Station (Jonah, 24 Nov 2026): batch log + finished bottles added to stock (serum-batches.cjs).
    if(path.startsWith('/admin/serums/')){const actor=(await s.get('sessions',sessionId)).staff_id||'owner';const r=await require('./serum-batches.cjs').route(s,path,method,body,actor,setStock);if(r){if(method==='POST'&&!r.already)await audit(s,path.endsWith('/void')?'serum_batch_voided':'serum_batch_recorded',r.batch.lot);return r}}
