@@ -96,9 +96,15 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   // Supplier sites: one page for every path; www goes to the bare domain. Files under /store-next/supply-assets/ are served as is.
   {const S=require('../../netlify/functions/lib/supply-sites.cjs');const site=Object.values(S.SITES).find(s=>s.hosts.includes(host));if(site){
    if(host.startsWith('www.'))return send(301,'',undefined,{Location:'https://'+site.hosts[0]+url.pathname+url.search});
-   if(url.pathname==='/robots.txt')return send(200,'User-agent: *\nAllow: /\n');
+   // SEO (12 Dec 2026): each site's own robots, sitemap, llms.txt, title, canonical and a first frame with its products.
+   const seo=require('../../netlify/functions/lib/seo.cjs'),shost=site.hosts[0];
+   if(url.pathname==='/robots.txt')return send(200,seo.supplyRobots(shost),'text/plain; charset=utf-8');
+   if(url.pathname==='/sitemap.xml'||url.pathname==='/llms.txt'){let view;try{view=await S.siteView(site)}catch{return send(503,'Try again soon')}
+    return url.pathname==='/sitemap.xml'?send(200,seo.supplySitemap({view,host:shost}),'application/xml',{'Cache-Control':'no-cache'}):send(200,seo.supplyLlms({view,host:shost}),'text/plain; charset=utf-8',{'Cache-Control':'no-cache'})}
    if(/^\/store-next\/(supply\.js|supply-assets\/[\w.-]+)$/.test(url.pathname)){const f=path.join(ROOT,url.pathname);try{return send(200,await fs.readFile(f),TYPES[path.extname(f)]||'application/octet-stream')}catch{return send(404,'Not found')}}
-   return send(200,await fs.readFile(path.join(ROOT,'store-next/supply.html')),'text/html; charset=utf-8',{'Cache-Control':'no-cache'})}}
+   let page=(await fs.readFile(path.join(ROOT,'store-next/supply.html'))).toString(),status=200;
+   try{const view=await S.siteView(site),p=url.pathname.replace(/\/+$/,'')||'/',known=p==='/'||/^\/(cart|order)/.test(p)||(/^\/warehouse\/([a-z-]+)$/.test(p)&&view.regions.some(r=>seo.HUBS[r.id]&&'/warehouse/'+seo.HUBS[r.id].slug===p));page=seo.supplyPage(page,{view,host:shost,path:p});if(!known)status=404}catch(e){console.error('Supplier SEO page failed.',{message:String(e&&e.message||e).slice(0,160)})}
+   return send(status,page,'text/html; charset=utf-8',{'Cache-Control':'no-cache'})}}
   if(ZADER_HOSTS.has(host)){
    if(host==='www.zaderhealth.com')return send(301,'',undefined,{Location:'https://zaderhealth.com'+url.pathname+url.search});
    let zp;try{zp=decodeURIComponent(url.pathname)}catch{return send(400,'Invalid path')}
@@ -107,12 +113,17 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
    // Zader product pages and sitemap (website marathon, 10 Dec 2026): each product link gets its own title, photo and canonical
    // (they all said zaderhealth.com/ before, so Google saw one page), and the sitemap lists every product, like Glow.
    const zSlug=(zp.match(/^\/store-next\/p\/([a-z0-9-]{1,80})\/?$/)||[])[1];
+   const seo=require('../../netlify/functions/lib/seo.cjs');
+   if(zp==='/robots.txt')return send(200,'User-agent: *\nAllow: /\nDisallow: /store-next/admin\nDisallow: /store-next/account\n\nSitemap: https://zaderhealth.com/sitemap.xml\n','text/plain; charset=utf-8');
+   if(zp==='/llms.txt'||zp==='/'||zp==='/store-next/'||zp==='/store-next'){let cat=null;try{const r=await apiHandler({httpMethod:'GET',headers:req.headers,queryStringParameters:{route:'/catalog'},body:''});if(r.statusCode===200)cat=JSON.parse(r.body)}catch{}
+    if(zp==='/llms.txt')return cat?send(200,seo.llms({products:cat.products||[],brand:'zader',settings:cat.settings||{}}),'text/plain; charset=utf-8',{'Cache-Control':'no-cache'}):send(503,'Try again soon');
+    let html=zaderApp((await fs.readFile(path.join(ROOT,'store-next/zader.html'))).toString());if(cat)html=seo.storeHome(html,{products:cat.products||[],brand:'zader'});return send(200,html,'text/html; charset=utf-8')}
    if(zSlug||zp==='/sitemap.xml'){const extras=require('../../netlify/functions/lib/shop-extras.cjs');let products=null;try{const r=await apiHandler({httpMethod:'GET',headers:req.headers,queryStringParameters:{route:'/catalog'},body:''});if(r.statusCode===200)products=JSON.parse(r.body).products||null}catch{}
     if(zp==='/sitemap.xml'){let xml=(await fs.readFile(path.join(ROOT,'store-next/zader-sitemap.xml'))).toString();if(products)xml=extras.sitemapWith(xml,{products,origin:'https://zaderhealth.com'});return send(200,xml,'application/xml',{'Cache-Control':'no-cache'})}
-    let html=zaderApp((await fs.readFile(path.join(ROOT,'store-next/zader.html'))).toString());if(products)html=extras.productHead(html,{products,slug:zSlug,origin:'https://zaderhealth.com',brandName:'Zader Health',fallbackImage:'/img/zader/og.jpg'});return send(200,html,'text/html; charset=utf-8')}
+    let html=zaderApp((await fs.readFile(path.join(ROOT,'store-next/zader.html'))).toString());if(products){html=extras.productHead(html,{products,slug:zSlug,origin:'https://zaderhealth.com',brandName:'Zader Health',fallbackImage:'/img/zader/og.jpg'});html=seo.productBody(html,{products,slug:zSlug,brand:'zader'})}return send(200,html,'text/html; charset=utf-8')}
    const z=zaderRoute(zp);
    if(z?.redirect)return send(301,'',undefined,{Location:z.redirect});
-   if(z?.file){const data=await fs.readFile(path.join(ROOT,z.file));const type=TYPES[path.extname(z.file)];return send(200,type.startsWith('text/html')?(z.partners?zaderPartners(data.toString()):z.file==='store-next/zader.html'?zaderApp(data.toString()):data.toString()):data,type)}
+   if(z?.file){const data=await fs.readFile(path.join(ROOT,z.file));const type=TYPES[path.extname(z.file)];if(!type.startsWith('text/html'))return send(200,data,type);let zh=z.partners?zaderPartners(data.toString()):z.file==='store-next/zader.html'?zaderApp(data.toString()):data.toString();if(seo.isPrivate(zp)||z.partners)zh=seo.noindex(zh);return send(200,zh,type)}
   }
   const redirects={'/index.html':'/store-next/','/checkout.html':'/store-next/','/checkout':'/store-next/','/cart':'/store-next/','/shop':'/store-next/','/my-account':'/store-next/account','/account':'/store-next/account','/partners':'/store-next/partners.html','/influencers':'/store-next/partners.html','/store-next/partners':'/store-next/partners.html'}; // Glow Partners app (28 Nov 2026)
   if(redirects[url.pathname])return send(302,'',undefined,{Location:redirects[url.pathname]});
@@ -129,7 +140,16 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   const siteOrigin=['glowglps.com','www.glowglps.com','glowlabprotocols.com','www.glowlabprotocols.com'].includes(host)?'https://'+host.replace(/^www\./,''):String(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'');
   // robots.txt names this site's own sitemap (9 Dec 2026: on glowglps.com it pointed search engines at glowlabprotocols.com).
   if(decoded==='/robots.txt'){let txt;try{txt=(await fs.readFile(path.join(ROOT,'robots.txt'))).toString()}catch{return send(404,'Not found')}return send(200,txt.replace(/https:\/\/(?:www\.)?glowlabprotocols\.com(?=\/(?:sitemap\.xml|llms\.txt))/g,siteOrigin),'text/plain; charset=utf-8',{'Cache-Control':'no-cache'})}
-  if(decoded==='/sitemap.xml'){let xml;try{xml=(await fs.readFile(path.join(ROOT,'sitemap.xml'))).toString()}catch{return send(404,'Not found')}const products=await catalog();if(products)xml=require('../../netlify/functions/lib/shop-extras.cjs').sitemapWith(xml,{products,origin:siteOrigin});return send(200,xml,'application/xml',{'Cache-Control':'no-cache'})}
+  // SEO (12 Dec 2026): the sitemap and llms.txt are built from the live catalog, so they list every product at today's price.
+  const seo=require('../../netlify/functions/lib/seo.cjs');
+  if(decoded==='/sitemap.xml'){const products=await catalog();if(!products){let xml;try{xml=(await fs.readFile(path.join(ROOT,'sitemap.xml'))).toString()}catch{return send(404,'Not found')}return send(200,xml.replace(/https:\/\/glowlabprotocols\.com/g,siteOrigin),'application/xml',{'Cache-Control':'no-cache'})}
+   return send(200,seo.glowSitemap({products,origin:siteOrigin,guides:require('../../netlify/functions/lib/research-guides.cjs').slugs()}),'application/xml',{'Cache-Control':'no-cache'})}
+  if(decoded==='/llms.txt'){let cat=null;try{const r=await apiHandler({httpMethod:'GET',headers:req.headers,queryStringParameters:{route:'/catalog'},body:''});if(r.statusCode===200)cat=JSON.parse(r.body)}catch{}
+   if(!cat){try{return send(200,await fs.readFile(path.join(ROOT,'llms.txt')),'text/plain; charset=utf-8')}catch{return send(404,'Not found')}}
+   return send(200,seo.llms({products:cat.products||[],brand:'glow',settings:cat.settings||{}}).replace(/https:\/\/glowglps\.com/g,siteOrigin),'text/plain; charset=utf-8',{'Cache-Control':'no-cache'})}
+  // Research guides (12 Dec 2026): /research/ and /research/<slug>, written to rank for what people search, research use only.
+  {const rg=decoded.match(/^\/research(?:\/([a-z0-9-]{1,80}))?\/?$/);if(rg){const guides=require('../../netlify/functions/lib/research-guides.cjs');const products=await catalog();const out=guides.render(rg[1]||'',{origin:siteOrigin,products:products||[]});
+   if(!out)return send(404,'Not found');return send(200,out,'text/html; charset=utf-8',{'Cache-Control':'no-cache'})}}
   const productSlug=(decoded.match(/^\/store-next\/p\/([a-z0-9-]{1,80})\/?$/)||[])[1];
   let file=publicFile(decoded);
   if(!file&&/^\/[a-z0-9-]+\/?$/.test(decoded)){
@@ -139,7 +159,16 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   const target=path.resolve(ROOT,file);if(!target.startsWith(ROOT+path.sep))return send(404,'Not found');
   let data;try{data=await fs.readFile(target)}catch{return send(404,'Not found')}
   const type=TYPES[path.extname(file)];
-  if(type.startsWith('text/html')){data=storeApp(adminApp(shareCard(await transform(data.toString(),req),decoded),decoded),decoded);if(productSlug){const products=await catalog();if(products)data=require('../../netlify/functions/lib/shop-extras.cjs').productHead(data,{products,slug:productSlug,origin:siteOrigin,brandName:'Glow Lab Protocols'})}return send(200,data,type)}
+  if(type.startsWith('text/html')){data=storeApp(adminApp(shareCard(await transform(data.toString(),req),decoded),decoded),decoded);
+   const isHome=file==='store-next/index.html'&&['/','/store-next','/store-next/'].includes(decoded);
+   if(productSlug||isHome){const products=await catalog();if(products){if(productSlug){data=require('../../netlify/functions/lib/shop-extras.cjs').productHead(data,{products,slug:productSlug,origin:siteOrigin,brandName:'Glow Lab Protocols'});
+     let beauty=null;try{const fam=products.find(p=>require('../../netlify/functions/lib/shop-extras.cjs').familySlug(p)===productSlug);beauty=fam?require('../../netlify/functions/lib/chatbot.cjs').beautyOf(fam):null}catch{}
+     data=seo.productBody(data,{products,slug:productSlug,brand:'glow',beauty})}
+    else data=seo.storeHome(data,{products,brand:'glow'})}}
+   else if(seo.isPrivate(decoded)||file==='store-next/index.html')data=seo.noindex(data);
+   else if(!file.includes('/'))data=data.replace(/https:\/\/(?:www\.)?glowlabprotocols\.com/g,siteOrigin); // old pages named the other domain as the real one
+   if(file==='store-next/merch.html')data=seo.setHead(data,{title:'Glow Merch · Shirts, Hoodies & Magnets · Glow Lab Protocols',description:'Glow Lab Protocols merch: shirts, hoodies, hats and magnets from the Glow lives. Ships from Georgia.',canonical:siteOrigin+'/store-next/merch',type:'website'});
+   return send(200,data,type)}
   // Videos (Jonah, 11 Dec 2026: the nasal box QR plays the how-to-mix video). iPhones only play a video when the server answers
   // byte ranges (206), so a Range request gets just that part.
   if(type==='video/mp4'){const size=data.length,base={'Accept-Ranges':'bytes','Cache-Control':'public, max-age=86400'},m=String(req.headers.range||'').match(/^bytes=(\d*)-(\d*)$/);

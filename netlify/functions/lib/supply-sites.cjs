@@ -190,4 +190,4 @@ async function tick(t=now()){try{await catalog.sync()}catch(e){console.error('Su
 // payments to glowglps.com"). One BTCPay store, one webhook: invoices carry metadata.source so each side picks its own.
 async function connection(s){const st=s?await settings(s):await transaction(x=>settings(x));return btcReady(st)?st:null}
 async function btcApi(st,method,path,body){return btc(st,method,path,body)}
-module.exports={_sender:sender,connection,btcApi,SITES,siteFor,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};
+module.exports={_sender:sender,connection,btcApi,SITES,siteFor,siteView,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};

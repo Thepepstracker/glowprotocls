@@ -8,7 +8,16 @@ Allow: /
 User-agent: ChatGPT-User
 Allow: /
 
+User-agent: OAI-SearchBot
+Allow: /
+
 User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: Claude-User
 Allow: /
 
 User-agent: anthropic-ai
@@ -33,6 +42,6 @@ User-agent: Bytespider
 Allow: /
 
 Sitemap: https://glowlabprotocols.com/sitemap.xml
-Sitemap: https://glowlabprotocols.com/llms.txt
+# Plain-text summary for AI assistants: https://glowlabprotocols.com/llms.txt
 
 # rebuild trigger
