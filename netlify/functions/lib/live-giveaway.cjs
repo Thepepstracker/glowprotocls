@@ -47,6 +47,11 @@ async function load(s){let g=await s.get('live_giveaway','current');if(!g){g=fre
 const paid=o=>o&&o.is_test===false&&!o.comped&&(o.brand||'glow')==='glow'&&['awaiting_payment','paid','shipped'].includes(o.status);
 const prizeOf=(g,pid)=>g.prizes.find(p=>p.id===pid)||{};
 const isGrand=(g,d)=>!!prizeOf(g,d.prize_id).grand;
+// Prizes for one box (Jonah, 13 Dec 2026: "make sure the giveaway winners their prizes are popped up in the packing area
+// since theyre not on the packing slip"): what a winner KEPT (or the grand prize), matched by the order they entered with
+// (any order in the box) or by the email they entered with. Store credit is marked credit (nothing to pack).
+function boxPrizes(g,ids,email){if(!g||!Array.isArray(g.draws))return[];const e=String(email||'').trim().toLowerCase();
+ return g.draws.filter(d=>(d.decision==='keep'||isGrand(g,d))&&((d.order_id&&ids.includes(d.order_id))||(e&&String(d.key||'').trim().toLowerCase()===e))).map(d=>{const name=prizeOf(g,d.prize_id).name||'';return{n:d.n,name,credit:/store credit/i.test(name)}})}
 const claimed=(g,pid)=>g.draws.some(d=>d.prize_id===pid&&(d.decision==='keep'||isGrand(g,d)));
 // Draw order (Jonah): first a $250, then a $100, then random from the rest; the $500 last. A given-back prize is redrawn next.
 function nextPrize(g){const last=g.draws[g.draws.length-1];if(last&&last.decision==='up'&&!claimed(g,last.prize_id))return prizeOf(g,last.prize_id);
@@ -167,4 +172,4 @@ async function adminRoute(path,body,method,actor){
  });
 }
 
-module.exports={publicRoute,adminRoute,people,display,DEFAULT_PRIZES,SPIN_MS,PAUSE_MS,CONGRATS_MS,DRUM_MS,REVEAL_MS};
+module.exports={boxPrizes,publicRoute,adminRoute,people,display,DEFAULT_PRIZES,SPIN_MS,PAUSE_MS,CONGRATS_MS,DRUM_MS,REVEAL_MS};
