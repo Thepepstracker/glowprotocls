@@ -26,3 +26,16 @@ test('an order that goes in another box prints no slip of its own; a normal orde
  const solo=slip.render({...main,box_orders:undefined},{products}),t=text(solo);
  assert.match(t,/1× BPC-157/);assert.doesNotMatch(t,/ONE BOX|GIVEAWAY/);
 });
+
+test('live giveaway prizes that are not on the order still print on the slip, as a free giveaway line (13 Dec 2026)',()=>{
+ const lg=require('../../netlify/functions/lib/live-giveaway.cjs');
+ const g={prizes:[{id:'p1',name:'GLP-2T 15 mg Kit'},{id:'p2',name:'$100 Glow store credit'},{id:'p3',name:'Epithalon set'},{id:'g',name:'GRAND PRIZE · $500 Glow store credit',grand:true}],
+  draws:[{n:5,prize_id:'p1',decision:'keep',order_id:'GLP-B2',key:'win@ex.test'},{n:7,prize_id:'p2',decision:'keep',order_id:'GLP-B1',key:'win@ex.test'},{n:3,prize_id:'p3',decision:'up',order_id:'GLP-B1',key:'win@ex.test'},{n:9,prize_id:'p3',decision:'keep',order_id:'GLP-ZZ',key:'other@ex.test'}]};
+ const wins=lg.boxPrizes(g,['GLP-B1','GLP-B2'],'win@ex.test');
+ assert.deepEqual(wins.map(w=>[w.name,w.credit]),[['GLP-2T 15 mg Kit',false],['$100 Glow store credit',true]],'kept prizes for this box only; gave-up prize and other people left out');
+ const o={id:'GLP-B1',brand:'glow',status:'paid',customer:{name:'Win Ner',email:'win@ex.test',address:'1 A St',city:'X',state:'GA',zip:'30107'},items:[{id:5,name:'BPC-157 · 10 mg',quantity:1,price:5000,amount:5000}],subtotal:5000,total:5000,created:1797000000,paid:1797000000};
+ const html=require('../../netlify/functions/lib/slip-render.cjs').render(o,{products:[],livePrizes:wins});
+ const t=html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+ assert.match(t,/GLP-2T 15 mg Kit 🎁 GIVEAWAY WIN · FREE/);assert.match(t,/GIVEAWAY WINNER/);assert.doesNotMatch(t,/\$100 Glow store credit 🎁/);
+ assert.match(t,/IN THIS BOX 2 ITEMS/);
+});
