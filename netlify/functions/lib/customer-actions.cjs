@@ -152,7 +152,7 @@ async function addToOrder({email,order_id,items,source='email',dry=false}={}){
  const body=methods=>({mode:'payment',payment_method_types:methods,submit_type:'pay',customer_email:o.customer?.email,client_reference_id:o.id,
   line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:due,product_data:{name:'Glow Lab'}}}],payment_intent_data:{description:'Glow Lab',metadata:{order_id:o.id,kind:'addon',addon:aid}},metadata:{order_id:o.id,kind:'addon',addon:aid},
   expires_at:now()+ADDON_MIN*60,success_url:origin+'/store-next/?addon_paid='+o.id,cancel_url:origin+'/store-next/'});
- let sess=null,err=null;for(const m of [['card','cashapp'],['card']]){try{sess=await st('/checkout/sessions',{method:'POST',idem:'glow-addon-'+aid+'-'+m.join('-'),body:body(m)});if(sess?.id&&sess.url)break}catch(e){err=e;sess=null}}
+ let sess=null,err=null;for(const m of [['card']]){try{sess=await st('/checkout/sessions',{method:'POST',idem:'glow-addon-'+aid+'-'+m.join('-'),body:body(m)});if(sess?.id&&sess.url)break}catch(e){err=e;sess=null}}
  if(!sess?.url){await undo({order_id:o.id,before:o.items,revision:after.revision,why:'payment page could not be opened'}).catch(()=>{});
   return no('The payment page could not be opened: '+String(err&&err.message||'no page').slice(0,120))}
  const until=now()+ADDON_MIN*60;

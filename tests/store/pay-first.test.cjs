@@ -25,7 +25,7 @@ test('Pay now: the Stripe page says only "Glow Lab"; nothing is in Orders yet; t
  const req=stripe.find(x=>x.p==='/checkout/sessions'&&x.m==='POST');const flat=decodeURIComponent(req.b.toString());
  assert.equal(req.b.get('line_items[0][price_data][product_data][name]'),'Glow Lab');assert.equal(req.b.get('payment_intent_data[description]'),'Glow Lab');
  const product=await transaction(s=>s.get('products',1));assert.ok(!flat.includes(product.name.split(' · ')[0]),'no product name goes to Stripe');
- assert.deepEqual(req.b.getAll('payment_method_types[]'),['card','cashapp'],'Cash App Pay on the same page');assert.match(req.b.get('success_url'),/\?paid=/);
+ assert.deepEqual(req.b.getAll('payment_method_types[]'),['card'],'card only (Cash App Pay removed 12 Dec 2026)');assert.match(req.b.get('success_url'),/\?paid=/);
  // Not in the owner's order list either.
  const d=(await call('/admin/data',undefined,owner)).body;assert.equal(d.orders.some(o=>o.id===id),false);
  // A wrong token learns nothing.

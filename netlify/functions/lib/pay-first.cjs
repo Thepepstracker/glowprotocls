@@ -31,7 +31,7 @@ async function hold(s,o,{guest=false}={}){o.checkout_stage='paying';o.proof_requ
 // After the transaction: open the Stripe page. Card + Cash App Pay; if Stripe refuses Cash App Pay, card alone (wallets ride on card).
 async function open(id){const rec=await transaction(s=>s.get(COL,id));if(!rec||rec.status!=='open')bad(COPY.not_found,404);if(rec.session?.url)return{url:rec.session.url};
  const st=pay().stripe;let sess=null,err=null;
- for(const methods of [['card','cashapp'],['card']]){try{sess=await st('/checkout/sessions',{method:'POST',idem:'glow-payfirst-'+id+'-'+methods.join('-'),body:sessionBody(rec.order,methods)});if(sess?.id&&sess.url)break}catch(e){err=e;sess=null}}
+ for(const methods of [['card']]){try{sess=await st('/checkout/sessions',{method:'POST',idem:'glow-payfirst-'+id+'-'+methods.join('-'),body:sessionBody(rec.order,methods)});if(sess?.id&&sess.url)break}catch(e){err=e;sess=null}}
  if(!sess?.id||!sess.url){await close(id,'Stripe page could not be opened: '+String(err&&err.message||'no session').slice(0,140));bad(COPY.open_failed,502)}
  await transaction(async s=>{const r=await s.get(COL,id);if(r){r.session={id:sess.id,url:sess.url,expires:sess.expires_at||now()+STRIPE_MIN};await s.put(COL,id,r)}});return{url:sess.url}}
 // Give everything back and mark the hold closed (kept for follow-up as an abandoned checkout; never shown as an order).
