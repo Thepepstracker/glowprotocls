@@ -468,6 +468,7 @@ body.histopen{overflow:hidden}
 .ho-day{font-size:13px;color:var(--muted);margin:3px 0 6px}
 .ho ul{list-style:none;margin:0;padding:0}.ho li{display:flex;gap:8px;font-size:15px;padding:2px 0}.ho .hq{color:var(--muted);min-width:28px;font-variant-numeric:tabular-nums}.ho em{font-style:normal;font-size:13px;color:var(--amber)}
 .gwp{margin:8px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,#fff2c4,#ffe7a3);color:#5a3d00;font-size:15px;font-weight:700;border:1px solid #e9c46a}.gwp b{font-weight:900}.gwp span{font-weight:700;color:var(--ok)}.gwp-c{background:#f6f1e7;border-color:var(--line);color:var(--muted);font-weight:600}
+.gwpop{position:fixed;inset:0;z-index:60;background:rgba(20,18,14,.55);display:none;align-items:center;justify-content:center;padding:16px}.gwpop.on{display:flex}.gwpop-in{background:#fff;border-radius:22px;max-width:420px;width:100%;padding:24px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);border:3px solid #e9c46a}.gwpop-ic{font-size:52px;line-height:1}.gwpop-t{font-size:22px;font-weight:900;margin-top:8px}.gwpop-n{color:var(--muted);font-size:15px;margin-top:2px}.gwpop ul{list-style:none;padding:0;margin:14px 0}.gwpop li{background:linear-gradient(90deg,#fff2c4,#ffe7a3);border-radius:12px;padding:12px;font-size:20px;font-weight:800;color:#5a3d00;margin:6px 0}.gwpop p{color:var(--muted);font-size:15px;margin:0 0 16px}.gwpop button{width:100%;font-size:18px;padding:14px}
 </style>
 </head>
 <body>
@@ -902,7 +903,7 @@ function slipHTML(list){
    +'.t4 .ins{display:none}.t4 td{padding:1px 2px}.t4 .pn{font-size:10.5px}.t4 .q{font-size:11px}.t4 .tk .qr{flex-basis:.88in}.t4 .tt p{display:none}'
    // The site's seasonal edge function adds decorations before the first closing body tag it sees; slips must stay one clean 4x6 page.
    +'.glow-season-corner,[class*=season-],[class*=glow-season]{display:none!important}';
-  var slips=list.filter(function(o){return o&&!o.box_into}).map(boxed).map(function(o){
+  var slips=list.filter(function(o){return o&&!o.box_into}).map(boxed).map(slipPrizes).map(function(o){
     var c=o.customer||{},z=o.brand==='zader',site=z?'zaderhealth.com':'glowglps.com',mail=z?'':'support@glowglps.com',gift=o.gift||null,shipName=gift&&gift.to_name||c.name||'',first=String(shipName).trim().split(/\s+/)[0]||'friend',u=units(o);
     // Packing slip lines A→Z by product name (Jonah, 24 Nov 2026: "from now on put the packing slip in alphabetical order").
     var items=(o.items||[]).slice().sort(function(x,y){return String(x.name||'').localeCompare(String(y.name||''),'en',{numeric:true,sensitivity:'base'})}),many=items.length>7;
@@ -1445,17 +1446,34 @@ snBox(true);snLines();
 // to the order and emailing the winner stays in Management → Giveaway → Send winners prizes.
 var gwWins=[],gwAt=0;
 function fetchGiveaway(){if(Date.now()-gwAt<60000)return;gwAt=Date.now();return fetch('/api/admin/live-giveaway',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(g){
-  gwWins=((g&&g.winners_detail)||[]).filter(function(w){return w.status==='kept'||w.status==='grand'}).map(function(w){return {n:w.n,name:w.name||'',prize:w.prize||'',order:w.order_id||'',email:String(w.email||'').trim().toLowerCase(),credit:/store credit/i.test(w.prize||''),via:w.via||''}});if(lastLoad)render()}).catch(function(){})}
+  gwWins=((g&&g.winners_detail)||[]).map(function(w){return {n:w.n,trivia:w.via==='trivia',name:w.name||'',prize:w.prize||'',order:w.order_id||'',email:/@/.test(w.email||'')?String(w.email).trim().toLowerCase():'',credit:/store credit/i.test(w.prize||''),via:w.via||''}});if(lastLoad)render()}).catch(function(){})}
 function prizeOwner(w){var direct=w.order&&orders.find(function(o){return o.id===w.order});if(direct)return direct.box_into?(orders.find(function(o){return o.id===direct.box_into})||direct):direct;
   var main=w.order&&all.find(function(o){return o.id===w.order});if(main&&main.box_into){var m=orders.find(function(o){return o.id===main.box_into});if(m)return m}
-  var em=w.email||(main?custKey(main):'');if(!em)return null;return orders.find(function(o){return !o.box_into&&custKey(o)===em})||null}
+  var em=w.email||(main?custKey(main):'');if(em)return orders.find(function(o){return !o.box_into&&custKey(o)===em})||null;
+  // Trivia winners give only a name like "Rhonda W." (13 Dec 2026): use the box only when exactly one open box matches.
+  if(w.trivia){var nk=nameKey(w.name);if(!nk)return null;var hit=orders.filter(function(o){return !o.box_into&&!o.replacement&&nameKey((o.customer||{}).name)===nk});return hit.length===1?hit[0]:null}return null}
+function nameKey(n){var p=String(n||'').trim().toLowerCase().replace(/[^a-z\s-]/g,'').split(/[\s-]+/).filter(Boolean);return p.length>=2?p[0]+' '+p[p.length-1].charAt(0):''}
 function prizeBanner(o){if(!gwWins.length||o.box_into||o.replacement)return '';var mine=gwWins.filter(function(w){var p=prizeOwner(w);return p&&p.id===o.id});if(!mine.length)return '';
   var have=(o.giveaway_prizes||[]).map(function(g){return String(g.name||'').toLowerCase()});
   return mine.map(function(w){var on=have.some(function(h){return h&&w.prize.toLowerCase().indexOf(h.split(' · ')[0])>=0});
-    return w.credit?'<div class="gwp gwp-c">🏆 Giveaway: won <b>'+esc(w.prize)+'</b> · nothing to pack</div>':'<div class="gwp">🎁 GIVEAWAY PRIZE · put in this box: <b>'+esc(w.prize)+'</b>'+(on?' <span>✓ on the order</span>':'')+'</div>'}).join('')}
+    var tv=w.trivia?' <small>(trivia win as “'+esc(w.name)+'”)</small>':'';return w.credit?'<div class="gwp gwp-c">🏆 Giveaway: won <b>'+esc(w.prize)+'</b> · nothing to pack'+tv+'</div>':'<div class="gwp">🎁 GIVEAWAY PRIZE · put in this box: <b>'+esc(w.prize)+'</b>'+(on?' <span>✓ on the order</span>':'')+tv+'</div>'}).join('')}
 // A Glow Admin notification tapped while Packing Check is open: go where it points (13 Dec 2026, see admin-sw.js).
 if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){var d=e.data||{};if(d.type==='glow-open'&&typeof d.url==='string'&&/^\/store-next\//.test(d.url)&&d.url.indexOf('//')!==0){var u=d.url;if(u.split('#')[0]===location.pathname+location.search&&u.indexOf('#')>=0){location.hash=u.slice(u.indexOf('#'));if(u.slice(u.indexOf('#'))==='#day'){dayOpen='dayToggle';render()}var el=document.getElementById(u.slice(u.indexOf('#')+1));if(el)el.scrollIntoView({block:'start',behavior:'smooth'})}else location.href=u}});
 if('serviceWorker' in navigator&&navigator.serviceWorker.startMessages)try{navigator.serviceWorker.startMessages()}catch(e){}
+// The slip printed from this page lists live giveaway prizes too, as free lines (the server does the same for auto-print).
+function slipPrizes(o){if(typeof gwWins==='undefined'||!gwWins.length||typeof prizeBanner!=='function')return o;var ids=o.box_ids||[o.id],em=typeof custKey==='function'?custKey(o):'';
+  var have={};(o.giveaway_prizes||[]).forEach(function(g){have[String(g.name||'').toLowerCase()]=1});
+  var add=gwWins.filter(function(w){var po=w.trivia&&typeof prizeOwner==='function'?prizeOwner(w):null;return !w.credit&&w.prize&&!have[w.prize.toLowerCase()]&&((w.order&&ids.indexOf(w.order)>=0)||(w.email&&w.email===em)||(po&&ids.indexOf(po.id)>=0))});if(!add.length)return o;
+  var lines=add.map(function(w){return {id:-Number(w.n||1),name:w.prize,quantity:1,price:0,amount:0,live_prize:true}});
+  return Object.assign({},o,{items:(o.items||[]).concat(lines),giveaway_prizes:(o.giveaway_prizes||[]).concat(lines.map(function(l){return {id:l.id,name:l.name,quantity:1,live:true}}))})}
+// Pop-up (13 Dec 2026): the first time a box with a giveaway prize is touched, and again when it is finished, a big
+// reminder says what to put in. Each box reminds once per phone for the first tap (the finish reminder always shows).
+function prizesFor(o){if(!gwWins.length||!o||o.box_into)return[];return gwWins.filter(function(w){var p=prizeOwner(w);return !w.credit&&p&&p.id===o.id})}
+function prizePop(o,finished){var list=prizesFor(o);if(!list.length)return;var k='glp_gwpop_'+o.id;if(!finished){try{if(localStorage.getItem(k))return;localStorage.setItem(k,'1')}catch(e){}}
+  var d=document.getElementById('gwpop');if(!d){d=document.createElement('div');d.id='gwpop';d.className='gwpop';document.body.appendChild(d)}
+  d.innerHTML='<div class="gwpop-in" role="alertdialog" aria-modal="true"><div class="gwpop-ic">🎁</div><div class="gwpop-t">'+(finished?'Before you close the box':'Giveaway prize for this box')+'</div><div class="gwpop-n">'+esc((o.customer||{}).name||o.id)+' · '+esc(o.id)+'</div><ul>'+list.map(function(w){return '<li>'+esc(w.prize)+'</li>'}).join('')+'</ul><p>It’s not on the order, so it may not be on the packing slip. Put it in the box, free.</p><button type="button" class="primary" data-gwpop-ok>Got it ✓</button></div>';
+  d.classList.add('on')}
+document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-gwpop-ok]')){var d=document.getElementById('gwpop');if(d)d.classList.remove('on')}});
 function fetchOrders(quiet){
   var out=document.getElementById('out');
   return fetch('/api/admin/data',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){
@@ -1798,7 +1816,7 @@ document.addEventListener('input',function(e){var t=e.target;if(t&&t.dataset&&t.
 document.addEventListener('change',function(e){var t=e.target;if(t&&t.matches&&t.matches('select[data-svc]')){svcChoice[t.dataset.svc]=t.value;if(priceStops[t.dataset.svc]&&priceStops[t.dataset.svc].svc!==t.value){delete priceStops[t.dataset.svc];render()}}});
 document.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;lastKey=Date.now();
-  if(b.dataset.o){var o=orders.find(function(x){return x.id===b.dataset.o})||all.find(function(x){return x.id===b.dataset.o});if(!o)return;var on=b.getAttribute('aria-pressed')!=='true';var was=isDone(o);freezeNow();setTick(o,b.dataset.k,on);if(on)history.push({id:o.id,k:b.dataset.k});if(isDone(o)){justDone[o.id]=1;if(!was)celebrate(o)}b.blur();buildPools();render();return}
+  if(b.dataset.o){var o=orders.find(function(x){return x.id===b.dataset.o})||all.find(function(x){return x.id===b.dataset.o});if(!o)return;var on=b.getAttribute('aria-pressed')!=='true';var was=isDone(o);freezeNow();setTick(o,b.dataset.k,on);if(on)history.push({id:o.id,k:b.dataset.k});var po=o.box_into?(orders.find(function(x){return x.id===o.box_into})||o):o;if(on)prizePop(po,false);if(isDone(o)){justDone[o.id]=1;if(!was){celebrate(o);prizePop(po,true)}}b.blur();buildPools();render();return}
   if(b.dataset.buyall){buyAll();return}
   if(b.dataset.buyretry){buyAll(true);return}
   if(b.dataset.buyalldismiss){buyAllLast=null;render();return}
