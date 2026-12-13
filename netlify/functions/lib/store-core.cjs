@@ -199,6 +199,9 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path.startsWith('/admin/partners/payouts')){const owner=await transaction(async s=>!(await s.get('sessions',await session(s,h)))?.staff_id);return{status:200,headers:{'Cache-Control':'no-store'},body:await require('./affiliate-payouts.cjs').adminRoute(path,body,method,actor,owner)}} // payouts: owner + full staff only (the manager allowlist never lists them)
   const out=await partners.adminRoute(path,body,method,actor);if(out)return{status:200,headers:{},body:out}}
  if(path.startsWith('/partner/')){const out=await partners.partnerRoute(path,body,h,method);if(out)return out}
+ // Live giveaway (12 Dec 2026): the big-screen drawing Mom runs, free entry and the customer's live view. See live-giveaway.cjs.
+ if(path.startsWith('/admin/live-giveaway')){const actor=await transaction(async s=>{const sid=await session(s,h),rec=await s.get('sessions',sid),a=rec&&rec.staff_id?await s.get('staff',rec.staff_id):null;return a?a.name:'Owner'});const out=await require('./live-giveaway.cjs').adminRoute(path,body,method,actor);if(out)return{status:200,headers:{'Cache-Control':'no-store'},body:out}}
+ if(path.startsWith('/giveaway/')){const out=await require('./live-giveaway.cjs').publicRoute(path,body,h,method);if(out)return out;fail('Not found.',404)}
  // Supplier sites (6 Dec 2026): shanghaipeptides.store, beijingpeptides.com, b2bpeptides.store. See supply-sites.cjs.
  if(path.startsWith('/supply/')){const out=await require('./supply-sites.cjs').publicRoute(path,body,h,method);if(out)return out;fail('Not found.',404)}
  // Continue with Google (Jonah, 15 Nov 2026).

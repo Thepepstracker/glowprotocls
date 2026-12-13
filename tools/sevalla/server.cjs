@@ -18,7 +18,7 @@ function publicFile(p){
 // pages bounce home, and every other page is the Zader storefront app. Scripts, styles and pictures are served as usual.
 const ZADER_HOSTS=new Set(['zaderhealth.com','www.zaderhealth.com']);
 const ZADER_PAGES={'/terms':'zader-terms','/privacy':'zader-privacy','/shipping':'zader-shipping','/contact':'zader-contact'};
-const GLOW_ONLY=/^\/(?:about|affiliate|bpc-157-research-guide|checkout|coa|faq|glow-loyalty|peptide-storage-and-handling|price-desk|tonight|peptides|privacy|terms)\.html$|^\/store-next\/(?:index\.html|merch(?:\.html)?\/?|live\.html|affiliate(?:\.html)?\/?|live\/?)$/;
+const GLOW_ONLY=/^\/(?:about|affiliate|bpc-157-research-guide|checkout|coa|faq|glow-loyalty|peptide-storage-and-handling|price-desk|tonight|peptides|privacy|terms)\.html$|^\/store-next\/(?:index\.html|merch(?:\.html)?\/?|live\.html|giveaway(?:\.html)?\/?|affiliate(?:\.html)?\/?|live\/?)$/;
 function requestHost(req){const h=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().toLowerCase();return h.replace(/:\d+$/,'')}
 function zaderRoute(p){
  if(p==='/robots.txt')return{file:'store-next/zader-robots.txt'};if(p==='/sitemap.xml')return{file:'store-next/zader-sitemap.xml'};

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Live Giveaway · Glow Lab</title>
+<meta name="description" content="Glow Lab Protocols live giveaway. 14 prizes, then a $500 grand prize. No purchase necessary.">
+<meta name="theme-color" content="#0d0b08">
+<link rel="manifest" href="/store-next/manifest.webmanifest">
+<link rel="icon" href="/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d0b08;--card:#17140f;--line:#2e281d;--ink:#f7f1e3;--muted:#b3a88f;--gold:#d8b25a;--gold2:#f3d98e;--hot:#ffe7a3;--green:#8fe3a5}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif}
+a{color:var(--gold2)}
+.wrap{max-width:980px;margin:0 auto;padding:18px 16px 60px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 14px}
+.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font:700 15px/1 'Cormorant Garamond',Georgia,serif;letter-spacing:.14em}
+.brand img{height:30px}
+.pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted);white-space:nowrap}
+.pill.live{color:#fff;background:#b3261e;border-color:#b3261e;font-weight:700}.pill.live:before{content:'';width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+h1{font:700 clamp(34px,7vw,64px)/1.02 'Cormorant Garamond',Georgia,serif;margin:6px 0 8px;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:var(--muted);font-size:16px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0}
+.card h2{font:700 24px/1.1 'Cormorant Garamond',Georgia,serif;margin:0 0 10px;color:var(--gold2)}
+.big{font-size:20px;font-weight:700;margin:0 0 6px}.ok{color:var(--green)}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.steps li{display:flex;gap:12px;align-items:flex-start;font-size:15px;line-height:1.45}
+.steps b.n{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(90deg,var(--gold),var(--gold2));color:#1b1407;font-weight:800}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+input[type=text],input[type=email]{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:#0f0d0a;color:var(--ink);font-size:16px}
+.check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-size:14px;color:var(--muted)}.check input{margin-top:3px;width:18px;height:18px;flex:none}
+.btn{display:inline-block;border:0;border-radius:12px;padding:14px 20px;font:800 15px/1 Inter,sans-serif;letter-spacing:.03em;cursor:pointer;background:linear-gradient(90deg,var(--gold),var(--gold2));color:#1b1407;text-decoration:none;text-align:center}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.red{background:#b3261e;color:#fff}.btn.green{background:#1f7a3a;color:#fff}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.err{color:#ff9b8f;font-size:14px;min-height:18px;margin-top:8px}
+.prizes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.prizes li{border:1px solid var(--line);border-radius:14px;padding:12px;background:#120f0b}
+.prizes li.grand{grid-column:1/-1;border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset;background:linear-gradient(180deg,#221b10,#120f0b)}
+.prizes li.grand b{font-size:20px;color:var(--gold2)}
+.prizes b{display:block;font-size:15px}.prizes small{color:var(--muted)}.prizes .won{color:var(--gold2);font-weight:700;font-size:13px;margin-top:6px}
+.prizes li.done{opacity:.6}
+.winners{margin:0;padding-left:20px}.winners li{margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{border:1px solid var(--gold);color:var(--gold2);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700}
+.rules{font-size:13px;color:var(--muted);line-height:1.6}.rules summary{cursor:pointer;color:var(--ink);font-weight:600}
+.muted{color:var(--muted)}
+/* ---------- Stage ---------- */
+.stage{position:fixed;inset:0;z-index:50;background:radial-gradient(ellipse at 50% 30%,#2a2113 0%,#0d0b08 65%);display:none;flex-direction:column;align-items:center;padding:20px 16px;overflow:hidden}
+.stage.on{display:flex}
+.st-head{text-align:center;max-width:1200px;width:100%}
+.st-meta{color:var(--muted);font-size:15px;letter-spacing:.08em;text-transform:uppercase}
+.st-prize{font:700 clamp(24px,4.2vw,48px)/1.05 'Cormorant Garamond',Georgia,serif;color:var(--gold2);margin:6px 0 0}
+.st-legend{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;color:var(--muted);font-size:14px;margin-top:8px}
+.st-legend span{display:inline-flex;align-items:center;gap:6px}
+.names{flex:1;width:100%;max-width:1500px;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:8px;padding:16px 0;overflow:hidden}
+.nm{padding:8px 12px;border-radius:10px;border:1px solid #3a3122;background:#16120c;color:#d9cfb7;font-weight:600;font-size:clamp(12px,1.35vw,18px);transition:transform .08s,background .08s,color .08s}
+.nm.fo{border-color:var(--gold);color:var(--gold2)}.nm.fo:before{content:'💰 '}
+.nm.dim{opacity:.28}
+.nm.hi{background:linear-gradient(90deg,var(--gold),var(--gold2));color:#1b1407;transform:scale(1.18);box-shadow:0 0 28px rgba(243,217,142,.65);border-color:transparent;opacity:1}
+.nm.win{background:linear-gradient(90deg,var(--gold),var(--hot));color:#1b1407;transform:scale(1.5);box-shadow:0 0 60px rgba(255,231,163,.9);opacity:1}
+.ticker{width:100%;text-align:center;color:var(--muted);font-size:clamp(14px,1.4vw,18px);padding-bottom:4px}
+.ticker b{color:var(--gold2)}
+.reveal{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(13,11,8,.86);backdrop-filter:blur(4px)}
+.reveal.on{display:flex}
+.congrats{font:700 clamp(40px,8vw,104px)/1 'Cormorant Garamond',Georgia,serif;background:linear-gradient(90deg,var(--gold),var(--hot),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.youwon{font-size:clamp(18px,3vw,30px);color:var(--ink);margin:12px 0 16px;letter-spacing:.06em}
+.drum{font-size:clamp(20px,3vw,34px);color:var(--muted);letter-spacing:.3em;animation:shake .12s infinite}
+.pz{display:none}.pz.on{display:block;animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+.pz h3{font:700 clamp(30px,6vw,72px)/1.02 'Cormorant Garamond',Georgia,serif;color:var(--gold2);margin:0 0 8px}
+.pz .val{color:var(--muted);font-size:18px;margin-bottom:14px}
+.pz ul{list-style:none;padding:0;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:center;gap:10px;max-width:900px}
+.pz li{border:1px solid var(--gold);border-radius:12px;padding:10px 14px;font-weight:600;font-size:clamp(14px,1.8vw,20px);opacity:0;animation:rise .5s forwards}
+.choice{display:none;margin-top:26px}.choice.on{display:block;animation:rise .5s forwards}
+.choice .q{font:700 clamp(22px,3.4vw,40px)/1.1 'Cormorant Garamond',Georgia,serif;margin-bottom:14px}
+.choice .opts{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
+.choice .opt{min-width:min(320px,80vw);border-radius:18px;padding:18px 22px;font-weight:800;font-size:clamp(17px,2vw,24px);border:2px solid var(--gold)}
+.choice .opt small{display:block;font-weight:500;font-size:clamp(12px,1.2vw,15px);color:var(--muted);margin-top:6px}
+.choice .opt.keep{background:#13261a;border-color:#2f9a52}.choice .opt.up{background:#2a2010}
+.choice .opt.pulse{animation:glow 1.2s infinite}
+@keyframes glow{50%{box-shadow:0 0 30px rgba(243,217,142,.45)}}
+.outcome{display:none;margin-top:22px}.outcome.on{display:block;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.outcome .o1{font:700 clamp(30px,5vw,64px)/1.05 'Cormorant Garamond',Georgia,serif;color:var(--gold2)}
+.outcome .o2{font-size:clamp(16px,2vw,24px);color:var(--ink);margin-top:10px}
+.grandbanner{display:none;font:800 clamp(16px,2vw,22px)/1 Inter,sans-serif;letter-spacing:.4em;color:#1b1407;background:linear-gradient(90deg,var(--gold),var(--hot),var(--gold));padding:10px 18px;border-radius:999px;margin-bottom:18px}
+.grandbanner.on{display:inline-block;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.me{display:none;margin-top:18px;font-size:22px;font-weight:800;color:var(--green)}.me.on{display:block}
+@keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes rise{0%{transform:translateY(16px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes shake{0%{transform:translateX(-2px)}50%{transform:translateX(2px)}100%{transform:translateX(-2px)}}
+canvas#cf{position:fixed;inset:0;pointer-events:none;z-index:60}
+.st-close{position:absolute;top:12px;right:12px;z-index:20}
+.sound{position:fixed;left:12px;bottom:12px;z-index:70;display:none}body.screen .sound{display:inline-block;left:auto;right:12px;bottom:auto;top:12px}
+body.screen .wrap{display:none}body.screen .stage{display:flex}body.screen .st-close{display:none}
+.howto{position:absolute;left:16px;top:16px;max-width:300px;font-size:14px;color:var(--muted);line-height:1.5;text-align:left;display:none}
+body.screen .howto{display:block}.howto b{color:var(--gold2)}
+@media(max-width:1100px){.howto{display:none!important}}
+/* ---------- Mom's controls ---------- */
+.ctl{position:fixed;right:12px;bottom:12px;z-index:80;width:min(400px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:#17140f;border:1px solid var(--gold);border-radius:16px;padding:14px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.ctl h4{margin:0 0 8px;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold2)}
+.ctl .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.ctl .row .btn{flex:1}
+.ctl select,.ctl textarea,.ctl input[type=text]{width:100%;background:#0f0d0a;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px;font:14px Inter,sans-serif}
+.ctl textarea{min-height:240px;font-size:12px;font-family:ui-monospace,Menlo,monospace}
+.ctl .stat{font-size:13px;color:var(--muted)}
+.ctl .bigask{border:1px solid var(--gold);border-radius:12px;padding:12px;margin:10px 0;background:#221b10}
+.ctl .bigask .btn{padding:16px 10px;font-size:16px}
+.ctl table{width:100%;font-size:12px;border-collapse:collapse}.ctl td{padding:5px 2px;border-bottom:1px solid var(--line);vertical-align:top}
+.ctl .mini{padding:6px 8px;font-size:12px;border-radius:8px}
+body.screen.has-ctl .stage{padding-right:430px}body.screen.has-ctl .howto{display:none!important}
+@media(max-width:899px){body.screen .ctl:not(.compact):not(.min){left:12px;right:12px;width:auto;max-height:40vh}body.screen.has-ctl .stage{padding-right:16px;padding-bottom:calc(40vh + 16px)}}
+.ctl details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px}
+.ctl.compact{width:auto;max-width:min(440px,calc(100vw - 24px));padding:10px 12px}.ctl.compact .row .btn{padding:12px 14px;font-size:14px}
+.ctl.min{width:auto;padding:8px}.ctl.min>*:not(.hdr){display:none}.ctl.min .hdr h4{display:none}
+body.control-only .ctl{position:static;width:auto;max-height:none;margin:12px auto;max-width:640px}
+body.control-only .stage{display:none!important}body.control-only .wrap{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top"><a class="brand" href="/store-next/"><img src="/img/glp-mark-23731985.png" alt="" width="35" height="30">GLOW LAB</a><span id="pill" class="pill">Loading…</span></div>
+ <h1 id="title">Glow Lab Live Giveaway</h1>
+ <p class="sub" id="sub">14 prizes, then the $500 grand prize. No purchase necessary.</p>
+ <div class="card" id="entry"></div>
+ <div class="card"><h2>How it works</h2><ol class="steps">
+  <li><b class="n">1</b><span><b>Order during the live</b> and your name goes on the board automatically. <span class="muted">(No purchase necessary: free trivia entry below.)</span></span></li>
+  <li><b class="n">2</b><span><b>14 prizes get drawn</b> one at a time.</span></li>
+  <li><b class="n">3</b><span><b>Your name comes up?</b> Keep your prize — or give it back and <b>go for the $500</b> 💰.</span></li>
+  <li><b class="n">4</b><span><b>Kept your prize?</b> Place one more order and you’re back on the board for the $500.</span></li>
+  <li><b class="n">5</b><span><b>Last draw: $500</b> in Glow store credit. 🏆</span></li>
+ </ol></div>
+ <div class="card"><h2>Tonight’s prizes</h2><ul class="prizes" id="prizes"></ul></div>
+ <div class="card" id="upbox" style="display:none"><h2>Going for the $500 💰</h2><div class="chips" id="upnames"></div></div>
+ <div class="card" id="winbox" style="display:none"><h2>Winners</h2><ol class="winners" id="winners"></ol></div>
+ <div class="card rules"><details><summary>Official rules</summary>
+  <p><b>No purchase necessary.</b> A purchase does not improve your chance of winning. Ways to get on the board while entries are open during the Glow Lab live: (1) place a paid order on glowglps.com — you’re added automatically; or (2) answer the free trivia question on this page or in the live chat. Each person’s name is on the board only once at a time.</p>
+  <p>14 prizes are drawn one at a time, then a final $500 grand prize. When your name is drawn for one of the 14, you choose: keep the prize (your name then leaves the board), or give it back and stay on the board for the $500 final only (the prize is drawn again right away). A winner who kept a prize can get back on the board for the $500 final one time, by placing one more paid order during the live or answering the trivia again. Each person can enter at most twice: the first entry and one comeback after a win.</p>
+  <p>Winners are drawn at random by computer and shown live. Store-credit prizes are Glow Lab store credit, not cash, and can’t be exchanged for cash. Product prizes ship free. Prizes can’t be substituted. Open to U.S. residents 18+. Odds depend on how many names are on the board for each draw. Values shown are the store’s retail prices. Sponsor: Glow Protocols LLC, Ball Ground, Georgia. Winners are listed on this page. Questions: support@glowglps.com.</p>
+ </details></div>
+</div>
+
+<div class="stage" id="stage">
+ <button class="btn ghost st-close" id="stClose" type="button">Close</button>
+ <div class="howto"><b>How it works</b><br>1 · <b>Order during the live</b> → your name goes on the board<br>2 · Drawn? <b>Keep it</b> or <b>go for the $500</b> 💰<br>3 · Kept it? 1 more order puts you back for the $500<br>4 · Last draw: <b>$500</b> 🏆</div>
+ <div class="st-head"><div class="st-meta" id="stMeta">Glow Lab Live Giveaway</div><div class="st-prize" id="stPrize">Get ready…</div><div class="st-legend" id="stLegend"></div></div>
+ <div class="names" id="names"></div>
+ <div class="ticker" id="ticker"></div>
+ <div class="reveal" id="reveal">
+  <div class="grandbanner" id="grandbanner">GRAND PRIZE</div>
+  <div class="congrats" id="congrats"></div>
+  <div class="youwon" id="youwon">you won…</div>
+  <div class="drum" id="drum">🥁 drum roll 🥁</div>
+  <div class="pz" id="pz"><h3 id="pzName"></h3><div class="val" id="pzVal"></div><ul id="pzItems"></ul></div>
+  <div class="choice" id="choice"><div class="q" id="choiceQ">Keep it — or go for the $500?</div><div class="opts"><div class="opt keep pulse">🎁 KEEP IT<small>Prize is yours · name leaves the board</small></div><div class="opt up pulse">💰 GO FOR THE $500<small>Give it back · stay on the board for the final</small></div></div></div>
+  <div class="outcome" id="outcome"><div class="o1" id="o1"></div><div class="o2" id="o2"></div></div>
+  <div class="me" id="me"></div>
+ </div>
+</div>
+<canvas id="cf"></canvas>
+<button class="btn ghost sound" id="sound" type="button">🔊 Tap for sound</button>
+
+<script>
+(function(){
+'use strict';
+var Q=new URLSearchParams(location.search),SCREEN=Q.has('screen'),CONTROL=Q.has('control')||(SCREEN&&!Q.has('clean'));
+if(SCREEN)document.body.classList.add('screen');
+if(Q.has('control')&&!SCREEN)document.body.classList.add('control-only');
+var $=function(id){return document.getElementById(id)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var state=null,adm=null,offset=0,myEmail='',editing=false;
+try{myEmail=localStorage.getItem('glow_giveaway_email')||''}catch(e){}
+function api(p,opt){opt=opt||{};var h={'X-Store-Request':'1'};if(opt.body)h['Content-Type']='application/json';if(myEmail&&!opt.admin)h['X-Giveaway-Email']=myEmail;
+ return fetch('/api'+p,{method:opt.body?'POST':'GET',headers:h,body:opt.body?JSON.stringify(opt.body):undefined,credentials:'same-origin',cache:'no-store'}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.error||j.message||('Error '+r.status));return j})})}
+var serverNow=function(){return Date.now()+offset};
+
+// ---------- Sound ----------
+var AC=null;function ac(){if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(AC&&AC.state==='suspended')AC.resume();return AC}
+$('sound').onclick=function(){ac();this.style.display='none'};document.addEventListener('pointerdown',function(){ac()},{once:true});
+function live(){return AC&&AC.state==='running'}
+function noise(t,dur,gain,hp){var a=AC,len=Math.max(1,Math.floor(a.sampleRate*dur)),b=a.createBuffer(1,len,a.sampleRate),d=b.getChannelData(0);for(var i=0;i<len;i++)d[i]=(Math.random()*2-1)*(1-i/len);
+ var s=a.createBufferSource();s.buffer=b;var f=a.createBiquadFilter();f.type='highpass';f.frequency.value=hp||1200;var g=a.createGain();g.gain.value=gain;s.connect(f);f.connect(g);g.connect(a.destination);s.start(t)}
+function tone(freq,dur,vol,when){var a=AC,o=a.createOscillator(),g=a.createGain(),t=a.currentTime+(when||0);o.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.02)}
+function tick(){if(live())tone(1400,.05,.07)}
+function drumroll(ms){if(!live())return;var t0=AC.currentTime,n=Math.floor(ms/38);for(var i=0;i<n;i++)noise(t0+i*.038,.05,.05+.25*(i/n),1800)}
+function crash(){if(!live())return;noise(AC.currentTime,1.6,.5,4000);noise(AC.currentTime,.25,.6,200)}
+function fanfare(){if(!live())return;[523,659,784,1047].forEach(function(f,i){tone(f,.35,.12,i*.12)})}
+function whoosh(){if(!live())return;noise(AC.currentTime,.6,.25,600)}
+
+// ---------- Confetti ----------
+var cf=$('cf'),cx=cf.getContext('2d'),bits=[],cfOn=0;
+function size(){cf.width=innerWidth*devicePixelRatio;cf.height=innerHeight*devicePixelRatio}size();addEventListener('resize',size);
+function confetti(n,money){var W=cf.width;for(var i=0;i<n;i++)bits.push({x:Math.random()*W,y:-20-Math.random()*cf.height*.5,vx:(Math.random()-.5)*4,vy:2+Math.random()*5,r:Math.random()*6,s:(4+Math.random()*7)*devicePixelRatio,c:money&&i%3===0?'#3fae5a':['#d8b25a','#f3d98e','#fff','#ffe7a3','#b88a2e'][i%5]});if(!cfOn){cfOn=1;requestAnimationFrame(frame)}}
+function frame(){cx.clearRect(0,0,cf.width,cf.height);bits.forEach(function(b){b.x+=b.vx;b.y+=b.vy;b.r+=.1;cx.save();cx.translate(b.x,b.y);cx.rotate(b.r);cx.fillStyle=b.c;cx.fillRect(-b.s/2,-b.s/4,b.s,b.s/2);cx.restore()});bits=bits.filter(function(b){return b.y<cf.height+30});if(bits.length)requestAnimationFrame(frame);else{cfOn=0;cx.clearRect(0,0,cf.width,cf.height)}}
+
+// ---------- Page ----------
+function grandPrize(){return state.prizes.filter(function(p){return p.grand})[0]||{}}
+function nextName(){if(!state||!state.next)return '';return state.next.name+(state.next.redraw?' (redraw)':'')}
+function renderBoard(){var b=state.board,el=$('names'),grandNext=state.grand_ready;
+ el.innerHTML=b.map(function(p){return '<span class="nm'+(p.final?' fo':'')+(!grandNext&&p.final?' dim':'')+'">'+esc(p.name)+'</span>'}).join('');
+ var fo=b.filter(function(p){return p.final}).length;
+ $('stLegend').innerHTML=b.length?'<span>'+b.length+' on the board</span>'+(fo?'<span>💰 = in for the $500 final ('+fo+')</span>':''):''}
+function render(){var s=state;if(!s)return;
+ $('title').textContent=s.title;$('stMeta').textContent=s.title+(s.status==='open'?' · entries open':'');
+ var pill=$('pill');pill.className='pill'+(s.status==='open'?' live':'');pill.textContent=s.done?'Winners drawn':s.status==='open'?'Entries open':s.status==='closed'?'Entries closed':'Starting soon';
+ var reg=s.prizes.filter(function(p){return !p.grand}).length;$('sub').textContent=s.left+' of '+reg+' prizes left, then the $500 · '+s.count+' on the board · No purchase necessary.';
+ $('prizes').innerHTML=s.prizes.filter(function(p){return !p.grand}).map(function(p){return '<li class="'+(p.winner?'done':'')+'"><b>'+esc(p.name)+'</b><small>'+esc(p.value||'')+(p.items&&p.items.length?' · '+esc(p.items.join(', ')):'')+'</small>'+(p.winner?'<div class="won">🏆 '+esc(p.winner)+'</div>':'')+'</li>'}).join('')+
+  (function(p){return p.name?'<li class="grand"><b>🏆 '+esc(p.name)+'</b><small>The 15th and final draw · '+esc((p.items||[]).join(', '))+'</small>'+(p.winner?'<div class="won">🏆 '+esc(p.winner)+'</div>':'')+'</li>':''})(grandPrize());
+ $('upbox').style.display=s.going_for_500.length?'':'none';$('upnames').innerHTML=s.going_for_500.map(function(n){return '<span class="chip">💰 '+esc(n)+'</span>'}).join('');
+ $('winbox').style.display=s.winners.length?'':'none';$('winners').innerHTML=s.winners.map(function(w){return '<li>'+(w.grand?'🏆 ':'')+'<b>'+esc(w.name)+'</b> — '+esc(w.prize)+'</li>'}).join('');
+ renderEntry();
+ if(!show){renderBoard();var nx=nextName();$('stPrize').textContent=s.done?'Congratulations to every winner! 🎉':s.status==='setup'?'Starting soon':nx?(s.grand_ready?'🏆 Final draw: ':'Next up: ')+nx:'';
+  $('ticker').innerHTML=s.status==='open'?'🛍️ <b>Order now to get your name on the board</b> · glowglps.com &nbsp;·&nbsp; <span style="font-size:.85em">No purchase necessary — free trivia entry on the giveaway page</span>':s.going_for_500.length?'<b>Going for the $500:</b> '+s.going_for_500.map(esc).join(' · '):''}
+ if(CONTROL)renderCtl();
+ var d=s.draw;if(d&&(!show||show.n!==d.n)){var lateEnd=d.start_ms+d.reveal_ms+(d.decision?(d.prize.grand?25000:9000):36e5);if(serverNow()<lateEnd&&d.n>dismissed)play(d)}
+ else if(show&&d&&show.n===d.n){show.decision=d.decision;show.decided_ms=d.decided_ms}
+}
+function formHTML(back){return '<form id="ef">'+(back?'':'<p class="muted" style="margin:8px 0 6px">Answer the trivia and your name goes on the board — same chance at every prize.</p>')+
+ '<label for="en">Your name</label><input id="en" type="text" autocomplete="name" maxlength="60" required><label for="ee">Email</label><input id="ee" type="email" autocomplete="email" maxlength="200" required value="'+esc(myEmail)+'">'+
+ (state.trivia?'<label for="et">Trivia: '+esc(state.trivia.q)+'</label><input id="et" type="text" maxlength="120" required>':'<p class="muted" style="font-size:13px">Tonight’s trivia question will show here when Heather asks it.</p>')+
+ '<label class="check"><input id="ea" type="checkbox"> I’m 18+ in the U.S. and agree to the giveaway rules below.</label><button class="btn" type="submit" style="width:100%">'+(back?'Put me back on the board 💰':'Put my name on the board')+'</button><div class="err" id="eerr"></div></form>'}
+var formKey='';
+function renderEntry(){var s=state,el=$('entry'),me=s.me,key;
+ if(me&&me.entered&&me.status!=='kept'){key='me:'+me.status;if(formKey===key)return;formKey=key;
+  el.innerHTML='<h2>'+esc(me.message)+'</h2>'+({all:'<p class="big ok">'+(me.via==='order'?'Your order put you on the board.':'Your trivia entry is in.')+'</p><p class="muted">Keep this page open — every drawing plays right here.</p>',
+   pending:'<p class="muted">Heather is asking you on the live: keep your prize, or go for the $500?</p>',
+   final:'<p class="muted">Your name stays on the board for the last draw — the $500. 🤞</p>',
+   grand:'<p class="muted">We’ll email you. Congratulations!</p>'}[me.status]||'');return}
+ if(me&&me.status==='kept'){key='kept:'+(s.status==='open')+':'+!!s.trivia+':'+me.back;if(formKey===key&&el.querySelector('form'))return;formKey=key;
+  el.innerHTML='<h2>'+esc(me.message)+'</h2><p class="muted">It ships free with your order. We’ll email you.</p>'+(s.status==='open'&&!me.back?'<p class="big">Want a shot at the $500? 💰</p><p style="margin:0 0 12px">Place one more order during the live and your name goes back on the board for the final draw.</p><a class="btn" href="/store-next/" style="width:100%">Shop now</a><details style="margin-top:14px"><summary class="muted" style="cursor:pointer;font-size:13px">No purchase necessary — free trivia comeback</summary>'+formHTML(true)+'</details>':'');bindForm();return}
+ if(s.status==='setup'){key='setup';if(formKey===key)return;formKey=key;el.innerHTML='<h2>Starting soon</h2><p>Entries open when the live starts. Order during the live to get your name on the board. <span class="muted">(No purchase necessary: free trivia entry.)</span></p>';return}
+ if(s.status==='closed'){key='closed';if(formKey===key)return;formKey=key;el.innerHTML='<h2>Entries are closed</h2><p class="muted">Watch the drawing right here.</p>';return}
+ key='form:'+!!s.trivia;if(formKey===key&&el.querySelector('form'))return;formKey=key;el.innerHTML='<h2>Get your name on the board</h2><p class="big">🛍️ Order during the live — you’re on the board automatically.</p><p class="muted" style="margin:0 0 12px">One order = your name on the board. Already ordered tonight? You’re in — sign in to your account to see it here.</p><a class="btn" href="/store-next/" style="width:100%">Shop now</a><details style="margin-top:16px"><summary class="muted" style="cursor:pointer;font-size:13px">No purchase necessary — free trivia entry</summary>'+formHTML(false)+'</details>';bindForm()}
+function bindForm(){var f=$('ef');if(!f)return;f.onsubmit=function(e){e.preventDefault();var b=this.querySelector('button');b.disabled=true;$('eerr').textContent='';ac();
+ var email=$('ee').value.trim();api('/giveaway/enter',{body:{name:$('en').value,email:email,agree:$('ea').checked,answer:$('et')?$('et').value:''}}).then(function(){myEmail=email.toLowerCase();try{localStorage.setItem('glow_giveaway_email',myEmail)}catch(x){}formKey='';return load()}).catch(function(x){$('eerr').textContent=x.message;b.disabled=false})}}
+
+// ---------- The reveal (same reel, same seed, same clock on every screen) ----------
+var show=null,dismissed=0;
+function rng(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function schedule(spin){var out=[],t=0;while(t<spin){var p=t/spin,gap=p<.72?430-380*(p/.72):50+330*Math.pow((p-.72)/.28,1.6);out.push(t);t+=gap}return out}
+function play(d){show={n:d.n,d:d,decision:d.decision,decided_ms:d.decided_ms,phase:''};var stage=$('stage');stage.classList.add('on');
+ ['reveal','pz','choice','outcome','me','grandbanner'].forEach(function(id){$(id).classList.remove('on')});$('drum').style.display='';$('youwon').style.display='';
+ $('stPrize').textContent=(d.prize.grand?'🏆 FINAL DRAW: ':d.redraw?'Redraw: ':'Drawing for: ')+d.prize.name;$('ticker').textContent=d.prize.grand?'Everyone on the board is in — including 💰 names':'';
+ var el=$('names');el.innerHTML=d.reel.map(function(n){return '<span class="nm">'+esc(n)+'</span>'}).join('');$('stLegend').innerHTML='<span>'+d.reel.length+' names in this draw</span>';
+ var chips=[].slice.call(el.children),win=d.reel.lastIndexOf(d.name),r=rng(d.order),times=schedule(d.spin_ms),seq=times.map(function(_,i){return i===times.length-1?win:Math.floor(r()*chips.length)}),k=0,last=-1;
+ var me=state.me,isMe=me&&me.entered&&(me.status==='pending'||(d.prize.grand&&me.status==='grand'));
+ function step(){if(!show||show.d!==d)return;var t=serverNow()-d.start_ms;
+  if(t<0){requestAnimationFrame(step);return}
+  if(t<d.spin_ms){while(k<times.length&&times[k]<=t){if(last>=0&&chips[last])chips[last].classList.remove('hi');last=seq[k];if(chips[last])chips[last].classList.add('hi');if(t-times[k]<120)tick();k++}requestAnimationFrame(step);return}
+  var P1=d.spin_ms+d.pause_ms,P2=P1+d.congrats_ms,P3=P2+d.drum_ms;
+  if(show.phase===''){show.phase='landed';if(last>=0&&chips[last])chips[last].classList.remove('hi');if(chips[win]){chips[win].classList.add('win')}}
+  if(t>=P1&&show.phase==='landed'){show.phase='congrats';if(d.prize.grand)$('grandbanner').classList.add('on');$('congrats').textContent='Congrats '+d.name+'!';$('reveal').classList.add('on');confetti(80);crash()}
+  if(t>=P2&&show.phase==='congrats'){show.phase='drum';drumroll(Math.max(300,P3-t))}
+  if(t>=P3&&show.phase==='drum'){show.phase='prize';$('drum').style.display='none';$('pzName').textContent=d.prize.name;$('pzVal').textContent=d.prize.value?'Value '+d.prize.value:'';
+   $('pzItems').innerHTML=(d.prize.items||[]).map(function(x,i){return '<li style="animation-delay:'+(.25+i*.25)+'s">'+esc(x)+'</li>'}).join('');$('pz').classList.add('on');crash();fanfare();confetti(d.prize.grand?500:220,d.prize.grand);
+   if(isMe){$('me').textContent=d.prize.grand?'🏆 That’s YOU! You won the $500!':'🎉 That’s YOU! Tell Heather in the live: keep it or go for the $500?';$('me').classList.add('on')}}
+  if(show.phase==='prize'||show.phase==='choice'||show.phase==='outcome'){
+   if(d.prize.grand){if(t>P3+25000)return finish();requestAnimationFrame(step);return}
+   if(!show.decision){if(show.phase!=='choice'&&t>=P3+1800){show.phase='choice';$('choiceQ').textContent=d.name+', keep it — or go for the $500?';$('choice').classList.add('on')}requestAnimationFrame(step);return}
+   if(show.phase!=='outcome'&&serverNow()>=show.decided_ms){show.phase='outcome';$('choice').classList.remove('on');$('pz').classList.remove('on');$('youwon').style.display='none';$('me').classList.remove('on');
+    if(show.decision==='keep'){$('o1').textContent='🎁 '+d.name+' keeps it!';$('o2').textContent=d.prize.name+' is theirs. Their name leaves the board — one more order puts them back in for the $500.';confetti(160);fanfare()}
+    else{$('o1').textContent='💰 '+d.name+' is going for the $500!';$('o2').textContent='Bold move! The '+d.prize.name+' goes back in — redraw coming up.';confetti(160,true);whoosh();fanfare()}
+    $('outcome').classList.add('on')}
+   if(show.phase==='outcome'&&serverNow()>show.decided_ms+8000)return finish();
+  }
+  requestAnimationFrame(step)}
+ requestAnimationFrame(step)}
+function finish(){if(show)dismissed=show.n;show=null;['reveal','pz','choice','outcome','me','grandbanner'].forEach(function(id){$(id).classList.remove('on')});if(!SCREEN)$('stage').classList.remove('on');render()}
+$('stClose').onclick=finish;
+
+// ---------- Mom's controls ----------
+var moreOpen=false;function ctlEl(){var c=document.querySelector('.ctl');if(!c){c=document.createElement('div');c.className='ctl';document.body.appendChild(c)}return c}
+function renderCtl(){if(!adm||editing)return;var ae=document.activeElement;if(ae&&ae.closest&&ae.closest('.ctl')&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
+ var keep=$('cPrize')?$('cPrize').value:'',c=ctlEl(),s=adm,d=s.draw,t=serverNow();
+ var revealing=d&&t<d.start_ms+d.reveal_ms,waiting=s.waiting,canDecide=waiting&&d&&t>=d.start_ms+d.spin_ms;
+ var spinning=d&&t<d.start_ms+d.spin_ms;
+ // While a reveal plays, the panel shrinks to one small bar so it never covers the show (and never shows the name early).
+ if(show||spinning){c.classList.add('compact');document.body.classList.remove('has-ctl');var ch='';
+  if(spinning)ch='<div class="stat">🎲 Drawing for <b>'+esc(d.prize.name)+'</b>…</div>';
+  else if(waiting&&d)ch='<div class="stat" style="margin-bottom:6px">Ask on the live: keep it or go for the $500?</div><div class="row" style="margin:0"><button class="btn green" id="cKeep" type="button" '+(canDecide?'':'disabled')+'>🎁 Keep it</button><button class="btn" id="cUp" type="button" '+(canDecide?'':'disabled')+'>💰 Go for the $500</button></div>';
+  else ch='<div class="stat">'+(d&&d.decision==='up'?'💰 Going for the $500 — redraw next':'🎉 Showing the result…')+'</div>'+(s.can_undo?'<div class="row" style="margin:6px 0 0"><button class="btn ghost mini" id="cUndo" type="button">↩︎ Undo that tap</button></div>':'');
+  c.innerHTML=ch+'<div class="err" id="cErr"></div>';var on2=function(id,f){var b=$(id);if(b)b.onclick=f};
+  var act2=function(p,body){return api('/admin/live-giveaway/'+p,{body:body||{},admin:true}).then(function(r){adm=r;return load()}).catch(function(x){var e=$('cErr');if(e)e.textContent=x.message})};
+  on2('cKeep',function(){act2('decide',{choice:'keep'})});on2('cUp',function(){act2('decide',{choice:'up'})});on2('cUndo',function(){act2('undo')});return}
+ c.classList.remove('compact');
+ var html='<div class="row hdr" style="justify-content:space-between;margin:0;align-items:center"><h4>Giveaway controls</h4>'+(SCREEN?'<button class="btn ghost mini" type="button" id="cMin">Hide</button>':'')+'</div>'+
+  '<div class="stat">'+(s.status==='open'?'🔴 Entries OPEN':s.status==='closed'?'Entries closed':'Not started')+' · <b>'+s.count+'</b> on the board · '+s.buyers+' from orders, '+s.free+' trivia · '+(s.prizes.filter(function(p){return !p.grand}).length-s.left)+'/'+s.prizes.filter(function(p){return !p.grand}).length+' prizes won</div>';
+ if(waiting&&d){html+='<div class="bigask"><b>'+esc(d.name)+'</b> was drawn for <b>'+esc(d.prize.name)+'</b>.<br><span class="stat">Ask on the live, then tap what they say:</span><div class="row"><button class="btn green" id="cKeep" type="button" '+(canDecide?'':'disabled')+'>🎁 Keep it</button><button class="btn" id="cUp" type="button" '+(canDecide?'':'disabled')+'>💰 Go for the $500</button></div></div>'}
+ else if(!s.done){var und=s.undrawn||[];if(und.length){html+='<label>Prize to draw</label><select id="cPrize">'+und.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===s.next_prize?' selected':'')+'>'+(p.grand?'🏆 ':'')+esc(p.name)+(p.id===s.next_prize?(s.next&&s.next.redraw?' (redraw) · next':' · next'):'')+'</option>'}).join('')+'</select>'+
+  '<div class="row"><button class="btn" id="cDraw" type="button" '+(revealing||!s.count||s.status==='setup'?'disabled':'')+'>'+(s.grand_ready?'🏆 Draw the $500':'🎲 Start the drawing')+'</button></div>'}}
+ else html+='<p class="stat">🏆 All done — every prize is won.</p>';
+ if(s.can_undo&&!waiting)html+='<div class="row"><button class="btn ghost mini" id="cUndo" type="button">↩︎ Undo last Keep / $500 tap</button></div>';
+ var more='';
+ if(s.status==='setup')html+='<label>Count orders placed since (tonight, your time)</label><input id="cSince" type="time" value="20:30" style="width:100%;background:#0f0d0a;color:#f7f1e3;border:1px solid #2e281d;border-radius:10px;padding:10px;font:16px Inter,sans-serif">';
+ if(s.status!=='open')html+='<div class="row"><button class="btn" id="cOpen" type="button">'+(s.status==='closed'?'Reopen entries':'Open entries')+'</button></div>';else more+='<div class="row"><button class="btn red" id="cClose" type="button">Close entries</button></div>';
+ more+='<label>Trivia question (free way on the board)</label><input id="cTq" type="text" placeholder="Question" value="'+esc(s.trivia_edit.q||'')+'"><div class="row" style="margin:6px 0"><input id="cTa" type="text" placeholder="Answer (optional, checks the website answers)" value="'+esc(s.trivia_edit.a||'')+'" style="flex:1"><button class="btn ghost mini" id="cTs" type="button">Save</button></div>';
+ more=more;var trivBlock=more;more='';
+ if(s.status==='open')html+='<label>Got it right in the live chat? Add their name</label><div class="row" style="margin:6px 0"><input id="cAdd" type="text" placeholder="Name" style="flex:1"><button class="btn mini" id="cAddB" type="button">Add</button></div>';
+ html+='<div class="err" id="cErr"></div>';
+ if(s.winners_detail.length)html+='<h4 style="margin-top:12px">Winners</h4><table>'+s.winners_detail.map(function(w){return '<tr><td>'+(w.grand?'🏆':'')+'<b>'+esc(w.name)+'</b><br><span class="stat">'+esc(w.email)+'</span></td><td>'+esc(w.prize)+'<br><span class="stat">'+(w.order_id?'order '+esc(w.order_id):'trivia')+(w.status==='final'?' · back in for $500':'')+'</span></td><td>'+(w.can_put_back&&s.status==='open'?'<button class="btn ghost mini" data-pb="'+esc(w.key)+'" type="button">Back in for $500</button>':'')+'</td></tr>'}).join('')+'</table><p class="stat">“Back in for $500” = they answered trivia again in the chat. A new order does it automatically.</p>';
+ html+='<details id="cMore"'+(moreOpen?' open':'')+'><summary>Settings: trivia question, close entries, prizes</summary>'+trivBlock+'<div class="row" style="margin-top:12px">'+(!s.winners.length&&!s.draw?'<button class="btn ghost mini" id="cEdit" type="button">Edit prizes</button>':'')+(!SCREEN?'<a class="btn ghost mini" href="?screen=1&clean" target="_blank">Open big screen (no controls)</a>':'')+'<button class="btn ghost mini" id="cNew" type="button">New giveaway</button></div></details>';
+ c.innerHTML=html;var md=$('cMore');if(md)md.ontoggle=function(){moreOpen=md.open};document.body.classList.toggle('has-ctl',SCREEN&&!c.classList.contains('min'));if(keep&&$('cPrize')&&[].some.call($('cPrize').options,function(o){return o.value===keep}))$('cPrize').value=keep;
+ var on=function(id,f){var b=$(id);if(b)b.onclick=f};
+ var act=function(p,body){$('cErr').textContent='';return api('/admin/live-giveaway/'+p,{body:body||{},admin:true}).then(function(r){adm=r;return load()}).catch(function(x){var e=$('cErr');if(e)e.textContent=x.message})};
+ on('cOpen',function(){var body={},si=$('cSince');if(si&&si.value){var p=si.value.split(':'),dt=new Date();dt.setHours(+p[0],+p[1],0,0);if(dt>new Date())dt.setDate(dt.getDate()-1);body.since=Math.floor(dt.getTime()/1000)}act('open',body)});on('cClose',function(){if(confirm('Close entries? New orders and trivia won’t get on the board after this.'))act('close')});
+ on('cDraw',function(){ac();this.disabled=true;act('draw',{prize_id:$('cPrize').value})});
+ on('cKeep',function(){act('decide',{choice:'keep'})});on('cUp',function(){act('decide',{choice:'up'})});on('cUndo',function(){act('undo')});
+ on('cTs',function(){act('trivia',{q:$('cTq').value,a:$('cTa').value})});
+ on('cAddB',function(){var n=$('cAdd').value.trim();if(n)act('add',{name:n})});var ai=$('cAdd');if(ai)ai.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();$('cAddB').click()}};
+ [].forEach.call(c.querySelectorAll('[data-pb]'),function(b){b.onclick=function(){act('putback',{key:b.getAttribute('data-pb')})}});
+ on('cMin',function(){c.classList.toggle('min');this.textContent=c.classList.contains('min')?'Controls':'Hide';document.body.classList.toggle('has-ctl',!c.classList.contains('min'))});
+ on('cNew',function(){var t=prompt('Start a brand-new giveaway? The board and winners reset (this one is saved). Type NEW to confirm.');if(t)act('new',{confirm:t})});
+ on('cEdit',function(){editing=true;var txt=s.prizes_edit.map(function(p){return (p.grand?'* ':'')+p.name+' | '+(p.value||'')+' | '+(p.items||[]).join(' ; ')}).join('\n');
+  c.innerHTML='<h4>Edit prizes</h4><p class="stat">One prize per line. Format: name | value | item ; item. Start the $500 line with *.</p><textarea id="cTxt"></textarea><div class="row"><button class="btn" id="cSave" type="button">Save prizes</button><button class="btn ghost" id="cCancel" type="button">Cancel</button></div><div class="err" id="cErr"></div>';
+  $('cTxt').value=txt;$('cCancel').onclick=function(){editing=false;renderCtl()};
+  $('cSave').onclick=function(){var prizes=$('cTxt').value.split('\n').map(function(l){l=l.trim();if(!l)return null;var g=l[0]==='*';if(g)l=l.slice(1).trim();var p=l.split('|');return{name:(p[0]||'').trim(),value:(p[1]||'').trim(),items:(p[2]||'').split(';').map(function(x){return x.trim()}).filter(Boolean),grand:g}}).filter(Boolean);
+   api('/admin/live-giveaway/save',{body:{prizes:prizes},admin:true}).then(function(r){adm=r;editing=false;load()}).catch(function(x){$('cErr').textContent=x.message})}})}
+
+function load(){var t0=Date.now();
+ var pub=api('/giveaway/live').then(function(s){offset=s.server_ms-Math.round((t0+Date.now())/2);state=s});
+ var ad=CONTROL?api('/admin/live-giveaway',{admin:true}).then(function(a){adm=a}).catch(function(){adm=null}):Promise.resolve();
+ return Promise.all([pub,ad]).then(render).catch(function(){$('pill').textContent='Reconnecting…'})}
+load();setInterval(load,SCREEN||CONTROL?1200:2000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
+})();
+</script>
+</body>
+</html>
