@@ -26,8 +26,21 @@ Scheduled jobs are separate one-shot commands:
 * `npm run store:worker -- shipping` — every minute; may purchase labels when the existing saved shipping settings enable this.
 * `npm run store:worker -- calls` — hourly at minute 15; existing code selects noon Eastern.
 
+* `npm run store:worker -- omnisend` — every 5 minutes; reports Glow orders to Omnisend. Does nothing until `OMNISEND_API_KEY` is set (see below).
+
 They refuse to run unless `STORE_WORKERS_ENABLED=1`. Enable only after checking settings and stopping the corresponding Netlify workers to avoid duplicate integrations. Run only one instance of each scheduled job. The existing Stripe webhook path is supported and still verifies signatures and the invoice with Stripe before marking an order paid. Verify webhook configuration after domain cutover; do not simulate real payments.
 
 ## Release checks still required
 
 Verify private PostgreSQL connectivity, initialized catalog and actual stock; owner/staff/customer sign-in; English/Spanish and affiliate links; product photos; quotes/coupons/rewards and free shipping after discounts; screenshot upload; email delivery; shipping and paid-order integration; and canonical-domain TLS/DNS. Keep Netlify and its data intact until reconciliation is complete. Existing orders must not be reset or re-invoiced during recovery.
+
+## Omnisend (email marketing)
+
+`netlify/functions/lib/omnisend.cjs` reports live Glow orders to Omnisend from the scheduled worker only; checkout code is not involved and a failure can never affect an order. Set `OMNISEND_API_KEY` privately in Sevalla (an Omnisend key limited to Events and Contacts), then add the scheduled job above. Without the key the job exits without reading or sending anything.
+
+* Sent once per order: `placed order` when it is submitted, and `paid for order` if payment is verified later. Test, Zader, canceled and expired orders are never sent. Only the order email, name, items and totals are sent: no address, phone, screenshot or payment reference.
+* It never changes anyone's email subscription status. Buyers arrive in Omnisend as non-subscribed contacts.
+* Only orders from the last 3 days are considered (`OMNISEND_SYNC_DAYS`, 1 to 30), so switching it on does not replay old history.
+* `OMNISEND_CHECKOUT_EVENTS=1` also sends `started checkout` for a checkout saved but not submitted after 30 minutes. Leave it off while the store's own bag-recovery email (Autopilot) is on, or customers get two reminders.
+* `store-next/omnisend.js` loads Omnisend's page snippet on the Glow storefront only (never Management or staff screens, never Zader, never preview addresses, and not for browsers sending Global Privacy Control). Review the privacy page wording before publishing.
+* Progress is stored in `omnisend_sync` records; a send that Omnisend rejects is recorded there with `last_error` and is not retried.
