@@ -21,7 +21,7 @@ a{color:var(--gold2)}
 .pill{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--muted);white-space:nowrap}
 .pill.live{color:#fff;background:#b3261e;border-color:#b3261e;font-weight:700}.pill.live:before{content:'';width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1s infinite}
 @keyframes blink{50%{opacity:.25}}
-h1{font:700 clamp(34px,7vw,64px)/1.02 'Cormorant Garamond',Georgia,serif;margin:6px 0 8px;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+h1{font:700 clamp(34px,7vw,64px)/1.15 'Cormorant Garamond',Georgia,serif;margin:6px 0 8px;padding-bottom:.12em;background:linear-gradient(90deg,var(--gold),var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
 .sub{color:var(--muted);font-size:16px;margin:0 0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0}
 .card h2{font:700 24px/1.1 'Cormorant Garamond',Georgia,serif;margin:0 0 10px;color:var(--gold2)}
@@ -65,7 +65,7 @@ input[type=text],input[type=email]{width:100%;padding:13px 14px;border-radius:12
 .ticker b{color:var(--gold2)}
 .reveal{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(13,11,8,.86);backdrop-filter:blur(4px)}
 .reveal.on{display:flex}
-.congrats{font:700 clamp(40px,8vw,104px)/1 'Cormorant Garamond',Georgia,serif;background:linear-gradient(90deg,var(--gold),var(--hot),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+.congrats{font:700 clamp(40px,8vw,104px)/1.25 'Cormorant Garamond',Georgia,serif;padding:.08em .12em .2em;margin-top:-.08em;max-width:100%;overflow-wrap:anywhere;background:linear-gradient(90deg,var(--gold),var(--hot),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
 .youwon{font-size:clamp(18px,3vw,30px);color:var(--ink);margin:12px 0 16px;letter-spacing:.06em}
 .drum{font-size:clamp(20px,3vw,34px);color:var(--muted);letter-spacing:.3em;animation:shake .12s infinite}
 .pz{display:none}.pz.on{display:block;animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
