@@ -467,6 +467,7 @@ body.histopen{overflow:hidden}
 .hs-p{background:var(--amberbg);color:var(--amber)}.hs-s{background:var(--okbg);color:var(--ok)}.hs-w{background:var(--bluebg);color:var(--blue)}.hs-x{background:#f1f1f1;color:#8a8a8a}
 .ho-day{font-size:13px;color:var(--muted);margin:3px 0 6px}
 .ho ul{list-style:none;margin:0;padding:0}.ho li{display:flex;gap:8px;font-size:15px;padding:2px 0}.ho .hq{color:var(--muted);min-width:28px;font-variant-numeric:tabular-nums}.ho em{font-style:normal;font-size:13px;color:var(--amber)}
+.gwp{margin:8px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,#fff2c4,#ffe7a3);color:#5a3d00;font-size:15px;font-weight:700;border:1px solid #e9c46a}.gwp b{font-weight:900}.gwp span{font-weight:700;color:var(--ok)}.gwp-c{background:#f6f1e7;border-color:var(--line);color:var(--muted);font-weight:600}
 </style>
 </head>
 <body>
@@ -1260,7 +1261,7 @@ function card(o){
   var ship=o.box_into?'<div class="ship"><span class="nolink">📦 '+(hasLabel(o)?'Shipped in the box with '+esc(o.box_into)+(o.tracking?' · '+esc(o.tracking):''):'No label or slip · goes in the box with '+esc(o.box_into)+' · its products are on that box’s slip')+'</span></div>':o.manual&&!hasLabel(o)?manualBuyBox(o):!hasLabel(o)&&canBuy(o)&&!heldAll(o)?buyBox(o):hasLabel(o)?'<div class="ship">'+(o.shipment.label_url?'<a class="lbtn" data-plabel="'+esc(o.id)+'" href="'+esc(o.shipment.label_url)+'" target="_blank" rel="noopener">🏷️ Print label</a>':'<span class="nolink">⚠️ Label file not saved · tap Send to printer to get it from Shippo</span>')+'<button class="mini" data-dl="'+esc(o.id)+'" title="Saves the label and packing slip to Downloads; the Mac helper prints both on the label printer">🖨️ Send to printer</button><span>'+esc(o.shipment.service||carrierName(o))+'</span>'+(o.tracking?'<span>'+trkLink(o.tracking)+'</span><button class="mini" data-copy="'+esc(o.tracking)+'">Copy tracking</button>':'')+'</div>':'';
   if(o.manual&&hasLabel(o))ship=ship.slice(0,-6)+manualEmailBtn(o)+'</div>';
   return '<section class="order s-'+packState(o)+(done?' done':'')+(blk?' blocked':'')+(goFirstIds[o.id]&&!done?' gofirst':'')+'" data-id="'+esc(o.id)+'"><div class="oh"><div><span class="oid">'+esc(o.id)+'</span>'+statusTag(o)+speedTag(o)+tags+'<div class="who">'+esc(c.name)+'</div>'+histBtn(o)+'<div class="addr">'+esc([c.address,c.address2,c.city,(c.state||'')+' '+(c.zip||'')].filter(Boolean).join(', '))+'</div>'+(o.replacement||o.manual?'':'<div class="sees">👀 Customer sees: <b>'+esc(custSees(o))+'</b></div>')+''+referLine(o)+'</div><div class="small">'+(o.manual?'Made':'Paid')+' '+esc(when(paidAt))+' · '+ago(paidAt)+' ago<br>'+u+' item'+(u===1?'':'s')+' total</div></div>'
-    +(o.replacement?'<div class="small">Why: '+esc(o.replacement)+'</div>':'')+(o.manual?'<div class="small">'+esc(manualWhy(o.manual))+'</div>':'')+'<ul class="items">'+rows+'</ul>'+boxFill(o)
+    +(o.replacement?'<div class="small">Why: '+esc(o.replacement)+'</div>':'')+(o.manual?'<div class="small">'+esc(manualWhy(o.manual))+'</div>':'')+prizeBanner(o)+'<ul class="items">'+rows+'</ul>'+boxFill(o)
     +relabLine(o)+shirtLine(o)+(notes.length?'<div class="note">'+notes.map(esc).join('<br>')+'</div>':'')
     +ship+printBadges(o)+'<div class="foot"><span class="state'+(done?' ok':'')+'">'+(heldAll(o)?'⏳ On hold: everything in this order is still on the way ('+esc(heldNames(o))+'). Nothing to pack yet.':done?'✅ All '+u+' in the bag. '+(o.hold&&o.hold.lines&&o.hold.lines.length?'('+esc(heldNames(o))+' ships later.) ':'')+(hasLabel(o)?'Put the label on.':'Ready for its label.'):blk?'⛔ Waiting on: '+esc(blockedItems(o).map(function(i){return i.name}).join(', ')):n+' of '+u+' checked')+'</span>'+'<span class="btns">'+(o.replacement?'':'<button data-slip="'+esc(o.id)+'" title="Print a packing slip for this box">🧾 Slip</button> ')+(n?'<button data-reset="'+esc(o.id)+'">Start over</button> ':'')+(o.manual?'<button data-sncancel="'+esc(o.id)+'" title="Cancel this shipment: voids the label in Shippo (if bought) and puts the items back in stock">Cancel shipment</button> ':'')+'<button data-skip="'+esc(o.id)+'">'+(isSkipped(o)?'Un-skip':'Skip for now')+'</button></span></div></section>';
 }
@@ -1438,6 +1439,23 @@ document.addEventListener('click',function(e){var b=e.target.closest('button');i
 });
 snBox(true);snLines();
 // ---- data -------------------------------------------------------------------
+// Live giveaway prizes in Packing Check (Jonah, 13 Dec 2026: "lets add the prizes … to the packing area on the mobile app").
+// Winners who KEPT a prize (or won the grand prize) show on their box: a product prize to put in, or store credit (nothing
+// to pack). Matched by the order they entered with, else by the same email on any open box. Read only: adding the prize
+// to the order and emailing the winner stays in Management → Giveaway → Send winners prizes.
+var gwWins=[],gwAt=0;
+function fetchGiveaway(){if(Date.now()-gwAt<60000)return;gwAt=Date.now();return fetch('/api/admin/live-giveaway',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(g){
+  gwWins=((g&&g.winners_detail)||[]).filter(function(w){return w.status==='kept'||w.status==='grand'}).map(function(w){return {n:w.n,name:w.name||'',prize:w.prize||'',order:w.order_id||'',email:String(w.email||'').trim().toLowerCase(),credit:/store credit/i.test(w.prize||''),via:w.via||''}});if(lastLoad)render()}).catch(function(){})}
+function prizeOwner(w){var direct=w.order&&orders.find(function(o){return o.id===w.order});if(direct)return direct.box_into?(orders.find(function(o){return o.id===direct.box_into})||direct):direct;
+  var main=w.order&&all.find(function(o){return o.id===w.order});if(main&&main.box_into){var m=orders.find(function(o){return o.id===main.box_into});if(m)return m}
+  var em=w.email||(main?custKey(main):'');if(!em)return null;return orders.find(function(o){return !o.box_into&&custKey(o)===em})||null}
+function prizeBanner(o){if(!gwWins.length||o.box_into||o.replacement)return '';var mine=gwWins.filter(function(w){var p=prizeOwner(w);return p&&p.id===o.id});if(!mine.length)return '';
+  var have=(o.giveaway_prizes||[]).map(function(g){return String(g.name||'').toLowerCase()});
+  return mine.map(function(w){var on=have.some(function(h){return h&&w.prize.toLowerCase().indexOf(h.split(' · ')[0])>=0});
+    return w.credit?'<div class="gwp gwp-c">🏆 Giveaway: won <b>'+esc(w.prize)+'</b> · nothing to pack</div>':'<div class="gwp">🎁 GIVEAWAY PRIZE · put in this box: <b>'+esc(w.prize)+'</b>'+(on?' <span>✓ on the order</span>':'')+'</div>'}).join('')}
+// A Glow Admin notification tapped while Packing Check is open: go where it points (13 Dec 2026, see admin-sw.js).
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',function(e){var d=e.data||{};if(d.type==='glow-open'&&typeof d.url==='string'&&/^\/store-next\//.test(d.url)&&d.url.indexOf('//')!==0){var u=d.url;if(u.split('#')[0]===location.pathname+location.search&&u.indexOf('#')>=0){location.hash=u.slice(u.indexOf('#'));if(u.slice(u.indexOf('#'))==='#day'){dayOpen='dayToggle';render()}var el=document.getElementById(u.slice(u.indexOf('#')+1));if(el)el.scrollIntoView({block:'start',behavior:'smooth'})}else location.href=u}});
+if('serviceWorker' in navigator&&navigator.serviceWorker.startMessages)try{navigator.serviceWorker.startMessages()}catch(e){}
 function fetchOrders(quiet){
   var out=document.getElementById('out');
   return fetch('/api/admin/data',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){
@@ -1446,7 +1464,7 @@ function fetchOrders(quiet){
     return r.json();
   }).then(function(d){
     var before={};orders.forEach(function(o){before[o.id]=1});var hadData=lastLoad>0;
-    all=d.orders||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
+    fetchGiveaway();all=d.orders||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
     zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);setTimeout(noScanRefresh,1500);buildOrders();setTimeout(repTrackRefresh,2500);
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];

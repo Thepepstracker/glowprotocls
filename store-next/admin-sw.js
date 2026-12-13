@@ -16,13 +16,22 @@ self.addEventListener('push', e => {
     });
   })());
 });
+// Tap a notification → the exact place in the app it is about (Jonah, 13 Dec 2026). An open app gets the link and moves
+// there itself (no reload, works when only the #part differs). With no app open, the app opens on that link; pages outside
+// the app (Packing Check, Live) open through /store-next/admin?go=… so they stay inside the home-screen app.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = new URL(e.notification.data?.url || '/store-next/admin', self.location.origin).href;
+  const t = new URL(e.notification.data?.url || '/store-next/admin', self.location.origin);
+  const path = t.origin === self.location.origin ? t.pathname + t.search + t.hash : '/store-next/admin';
+  const inApp = path.startsWith('/store-next/admin');
+  const openUrl = new URL(inApp ? path : '/store-next/admin?go=' + encodeURIComponent(path), self.location.origin).href;
   e.waitUntil((async () => {
     const all = await self.clients.matchAll({type: 'window', includeUncontrolled: true});
-    for (const c of all) { if (c.url.includes('/store-next/admin') && 'focus' in c) { await c.focus(); if ('navigate' in c) return c.navigate(url); return; } }
-    return self.clients.openWindow(url);
+    const mine = all.filter(c => new URL(c.url).origin === self.location.origin);
+    const c = mine.find(x => x.url.includes('/store-next/admin')) || mine.find(x => x.url.includes('/store-next/packing.html'));
+    if (c) { try { await c.focus(); } catch {} c.postMessage({type: 'glow-open', url: path}); return; }
+    if (mine[0] && 'navigate' in mine[0]) { try { await mine[0].focus(); return await mine[0].navigate(openUrl); } catch {} }
+    return self.clients.openWindow(openUrl);
   })());
 });
 // No signal: show a simple page with a Try again button instead of the browser's error.
