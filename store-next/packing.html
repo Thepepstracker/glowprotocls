@@ -856,7 +856,7 @@ var GIFT_CARD={christmas:{title:'Merry Christmas',wish:'Wishing you a merry Chri
 // orders"). The main box's slip lists every product from the orders that go in its box (same product added together), and
 // those orders never print a slip of their own. Giveaway prizes added with the Giveaway winner tool are marked on the slip.
 function boxed(o){var others=[];if(o.box_items){others=[{id:'',items:o.box_items,giveaway_prizes:o.box_gp||[]}]}
-  else if((o.box_orders||[]).length&&typeof orders!=='undefined'&&orders){orders.forEach(function(x){if(x.box_into===o.id)others.push(x)})}
+  else if((o.box_orders||[]).length){var pool=(typeof all!=='undefined'&&all&&all.length)?all:(typeof orders!=='undefined'&&orders?orders:[]);pool.forEach(function(x){if(x.box_into===o.id)others.push(x)})}
   var gp=(o.giveaway_prizes||[]).slice(),ids=[o.id];others.forEach(function(x){(x.giveaway_prizes||[]).forEach(function(g){gp.push(g)})});
   (o.box_ids||[]).forEach(function(id){if(ids.indexOf(id)<0)ids.push(id)});others.forEach(function(x){if(x.id&&ids.indexOf(x.id)<0)ids.push(x.id)});
   if(!others.length)return gp.length===(o.giveaway_prizes||[]).length&&ids.length===1?o:Object.assign({},o,{giveaway_prizes:gp,box_ids:ids});
@@ -1112,11 +1112,18 @@ function custHistory(o){var k=custKey(o);if(!k)return{n:1,spent:0,orders:1};var 
 function histOrders(o){var k=custKey(o);if(!k)return[o];return all.filter(function(x){return x.is_test!==true&&custKey(x)===k}).sort(function(a,b){return (b.created||0)-(a.created||0)})}
 function histBtn(o){if(o.replacement||o.manual||!custKey(o))return '';var n=histOrders(o).length;return '<button class="histbtn" data-hist="'+esc(o.id)+'">🛍️ Their orders'+(n>1?' · '+n:'')+'</button>'}
 var HIST_ST={awaiting_payment:['Not paid','w'],order_received:['Waiting on payment','w'],payment_submitted:['Checking payment','w'],paid:['Paid · to pack','p'],shipped:['Shipped','s'],canceled:['Canceled','x'],expired:['Never paid','x'],refunded:['Refunded','x']};
+// Where the box really is (13 Dec 2026, mrsjdrennan: four orders read "Shipped" with only a label made). A box that goes in
+// another order's box follows that box.
+function histState(x){var m=x.box_into?(all.find(function(y){return y.id===x.box_into})||x):x;
+  if(!['paid','shipped'].includes(m.status))return HIST_ST[x.status]||[x.status||'',''];
+  var t=m.track||{},dl=m.delivery||{};if(t.state==='delivered'||dl.delivered)return ['Delivered','s'];if(t.first_scan_at||t.state==='in_transit'||dl.first_scan_at)return ['On the way','s'];
+  if(m.status==='shipped'&&carrierName(m)==='USPS'&&m.packed&&(m.packed.at||0)<nowS()-2*86400)return ['Shipped','s'];
+  if(m.packed&&m.packed.at)return ['Packed · waiting on UPS','w'];return [m.status==='paid'&&!hasLabel(m)?'Paid · to pack':'Label made · to pack','p']}
 function histDay(t){return t?new Date(t*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):''}
 function openHist(id){var o=all.find(function(x){return x.id===id})||orders.find(function(x){return x.id===id});if(!o)return;
   var list=histOrders(o),c=o.customer||{},box={};box[o.id]=1;(o.box_orders||[]).forEach(function(b){box[b]=1});if(o.box_into){box[o.box_into]=1;all.forEach(function(x){if(x.box_into===o.box_into)box[x.id]=1})}
   var paid=list.filter(paidOrder),spent=paid.reduce(function(a,x){return a+(x.total||0)},0);
-  var rows=list.map(function(x){var st=HIST_ST[x.status]||[x.status||'',''];var gp={};(x.giveaway_prizes||[]).forEach(function(g){gp[Number(g.id)]=1});
+  var rows=list.map(function(x){var st=histState(x);var gp={};(x.giveaway_prizes||[]).forEach(function(g){gp[Number(g.id)]=1});
     var its=(x.items||[]).map(function(i){var free=gp[Number(i.id)]&&(i.amount===0||i.price===0);return '<li><span class="hq">'+(i.quantity||1)+'×</span><span>'+esc(i.name)+(free?' <em>🎁 giveaway</em>':'')+'</span></li>'}).join('');
     return '<div class="ho'+(box[x.id]?' here':'')+'"><div class="ho-top"><b>'+esc(x.id)+'</b><span class="hs hs-'+st[1]+'">'+esc(st[0])+'</span><span class="ho-amt">'+money(x.total)+'</span></div>'
       +'<div class="ho-day">'+esc(histDay(x.paid||x.created))+(box[x.id]?' · <b>In this box</b>':'')+'</div>'+(its?'<ul>'+its+'</ul>':'')+'</div>'}).join('');
@@ -1240,8 +1247,9 @@ function rowsFor(o){var t=ticks(o);return (o.items||[]).map(function(i,idx){
   }).join('')}
 // One box (Jonah, 12 Dec 2026: "so that we know from the others what they have and we can fill"): the main box card lists
 // every order that goes in it, with its products and taps, right under its own products.
-function boxFill(o){var ids=o.box_orders||[];if(!ids.length||typeof orders==='undefined'||!orders)return '';
-  return ids.map(function(id){var x=orders.find(function(y){return y.id===id});if(!x||x.box_into!==o.id)return '';
+// The box orders are marked shipped on the main label, so they are not in the packing list: look in every order (13 Dec 2026, mrsjdrennan).
+function boxFill(o){var ids=o.box_orders||[];if(!ids.length)return '';
+  return ids.map(function(id){var x=all.find(function(y){return y.id===id})||orders.find(function(y){return y.id===id});if(!x||x.box_into!==o.id)return '';
     return '<div class="boxfill"><div class="boxfill-h">📦 ALSO IN THIS BOX · from '+esc(x.id)+'</div><ul class="items">'+rowsFor(x)+'</ul></div>'}).join('')}
 function card(o){
   var t=ticks(o),c=o.customer||{},done=isDone(o),blk=isBlocked(o),brand=o.brand==='zader'?'<span class="tag z">ZADER</span>':'';
@@ -1772,7 +1780,7 @@ document.addEventListener('input',function(e){var t=e.target;if(t&&t.dataset&&t.
 document.addEventListener('change',function(e){var t=e.target;if(t&&t.matches&&t.matches('select[data-svc]')){svcChoice[t.dataset.svc]=t.value;if(priceStops[t.dataset.svc]&&priceStops[t.dataset.svc].svc!==t.value){delete priceStops[t.dataset.svc];render()}}});
 document.addEventListener('click',function(e){
   var b=e.target.closest('button');if(!b)return;lastKey=Date.now();
-  if(b.dataset.o){var o=orders.find(function(x){return x.id===b.dataset.o});if(!o)return;var on=b.getAttribute('aria-pressed')!=='true';var was=isDone(o);freezeNow();setTick(o,b.dataset.k,on);if(on)history.push({id:o.id,k:b.dataset.k});if(isDone(o)){justDone[o.id]=1;if(!was)celebrate(o)}b.blur();buildPools();render();return}
+  if(b.dataset.o){var o=orders.find(function(x){return x.id===b.dataset.o})||all.find(function(x){return x.id===b.dataset.o});if(!o)return;var on=b.getAttribute('aria-pressed')!=='true';var was=isDone(o);freezeNow();setTick(o,b.dataset.k,on);if(on)history.push({id:o.id,k:b.dataset.k});if(isDone(o)){justDone[o.id]=1;if(!was)celebrate(o)}b.blur();buildPools();render();return}
   if(b.dataset.buyall){buyAll();return}
   if(b.dataset.buyretry){buyAll(true);return}
   if(b.dataset.buyalldismiss){buyAllLast=null;render();return}
