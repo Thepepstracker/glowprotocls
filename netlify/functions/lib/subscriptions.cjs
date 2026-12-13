@@ -21,7 +21,7 @@ const SLOT_MAX_CENTS=6500,CHARGE_DAYS_BEFORE=2,REMIND_DAYS_BEFORE_CHARGE=3,FAIR_
 // A declined box waits this long for a new card, then it is skipped and its items go back into stock (Jonah, 8 Nov 2026).
 const AUTO_SKIP_DAYS=5;
 // The Subscribe & save terms customers tick at checkout (terms.html#subscribe-and-save). Change the date when the terms change.
-const TERMS_VERSION='2026-11-08';
+const TERMS_VERSION='2026-12-13'; // 13 Dec 2026: one subscription at a time, 90-day wait after canceling before the 2nd package
 const TIERS=[
  {id:'T1',level:1,name:'Tier 1',slots:1,price:3399,free_shipping:false,points:2,early_access:false,packed_first:false,bonus_every:0},
  {id:'T2',level:2,name:'Tier 2',slots:2,price:6499,free_shipping:false,points:2,early_access:false,packed_first:false,bonus_every:0},
@@ -157,7 +157,7 @@ async function checkCard(id){const x=await transaction(s=>s.get('subscriptions',
  if(sess.status!=='complete'||sess.setup_intent?.status!=='succeeded'||!sess.setup_intent?.payment_method)return publicSub(x);
  const pm=sess.setup_intent.payment_method,pmId=typeof pm==='string'?pm:pm.id,detail=typeof pm==='string'?await st('/payment_methods/'+encodeURIComponent(pmId)):pm;
  await st('/customers/'+encodeURIComponent(x.stripe_customer),{method:'POST',body:{invoice_settings:{default_payment_method:pmId}}});
- return transaction(async s=>{const y=await s.get('subscriptions',x.id);if(y.status!=='needs_card')return publicSub(y);y.payment_method=pmId;y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||''};y.status='active';y.card_saved_at=now();if(chargeDate(y)<todayET())setShip(y,nextFrom(todayET(),y.every,todayET()));y.problem='';delete y.card_session;await s.put('subscriptions',y.id,y);return publicSub(y)})}
+ return transaction(async s=>{const y=await s.get('subscriptions',x.id);if(y.status!=='needs_card')return publicSub(y);y.payment_method=pmId;y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||'',...(detail?.card?.fingerprint?{fingerprint:detail.card.fingerprint}:{})};y.status='active';y.card_saved_at=now();if(chargeDate(y)<todayET())setShip(y,nextFrom(todayET(),y.every,todayET()));y.problem='';delete y.card_session;await s.put('subscriptions',y.id,y);return publicSub(y)})}
 // Changes (staff, or the customer through customerUpdate): how often, pause / resume, cancel, skip the next one,
 // move the next ship date, new items, new card link, check card.
 // Why customers cancel (optional, asked once on the cancel screen). Keys are stored; labels are shown.
@@ -252,7 +252,7 @@ async function checkCardUpdate(id){const x=await transaction(s=>s.get('subscript
  if((sess.metadata?.subscription_id&&sess.metadata.subscription_id!==x.id)||(sess.customer&&(typeof sess.customer==='string'?sess.customer:sess.customer.id)!==x.stripe_customer)){await clear();return{status:'mismatch'}}
  const detail=typeof pm==='object'&&pm.card?pm:await st('/payment_methods/'+encodeURIComponent(pmId));
  await st('/customers/'+encodeURIComponent(x.stripe_customer),{method:'POST',body:{invoice_settings:{default_payment_method:pmId}}});
- const saved=await transaction(async s=>{const y=await s.get('subscriptions',x.id);if(!y||y.card_update?.id!==x.card_update.id)return false;y.payment_method=pmId;y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||''};y.card_saved_at=now();y.card_updates=(y.card_updates||0)+1;delete y.card_update;if(/No saved card|not paid|declined/i.test(y.problem||'')&&!y.payment_issue)y.problem='';await s.put('subscriptions',y.id,y);return true});
+ const saved=await transaction(async s=>{const y=await s.get('subscriptions',x.id);if(!y||y.card_update?.id!==x.card_update.id)return false;y.payment_method=pmId;y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||'',...(detail?.card?.fingerprint?{fingerprint:detail.card.fingerprint}:{})};y.card_saved_at=now();y.card_updates=(y.card_updates||0)+1;delete y.card_update;if(/No saved card|not paid|declined/i.test(y.problem||'')&&!y.payment_issue)y.problem='';await s.put('subscriptions',y.id,y);return true});
  if(!saved)return{status:'none'};
  const retry=await retryFailed(x.id);return{status:'saved',retry}}
 async function queueDeclined(s,x,o,skip,n){const emails=require('./store-email.cjs'),c=declinedEmail({name:x.customer?.name,card:x.card,items:o.items,amount_cents:o.total,skip_date:skip});
@@ -278,12 +278,37 @@ const COPY={
  checkout_failed:'We could not open the secure card page. Nothing was charged. Please try again.',
  agree:'Please check the box to agree to the Subscribe & save terms.',
  pending:'Your first payment is still being confirmed. Refresh in a minute.',
- paid_late:'Your payment arrived after this checkout had closed. We will contact you to sort it out. Please do not pay again.'
+ paid_late:'Your payment arrived after this checkout had closed. We will contact you to sort it out. Please do not pay again.',
+ one_at_a_time:'You already have a Subscribe & save. You can change its products, tier or schedule under My account → Subscriptions. You can still check out normally any time.',
+ cooldown:d=>'A subscription canceled before its 2nd package can be restarted 90 days later, on '+d+'. You can still check out normally any time.'
 };
-async function customerQuote(s,h,brand,body){const closed=await offerOpen(s,brand),core=require('./store-core.cjs');
+// No gaps in Subscribe & save (Jonah, 13 Dec 2026: "we need no gaps in our subscribe and save"). Judy Hartman started 23
+// subscriptions in a month and canceled 10 of them right after the first box, keeping the 15% off and free shipping each time.
+//  1) One subscription per person at a time (active, paused or waiting for a card).
+//  2) A subscription canceled by the customer before its 2nd box was PAID blocks a new one for COOLDOWN_DAYS.
+// "Person" = the same account, email, delivery address or saved card (card fingerprints are saved from 13 Dec 2026), so a
+// second account at the same door does not get around it. Staff can still start one for a customer from an order.
+const COOLDOWN_DAYS=90;
+const nrm=v=>String(v||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const doorOf=c=>{const a=nrm(c?.address),z=String(c?.zip||'').replace(/\D/g,'').slice(0,5);return a&&z?a+'|'+nrm(c?.address2)+'|'+z:''};
+function samePerson(x,who){if(!x||!who)return false;if(who.id&&x.customer_id===who.id)return true;const e=String(x.customer?.email||'').trim().toLowerCase();
+ if(who.email&&e&&e===who.email)return true;if(who.door&&doorOf(x.customer)===who.door)return true;return !!(who.card&&x.card?.fingerprint&&x.card.fingerprint===who.card)}
+const boxPaid=o=>!!o&&(o.paid||0)>0&&!['canceled','expired','refunded'].includes(o.status);
+function paidBoxes(x,byOrder){return (x.source_order&&boxPaid(byOrder.get(x.source_order))?1:0)+(x.orders||[]).filter(id=>id!==x.source_order&&boxPaid(byOrder.get(id))).length}
+function earlyCancel(x,byOrder){if(x.status!=='canceled'||x.canceled_by==='staff'||!x.canceled_at||x.cooldown_waived)return false;const n=paidBoxes(x,byOrder);return n>=1&&n<2}
+function dateText(t){return new Date(t*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'long',day:'numeric',year:'numeric'})}
+function startBlock(subs,orders,who,t=now(),skip=''){
+ for(const x of subs)if(x.id!==skip&&['active','paused','needs_card'].includes(x.status)&&samePerson(x,who))return{kind:'one',id:x.id,message:COPY.one_at_a_time};
+ const byOrder=new Map((orders||[]).map(o=>[o.id,o]));let last=0,lastId='';
+ for(const x of subs)if(x.id!==skip&&samePerson(x,who)&&earlyCancel(x,byOrder)&&x.canceled_at>last){last=x.canceled_at;lastId=x.id}
+ const until=last+COOLDOWN_DAYS*86400;return last&&t<until?{kind:'cooldown',id:lastId,until,message:COPY.cooldown(dateText(until))}:null}
+async function blockFor(s,who,skip){return startBlock(await s.list('subscriptions'),await (s.listLite?s.listLite('orders'):s.list('orders')),who,now(),skip)}
+const whoOf=(a,c)=>({id:a?.id||'',email:String(a?.email||c?.email||'').trim().toLowerCase(),door:doorOf(c||a?.ship_to||null)});
+async function customerQuote(s,h,brand,body){const core=require('./store-core.cjs'),me=await require('./customer-accounts.cjs').session(s,h);let closed=await offerOpen(s,brand),blocked=false;
+ if(!closed&&me){const b=await blockFor(s,whoOf(me,null));if(b){closed=b.message;blocked=b.kind}}
  const r=await core.subscriptionQuote(s,{items:body.items,h,brand,deliveryNumber:1});
  const veterans=r.ok&&!closed?await require('./veterans-day.cjs').view(s,brand,r.order.subtotal-r.order.discount):null;
- return{available:!closed,reason:closed,signed_in:!!await require('./customer-accounts.cjs').session(s,h),every:CUSTOMER_EVERY.map(k=>({id:k,label:EVERY[k].label})),tiers:TIERS.map(publicTier),...r,veterans}}
+ return{available:!closed,reason:closed,blocked,signed_in:!!me,every:CUSTOMER_EVERY.map(k=>({id:k,label:EVERY[k].label})),tiers:TIERS.map(publicTier),...r,veterans}}
 // Bag → "Subscribe & save": makes the first order (tier price) and a subscription waiting for its first payment,
 // then opens Stripe Checkout for exactly the order total. The card is saved on Stripe for the repeat boxes.
 async function startCheckout(h,body,brand){
@@ -292,7 +317,9 @@ async function startCheckout(h,body,brand){
  if(body.agree!==true)bad(COPY.agree);
  const key=String(body.idempotency_key||'').slice(0,100);if(key.length<8)bad('Refresh the page and try again.');
  const prior=await transaction(async s=>{const a=await accounts.session(s,h);if(!a)bad(COPY.sign_in,401);const done=await s.get('idempotency','subscribe-'+key);if(done){const x=await s.get('subscriptions',done.id);if(x&&owns(x,a)&&x.status==='pending_first_payment'&&x.checkout?.url&&(x.checkout.expires||0)>now()+300)return{again:{id:x.id,url:x.checkout.url}};bad('This subscription was already started. Check your account.',409)}
-  const closed=await offerOpen(s,brand);if(closed)bad(closed,503);return{a,old:(await s.list('subscriptions')).filter(x=>x.status==='pending_first_payment'&&owns(x,a)).map(x=>x.id)}});
+  const closed=await offerOpen(s,brand);if(closed)bad(closed,503);
+  const blk=await blockFor(s,whoOf(a,body.customer));if(blk)bad(blk.message,409);
+  return{a,old:(await s.list('subscriptions')).filter(x=>x.status==='pending_first_payment'&&owns(x,a)).map(x=>x.id)}});
  if(prior.again)return prior.again;
  for(const id of prior.old){try{await settleFirst(id,{close:true})}catch{}} // an earlier unfinished checkout gives its items back first
  const made=await transaction(async s=>{const a=await accounts.session(s,h);if(!a)bad(COPY.sign_in,401);if(await s.get('idempotency','subscribe-'+key))bad('This subscription was already started. Check your account.',409);
@@ -336,7 +363,11 @@ async function settleFirst(id,{close=false}={}){
  const jobs=await transaction(async s=>{const y=await s.get('subscriptions',x.id),c=await s.get('orders',x.first_order);if(!y||y.status!=='pending_first_payment')return[];
   if(c.status!=='order_received'){y.problem=COPY.paid_late+' (order '+c.id+' is '+c.status+'; Stripe '+pi.id+')';await s.put('subscriptions',y.id,y);return[]}
   const out=await core.subscriptionCheckoutPaid(s,c,pi,sess);
-  const today=todayET();y.status='active';y.payment_method=pmId||'';y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||''};y.card_saved_at=now();y.first_paid_at=now();y.deliveries=1;y.t5_run=c.subscription_tier==='T5'?1:0;y.orders=[c.id];setShip(y,nextFrom(today,y.every,today));y.problem='';delete y.checkout_url;y.checkout={id:x.checkout.id,expires:0};
+  const today=todayET();y.status='active';y.payment_method=pmId||'';y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||'',...(detail?.card?.fingerprint?{fingerprint:detail.card.fingerprint}:{})};y.card_saved_at=now();y.first_paid_at=now();y.deliveries=1;y.t5_run=c.subscription_tier==='T5'?1:0;y.orders=[c.id];setShip(y,nextFrom(today,y.every,today));y.problem='';delete y.checkout_url;y.checkout={id:x.checkout.id,expires:0};
+  // Same card as a person who is blocked (another account): the payment is already in, so it starts, but the team is told
+  // and it shows under Needs attention (refunds and cancels stay the owner's call).
+  if(y.card.fingerprint){const blk=await blockFor(s,{card:y.card.fingerprint},y.id);if(blk){y.problem='Same card as '+blk.id+' ('+(blk.kind==='one'?'already has a subscription':'canceled before its 2nd box, blocked until '+dateText(blk.until))+'). Check before the next charge.';
+   out.push(...await staffAlert(s,{id:'sub-samecard-'+y.id,brand:y.brand,subject:'Subscription started with a blocked card · '+(y.customer?.name||y.id)+' · '+y.id,lines:[y.problem,'First box: '+c.id+'.']}))}}
   await s.put('subscriptions',y.id,y);out.push(await queueWelcome(s,y,c));return out.filter(Boolean)});
  for(const j of jobs)await emails.safeDispatch(j);
  const y=await transaction(s=>s.get('subscriptions',x.id));return{status:y.status==='active'?'active':y.status,sub:publicSub(y)}}
@@ -366,7 +397,7 @@ async function clearFirst(id){
   let jobs=[];
   if(c.status==='order_received'){jobs=await core.subscriptionCheckoutPaid(s,c,pi,sess)}
   else{if(c.verified_payment_cents!=null)c.verified_payment_cents=paid;c.balance_due_cents=Math.max(0,price-paid);c.refund_due_cents=Math.max(0,paid-price);c.revision=(c.revision||0)+1;c.updated=now();await s.put('orders',c.id,c)}
-  const today=todayET();y.status='active';y.payment_method=pmId||'';y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||''};y.card_saved_at=now();y.first_paid_at=now();y.deliveries=1;y.t5_run=c.subscription_tier==='T5'?1:0;y.orders=[c.id];setShip(y,nextFrom(today,y.every,today));y.problem='';y.cleared_at=now();delete y.checkout_url;y.checkout={id:x.checkout.id,expires:0};
+  const today=todayET();y.status='active';y.payment_method=pmId||'';y.card={brand:detail?.card?.brand||'card',last4:detail?.card?.last4||'',...(detail?.card?.fingerprint?{fingerprint:detail.card.fingerprint}:{})};y.card_saved_at=now();y.first_paid_at=now();y.deliveries=1;y.t5_run=c.subscription_tier==='T5'?1:0;y.orders=[c.id];setShip(y,nextFrom(today,y.every,today));y.problem='';y.cleared_at=now();delete y.checkout_url;y.checkout={id:x.checkout.id,expires:0};
   await s.put('subscriptions',y.id,y);return{y,jobs,order:{id:c.id,status:c.status,total:c.total}}});
  return{status:'active',sub:publicSub(r.y),order:r.order,source_order:x.first_order}}
 async function skipStale(ts){const core=require('./store-core.cjs');
@@ -483,7 +514,7 @@ async function run(limit=10,t=Date.now()){
  try{out.reminded=(await remind(20,t)).sent||0}catch{}
  return out;
 }
-module.exports={sameDoor,CANCEL_REASONS,TERMS_VERSION,EVERY,CUSTOMER_EVERY,DISCOUNT_PCT,TIERS,SLOT_MAX_CENTS,MAX_SLOTS,CHARGE_DAYS_BEFORE,REMIND_DAYS_BEFORE_CHARGE,FAIR_PCT,COPY,
+module.exports={startBlock,doorOf,COOLDOWN_DAYS,sameDoor,CANCEL_REASONS,TERMS_VERSION,EVERY,CUSTOMER_EVERY,DISCOUNT_PCT,TIERS,SLOT_MAX_CENTS,MAX_SLOTS,CHARGE_DAYS_BEFORE,REMIND_DAYS_BEFORE_CHARGE,FAIR_PCT,COPY,
  slotsOf,slotsFor,tierFor,tierById,priceFor,bonusDelivery,shippingFor,publicTier,addInterval,addDays,todayET,shipDate,chargeDate,deliveriesDone,
  list,create,update,cardLink,checkCard,charge,run,remind,publicSub,owns,offerOpen,customerRoute,startCheckout,settleFirst,checkoutBody,reminderEmail,welcomeEmail,
  stats,pricingOf,productsOf,PER_MONTH,AUTO_SKIP_DAYS,ADDON_MAX_LINES,ADDON_MAX_QTY,addonsPrice,subLinePrice,cardUpdateLink,checkCardUpdate,retryFailed,skipStale,declinedEmail,canceledEmail,customerView};

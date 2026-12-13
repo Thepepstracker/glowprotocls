@@ -448,6 +448,25 @@ body.clean .order.done .oh .who{display:inline;margin-left:8px}
 .needs h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0 8px;color:#7a5b00}
 .needs details{font-size:14px;color:#444;margin:4px 0 0}.needs details li{margin:2px 0}
 @media (max-width:640px){.needs .q{grid-template-columns:1fr}.needs .q .a{justify-content:flex-start}}
+.boxfill{margin-top:10px;border:2px dashed #b88a2e;border-radius:12px;padding:8px 10px;background:#fffaf0}.boxfill-h{font-weight:800;font-size:13px;letter-spacing:.04em;color:#8a5a00;margin-bottom:4px}
+.histbtn{margin-top:6px;padding:6px 12px;font-size:14px;font-weight:600;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.hist{position:fixed;inset:0;z-index:50;background:rgba(20,18,14,.45);display:none;align-items:flex-end;justify-content:center}.hist.on{display:flex}
+body.histopen{overflow:hidden}
+.hist-in{background:#fff;width:100%;max-width:560px;max-height:92vh;border-radius:22px 22px 0 0;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.18);padding-bottom:env(safe-area-inset-bottom)}
+@media(min-width:700px){.hist{align-items:center}.hist-in{border-radius:22px;max-height:86vh}}
+.hist-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 20px 8px}
+.hist-name{font-size:22px;font-weight:800;letter-spacing:-.01em}.hist-sub{color:var(--muted);font-size:14px;margin-top:2px}
+.hist-x{border:0;background:#f2eee6;border-radius:999px;width:38px;height:38px;padding:0;font-size:16px;flex:none}
+.hist-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 20px 14px;border-bottom:1px solid var(--line)}
+.hist-sum div{background:#faf8f3;border-radius:14px;padding:10px 6px;text-align:center}.hist-sum b{display:block;font-size:19px}.hist-sum span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.hist-list{overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 20px 20px}
+.ho{padding:14px 0;border-bottom:1px solid #efe9de}.ho:last-child{border-bottom:0}
+.ho.here{background:#fffaf0;margin:6px -12px;padding:14px 12px;border-radius:14px;border:0}
+.ho-top{display:flex;align-items:center;gap:8px}.ho-top b{font-size:15px}.ho-amt{margin-left:auto;font-weight:700}
+.hs{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;background:#f2eee6;color:var(--muted)}
+.hs-p{background:var(--amberbg);color:var(--amber)}.hs-s{background:var(--okbg);color:var(--ok)}.hs-w{background:var(--bluebg);color:var(--blue)}.hs-x{background:#f1f1f1;color:#8a8a8a}
+.ho-day{font-size:13px;color:var(--muted);margin:3px 0 6px}
+.ho ul{list-style:none;margin:0;padding:0}.ho li{display:flex;gap:8px;font-size:15px;padding:2px 0}.ho .hq{color:var(--muted);min-width:28px;font-variant-numeric:tabular-nums}.ho em{font-style:normal;font-size:13px;color:var(--amber)}
 </style>
 </head>
 <body>
@@ -833,6 +852,17 @@ var GIFT_CARD={christmas:{title:'Merry Christmas',wish:'Wishing you a merry Chri
   birthday:{title:'Happy Birthday',wish:'Wishing you the happiest birthday and a glowing year ahead.',orn:GIFT_ROW('spark','cake')},
   other:{title:'A gift for you',wish:'Someone was thinking of you. Enjoy every bit of it.',orn:GIFT_ROW('spark','gift')}};
 // 4x6 packing slip for the thermal label printer: black only, big type, every line checkable.
+// One box, one slip (Jonah, 12 Dec 2026: "one shipping label and one packing slip with every item they bought from the other
+// orders"). The main box's slip lists every product from the orders that go in its box (same product added together), and
+// those orders never print a slip of their own. Giveaway prizes added with the Giveaway winner tool are marked on the slip.
+function boxed(o){var others=[];if(o.box_items){others=[{id:'',items:o.box_items,giveaway_prizes:o.box_gp||[]}]}
+  else if((o.box_orders||[]).length&&typeof orders!=='undefined'&&orders){orders.forEach(function(x){if(x.box_into===o.id)others.push(x)})}
+  var gp=(o.giveaway_prizes||[]).slice(),ids=[o.id];others.forEach(function(x){(x.giveaway_prizes||[]).forEach(function(g){gp.push(g)})});
+  (o.box_ids||[]).forEach(function(id){if(ids.indexOf(id)<0)ids.push(id)});others.forEach(function(x){if(x.id&&ids.indexOf(x.id)<0)ids.push(x.id)});
+  if(!others.length)return gp.length===(o.giveaway_prizes||[]).length&&ids.length===1?o:Object.assign({},o,{giveaway_prizes:gp,box_ids:ids});
+  var by={},items=[];(o.items||[]).concat([].concat.apply([],others.map(function(x){return x.items||[]}))).forEach(function(i){var k=i.id+'|'+((i.amount===0||i.price===0)?'free':'paid');if(by[k]){by[k].quantity=(Number(by[k].quantity)||0)+(Number(i.quantity)||0)}else{by[k]=Object.assign({},i);items.push(by[k])}});
+  return Object.assign({},o,{items:items,giveaway_prizes:gp,box_ids:ids})}
+function giveawayLine(o,i){var gp=o.giveaway_prizes||[];if(!gp.length||!(i.amount===0||i.price===0))return false;for(var k=0;k<gp.length;k++)if(Number(gp[k].id)===Number(i.id))return true;return false}
 function slipHTML(list){
   var CSS='@page{size:4in 6in;margin:.16in}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;font-family:Arial,Helvetica,sans-serif;font-weight:700;color:#000;text-rendering:geometricPrecision}'
    +'.slip{height:5.66in;display:flex;flex-direction:column;page-break-after:always;overflow:hidden}.slip>*{flex-shrink:0}.slip:last-child{page-break-after:auto}'
@@ -871,12 +901,12 @@ function slipHTML(list){
    +'.t4 .ins{display:none}.t4 td{padding:1px 2px}.t4 .pn{font-size:10.5px}.t4 .q{font-size:11px}.t4 .tk .qr{flex-basis:.88in}.t4 .tt p{display:none}'
    // The site's seasonal edge function adds decorations before the first closing body tag it sees; slips must stay one clean 4x6 page.
    +'.glow-season-corner,[class*=season-],[class*=glow-season]{display:none!important}';
-  var slips=list.map(function(o){
+  var slips=list.filter(function(o){return o&&!o.box_into}).map(boxed).map(function(o){
     var c=o.customer||{},z=o.brand==='zader',site=z?'zaderhealth.com':'glowglps.com',mail=z?'':'support@glowglps.com',gift=o.gift||null,shipName=gift&&gift.to_name||c.name||'',first=String(shipName).trim().split(/\s+/)[0]||'friend',u=units(o);
     // Packing slip lines A→Z by product name (Jonah, 24 Nov 2026: "from now on put the packing slip in alphabetical order").
     var items=(o.items||[]).slice().sort(function(x,y){return String(x.name||'').localeCompare(String(y.name||''),'en',{numeric:true,sensitivity:'base'})}),many=items.length>7;
     var rows=items.map(function(i){var parts=String(i.name||'').split(' · '),nm=parts.shift(),det=parts.join(' · ');
-      var ins=insideText(i),hq=heldQ(o,i);return '<tr><td class="bx"><i></i></td><td class="q">'+esc(i.quantity)+'×</td><td class="pn">'+esc(nm)+(ins?'<span class="ins">'+esc(ins)+'</span>':'')+(hq?'<span class="ins">'+(hq>=i.quantity?'COMING SEPARATELY':hq+' COMING SEPARATELY')+'</span>':'')+'</td><td class="pd">'+esc(det)+'</td></tr>'}).join('');
+      var ins=insideText(i),hq=heldQ(o,i),gw=giveawayLine(o,i);return '<tr><td class="bx"><i></i></td><td class="q">'+esc(i.quantity)+'×</td><td class="pn">'+esc(nm)+(gw?'<span class="ins">🎁 GIVEAWAY WIN · FREE</span>':'')+(ins?'<span class="ins">'+esc(ins)+'</span>':'')+(hq?'<span class="ins">'+(hq>=i.quantity?'COMING SEPARATELY':hq+' COMING SEPARATELY')+'</span>':'')+'</td><td class="pd">'+esc(det)+'</td></tr>'}).join('');
     var when=function(ts){return ts?new Date(ts*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):''};
     var packed=o.packed&&o.packed.at?new Date(o.packed.at*1000):new Date(),packer=(o.packed&&o.packed.by&&o.packed.by!=='you'&&o.packed.by!=='Owner')?String(o.packed.by):'Jonah';
     var service=(o.shipment&&o.shipment.service)||(o.tracking?carrierName(o):'');
@@ -915,7 +945,10 @@ function slipHTML(list){
        +'<ol><li><i>1</i>Open your phone camera</li><li><i>2</i>Point it at this code</li><li><i>3</i>Tap the link and open your box</li></ol>'
        +'<div class="app">Have the '+(z?'Zader Health':'Glow Lab')+' app? Tap <b>Scan</b> in the app. No app yet? Your gift page shows you how to add it.</div></div></div>';
     }else foot='<div class="ft"><div class="qr">'+qrSvg(footUrl)+'</div><div class="fq">'+footText+(mail?'<span class="sm">Questions? '+esc(mail)+'</span>':'')+'</div></div>';
-    return '<section class="slip">'+head+hero
+    var gpN=(o.giveaway_prizes||[]).map(function(g){return (g.quantity>1?g.quantity+' × ':'')+String(g.name||'').split(' · ')[0]}).filter(Boolean);
+    var banners=(gpN.length?'<div class="gm"><b>🎉 GIVEAWAY WINNER</b>You won '+esc(gpN.join(', '))+'. It’s in this box, free. Congratulations!</div>':'')
+     +((o.box_ids||[]).length>1?'<div class="gm"><b>📦 ONE BOX · '+o.box_ids.length+' ORDERS</b>Your orders '+esc(o.box_ids.join(' + '))+' are packed together here, on one label.</div>':'');
+    return '<section class="slip">'+head+hero+banners
      +(gift&&z&&gift.message?'<div class="gm"><b>A NOTE FROM '+esc(String(gift.from_name||'YOUR FRIEND').split(/\s+/)[0].toUpperCase())+'</b>'+esc(gift.message)+'</div>':'')
      +grid+box
      +'<div class="chk"><span><b>☐ All '+u+' checked</b></span><span>Packed by <b>'+esc(packer)+'</b></span></div>'
@@ -976,6 +1009,7 @@ document.addEventListener('click',function(e){var a=e.target.closest&&e.target.c
   if(labelPrinted(pid)){e.preventDefault();e.stopPropagation();var href=a.href;askReprint(pid,function(why){window.open(href,'_blank','noopener');reprintNote(pid,why);logPrint([pid],'label','reprint',null,why)});return}
   logPrint([pid],'label','opened')},true);
 function printSlips(list){
+  list=(list||[]).filter(function(o){return o&&!o.box_into});if(!list.length){toast('Those orders go in another box: print that box’s slip');return}
   var w=window.open('','_blank');if(!w){toast('Allow pop-ups for this site to print slips');return}
   logPrint(list.filter(function(o){return !o.replacement}).map(function(o){return o.id}),'slip','browser');
   w.document.write(slipHTML(list).replace('<\/body>','<script>window.onload=function(){(window.__fit||Promise.resolve()).then(function(){setTimeout(function(){window.print()},250)})}<\/script><\/body>'));
@@ -1072,6 +1106,29 @@ function dayBanner(w){var today=etDay(nowS()),td=daySum(today),y=new Date(today+
 function custKey(o){var c=o.customer||{};return String(c.email||'').trim().toLowerCase()||String(c.phone||'').replace(/\D/g,'')||String(c.name||'').trim().toLowerCase()}
 function custHistory(o){var k=custKey(o);if(!k)return{n:1,spent:0,orders:1};var mine=all.filter(function(x){return paidOrder(x)&&custKey(x)===k});
   var upto=mine.filter(function(x){return (x.created||0)<=(o.created||0)}).length+(paidOrder(o)?0:1);return{n:Math.max(1,upto),orders:mine.length,spent:mine.reduce(function(a,x){return a+(x.total||0)},0)}}
+// Their orders (Jonah, 13 Dec 2026: "a place on my phone where its clean from the packing area … that i can see what else
+// they had on the store. it needs to be really clean"). Tap "🛍️ Their orders" on a card: one clean sheet with every order
+// this customer placed (same email), newest first, what was in it and where it stands. Read only.
+function histOrders(o){var k=custKey(o);if(!k)return[o];return all.filter(function(x){return x.is_test!==true&&custKey(x)===k}).sort(function(a,b){return (b.created||0)-(a.created||0)})}
+function histBtn(o){if(o.replacement||o.manual||!custKey(o))return '';var n=histOrders(o).length;return '<button class="histbtn" data-hist="'+esc(o.id)+'">🛍️ Their orders'+(n>1?' · '+n:'')+'</button>'}
+var HIST_ST={awaiting_payment:['Not paid','w'],order_received:['Waiting on payment','w'],payment_submitted:['Checking payment','w'],paid:['Paid · to pack','p'],shipped:['Shipped','s'],canceled:['Canceled','x'],expired:['Never paid','x'],refunded:['Refunded','x']};
+function histDay(t){return t?new Date(t*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):''}
+function openHist(id){var o=all.find(function(x){return x.id===id})||orders.find(function(x){return x.id===id});if(!o)return;
+  var list=histOrders(o),c=o.customer||{},box={};box[o.id]=1;(o.box_orders||[]).forEach(function(b){box[b]=1});if(o.box_into){box[o.box_into]=1;all.forEach(function(x){if(x.box_into===o.box_into)box[x.id]=1})}
+  var paid=list.filter(paidOrder),spent=paid.reduce(function(a,x){return a+(x.total||0)},0);
+  var rows=list.map(function(x){var st=HIST_ST[x.status]||[x.status||'',''];var gp={};(x.giveaway_prizes||[]).forEach(function(g){gp[Number(g.id)]=1});
+    var its=(x.items||[]).map(function(i){var free=gp[Number(i.id)]&&(i.amount===0||i.price===0);return '<li><span class="hq">'+(i.quantity||1)+'×</span><span>'+esc(i.name)+(free?' <em>🎁 giveaway</em>':'')+'</span></li>'}).join('');
+    return '<div class="ho'+(box[x.id]?' here':'')+'"><div class="ho-top"><b>'+esc(x.id)+'</b><span class="hs hs-'+st[1]+'">'+esc(st[0])+'</span><span class="ho-amt">'+money(x.total)+'</span></div>'
+      +'<div class="ho-day">'+esc(histDay(x.paid||x.created))+(box[x.id]?' · <b>In this box</b>':'')+'</div>'+(its?'<ul>'+its+'</ul>':'')+'</div>'}).join('');
+  var h=document.getElementById('hist');if(!h){h=document.createElement('div');h.id='hist';h.className='hist';h.setAttribute('role','dialog');h.setAttribute('aria-modal','true');document.body.appendChild(h)}
+  h.innerHTML='<div class="hist-in"><div class="hist-h"><div><div class="hist-name">'+esc(c.name||'Customer')+'</div><div class="hist-sub">'+esc([c.city,c.state].filter(Boolean).join(', '))+'</div></div><button class="hist-x" data-hist-close aria-label="Close">✕</button></div>'
+    +'<div class="hist-sum"><div><b>'+list.length+'</b><span>orders</span></div><div><b>'+paid.length+'</b><span>paid</span></div><div><b>'+money(spent).replace(/\.00$/,'')+'</b><span>spent</span></div></div>'
+    +'<div class="hist-list">'+rows+'</div></div>';
+  h.classList.add('on');document.body.classList.add('histopen')}
+function closeHist(){var h=document.getElementById('hist');if(h)h.classList.remove('on');document.body.classList.remove('histopen')}
+document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-hist]');if(b){e.preventDefault();e.stopPropagation();openHist(b.dataset.hist);return}
+  if(e.target.closest&&e.target.closest('[data-hist-close]')||e.target.id==='hist')closeHist()},true);
+document.addEventListener('keydown',function(e){if(e.key==='Escape')closeHist()});
 function custTag(o){if(o.replacement||o.manual)return '';var h=custHistory(o);
   if(h.orders>=2&&(h.orders>=4||h.spent>=75000))return '<span class="tag vip" title="Paid orders in the new store and total spent">⭐ VIP · '+h.orders+' orders · '+money(h.spent).replace(/\.\d\d$/,'')+'</span>';
   if(h.n<=1)return '<span class="tag first">FIRST ORDER</span>';return '<span class="tag cust">'+ordinal(h.n).toUpperCase()+' ORDER</span>'}
@@ -1175,20 +1232,27 @@ function todayNums(todo,st){var el=document.getElementById('todayNums');if(!el)r
   el.innerHTML='<div class="tn" aria-label="Today in numbers"><div class="tn-fill"><b>'+fill+'</b><span>📦 Boxes to fill</span></div><div class="tn-buy"><b>'+buy+'</b><span>🏷️ Need a label</span></div><div class="tn-print"><b>'+pr+'</b><span>🖨️ Label not printed</span></div><div class="tn-packed"><b>'+packed+'</b><span>✅ Packed today</span></div>'
    +'<div class="tn-prog"><span>Today’s packing</span><div class="tnbar"><i style="width:'+Math.max(3,pct)+'%;background:'+col+'"></i></div><span>'+(tot?pct+'% done · '+packed+' of '+tot+' boxes':'Nothing to pack')+'</span></div></div>'
    +'<div class="tn-legend" aria-label="Card colors"><span class="tag st st-nolabel">NEEDS LABEL</span><span class="tag st st-unprinted">PRINT LABEL</span><span class="tag st st-ready">READY TO PACK</span><span class="tag st st-packed">PACKED</span><span class="tag st st-stock">WAITING ON STOCK</span><span class="tag st st-hold">ON HOLD</span><span class="tag sp sp-two">⚡ 2ND DAY AIR</span><span class="tag sp sp-ground">🚚 GROUND</span><span class="tag sp sp-usps">📮 USPS</span><span class="tag sp sp-next">🚀 NEXT DAY</span></div>'}
-function card(o){
-  var t=ticks(o),c=o.customer||{},done=isDone(o),blk=isBlocked(o),brand=o.brand==='zader'?'<span class="tag z">ZADER</span>':'';
-  var rows=(o.items||[]).map(function(i,idx){
+// Item rows for a card (also used for the orders that go in a box, so they can be filled and tapped from the main card).
+function rowsFor(o){var t=ticks(o);return (o.items||[]).map(function(i,idx){
     var vs=packV(o,i),hq=heldQ(o,i),taps='';vs.forEach(function(v,u){var k=idx+'-'+u,on=!!t[k];taps+=(v.kind!=='one'&&v.pos===0&&v.set>0?'<span class="setgap"></span>':'')+'<button class="tap'+(on?' on':'')+'" data-o="'+esc(o.id)+'" data-k="'+k+'" aria-pressed="'+on+'" aria-label="'+esc(v.name)+' '+(u+1)+' of '+vs.length+'" title="'+esc(v.name)+'">'+(on?'✓':(u+1))+'</button>'});
     var ins=insideText(i);
-    return '<li class="item'+(hq&&hq>=i.quantity?' held':'')+'"><div class="qty'+(i.quantity>1?' multi':'')+'">'+i.quantity+' ×</div><div class="name">'+esc(i.name)+(hq?'<div class="heldnote">⏳ '+(hq>=i.quantity?'Leave '+(hq>1?'these':'it')+' out':'Leave '+hq+' out')+' · we’re still waiting on it. It ships later on its own.</div>':'')+(ins?'<div class="inside">'+esc(ins)+' · <b>'+vs.length+' taps</b></div>':'')+(o.replacement||o.manual?'':stockNote(i))+'</div><div class="taps">'+taps+'</div></li>';
-  }).join('');
+    return '<li class="item'+(hq&&hq>=i.quantity?' held':'')+'"><div class="qty'+(i.quantity>1?' multi':'')+'">'+i.quantity+' ×</div><div class="name">'+esc(i.name)+(giveawayLine(o,i)?'<div class="inside">🎁 Giveaway win · free</div>':'')+(hq?'<div class="heldnote">⏳ '+(hq>=i.quantity?'Leave '+(hq>1?'these':'it')+' out':'Leave '+hq+' out')+' · we’re still waiting on it. It ships later on its own.</div>':'')+(ins?'<div class="inside">'+esc(ins)+' · <b>'+vs.length+' taps</b></div>':'')+(o.replacement||o.manual?'':stockNote(i))+'</div><div class="taps">'+taps+'</div></li>';
+  }).join('')}
+// One box (Jonah, 12 Dec 2026: "so that we know from the others what they have and we can fill"): the main box card lists
+// every order that goes in it, with its products and taps, right under its own products.
+function boxFill(o){var ids=o.box_orders||[];if(!ids.length||typeof orders==='undefined'||!orders)return '';
+  return ids.map(function(id){var x=orders.find(function(y){return y.id===id});if(!x||x.box_into!==o.id)return '';
+    return '<div class="boxfill"><div class="boxfill-h">📦 ALSO IN THIS BOX · from '+esc(x.id)+'</div><ul class="items">'+rowsFor(x)+'</ul></div>'}).join('')}
+function card(o){
+  var t=ticks(o),c=o.customer||{},done=isDone(o),blk=isBlocked(o),brand=o.brand==='zader'?'<span class="tag z">ZADER</span>':'';
+  var rows=rowsFor(o);
   var notes=[o.staff_note,o.note,o.notes,o.customer_note].concat((o.staff_notes||[]).map(function(n){return n&&n.text?'📝 '+n.text+(n.author?' — '+n.author:''):''})).filter(function(v){return typeof v==='string'&&v.trim()});
   var n=tickCount(o),u=units(o),paidAt=o.paid||o.created||0;
   var tags=brand+(o.box_into?'<span class="tag cust" title="Same customer, same address: pack these products in the box above. No label of its own.">📦 GOES IN THE BOX WITH '+esc(o.box_into)+'</span>':(o.box_orders||[]).length?'<span class="tag cust" title="Same customer, same address: the orders under this one go in this same box, on this one label.">📦 ONE BOX · + '+esc(o.box_orders.join(', '))+'</span>':o.ships_with?'<span class="tag cust" title="Two Subscribe &amp; save packages for the same person, same address, same day. Pack them in one box with one label.">📦 SAME BOX AS '+esc(o.ships_with)+'</span>':'')+(o.member_priority===true&&!o.replacement?'<span class="tag pf" title="Skool member who picked Packed first">⭐ PACK FIRST</span>':'')+(o.auto?'<span class="tag cust" title="Sent by itself from the customer’s '+(o.auto.source==='chat'?'website chat':'email')+': '+esc(o.auto.why||'')+'">🤖 FROM '+(o.auto.source==='chat'?'CHAT':'EMAIL')+'</span>':'')+(o.addon_pending&&o.addon_pending.until>nowS()?'<span class="tag cust" title="The customer added products and is paying the difference. The label waits until it is paid; if not paid within the hour the add-on comes back off by itself.">⏳ ADD-ON WAITING FOR PAYMENT</span>':'')+(done?'':goFirstTag(o))+shirtTag(o)+planTag(o)+custTag(o)+addrTag(o)+(isNew(o)?'<span class="tag new">NEW</span>':'')+(done?'<span class="tag done">'+(o.packed?'📦 PACKED'+(o.packed.by&&o.packed.by!=='you'?' BY '+esc(String(o.packed.by).toUpperCase()):'')+(o.packed.at?' · '+esc(new Date(o.packed.at*1000).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})):''):'CHECKED')+'</span>':'')+(isSkipped(o)?'<span class="tag" style="background:#e9e4f7;color:#4b3a8a">SKIPPED</span>':'')+(blk?'<span class="tag red">WAITING ON STOCK</span>':'')+(o.hold&&o.hold.lines&&o.hold.lines.length?'<span class="tag held" title="Management → Ship &amp; stock → Waiting on">⏳ '+(heldAll(o)?'ON HOLD':'PART ON HOLD')+' · '+esc(heldNames(o).toUpperCase())+'</span>':'')+(o.replacement?'<span class="tag amber">REPLACEMENT</span>':'')+(o.manual?'<span class="tag manual">📮 '+esc(SN_REASONS[o.manual.reason]||'SHIPMENT').toUpperCase()+'</span>':'')+(o.referred_by?'<span class="tag refer">🤝 REFERRAL</span>':'')+(hasLabel(o)?'<span class="tag lbl">LABEL READY</span>':'<span class="tag nolbl">NO LABEL</span>')+(isLate(o)?'<span class="tag red">'+ago(paidAt).toUpperCase()+' WAITING</span>':'');
-  var ship=o.box_into&&!hasLabel(o)?'<div class="ship"><span class="nolink">📦 No label · goes in the box with '+esc(o.box_into)+' · it ships with that label</span></div>':o.manual&&!hasLabel(o)?manualBuyBox(o):!hasLabel(o)&&canBuy(o)&&!heldAll(o)?buyBox(o):hasLabel(o)?'<div class="ship">'+(o.shipment.label_url?'<a class="lbtn" data-plabel="'+esc(o.id)+'" href="'+esc(o.shipment.label_url)+'" target="_blank" rel="noopener">🏷️ Print label</a>':'<span class="nolink">⚠️ Label file not saved · tap Send to printer to get it from Shippo</span>')+'<button class="mini" data-dl="'+esc(o.id)+'" title="Saves the label and packing slip to Downloads; the Mac helper prints both on the label printer">🖨️ Send to printer</button><span>'+esc(o.shipment.service||carrierName(o))+'</span>'+(o.tracking?'<span>'+trkLink(o.tracking)+'</span><button class="mini" data-copy="'+esc(o.tracking)+'">Copy tracking</button>':'')+'</div>':'';
+  var ship=o.box_into?'<div class="ship"><span class="nolink">📦 '+(hasLabel(o)?'Shipped in the box with '+esc(o.box_into)+(o.tracking?' · '+esc(o.tracking):''):'No label or slip · goes in the box with '+esc(o.box_into)+' · its products are on that box’s slip')+'</span></div>':o.manual&&!hasLabel(o)?manualBuyBox(o):!hasLabel(o)&&canBuy(o)&&!heldAll(o)?buyBox(o):hasLabel(o)?'<div class="ship">'+(o.shipment.label_url?'<a class="lbtn" data-plabel="'+esc(o.id)+'" href="'+esc(o.shipment.label_url)+'" target="_blank" rel="noopener">🏷️ Print label</a>':'<span class="nolink">⚠️ Label file not saved · tap Send to printer to get it from Shippo</span>')+'<button class="mini" data-dl="'+esc(o.id)+'" title="Saves the label and packing slip to Downloads; the Mac helper prints both on the label printer">🖨️ Send to printer</button><span>'+esc(o.shipment.service||carrierName(o))+'</span>'+(o.tracking?'<span>'+trkLink(o.tracking)+'</span><button class="mini" data-copy="'+esc(o.tracking)+'">Copy tracking</button>':'')+'</div>':'';
   if(o.manual&&hasLabel(o))ship=ship.slice(0,-6)+manualEmailBtn(o)+'</div>';
-  return '<section class="order s-'+packState(o)+(done?' done':'')+(blk?' blocked':'')+(goFirstIds[o.id]&&!done?' gofirst':'')+'" data-id="'+esc(o.id)+'"><div class="oh"><div><span class="oid">'+esc(o.id)+'</span>'+statusTag(o)+speedTag(o)+tags+'<div class="who">'+esc(c.name)+'</div><div class="addr">'+esc([c.address,c.address2,c.city,(c.state||'')+' '+(c.zip||'')].filter(Boolean).join(', '))+'</div>'+(o.replacement||o.manual?'':'<div class="sees">👀 Customer sees: <b>'+esc(custSees(o))+'</b></div>')+''+referLine(o)+'</div><div class="small">'+(o.manual?'Made':'Paid')+' '+esc(when(paidAt))+' · '+ago(paidAt)+' ago<br>'+u+' item'+(u===1?'':'s')+' total</div></div>'
-    +(o.replacement?'<div class="small">Why: '+esc(o.replacement)+'</div>':'')+(o.manual?'<div class="small">'+esc(manualWhy(o.manual))+'</div>':'')+'<ul class="items">'+rows+'</ul>'
+  return '<section class="order s-'+packState(o)+(done?' done':'')+(blk?' blocked':'')+(goFirstIds[o.id]&&!done?' gofirst':'')+'" data-id="'+esc(o.id)+'"><div class="oh"><div><span class="oid">'+esc(o.id)+'</span>'+statusTag(o)+speedTag(o)+tags+'<div class="who">'+esc(c.name)+'</div>'+histBtn(o)+'<div class="addr">'+esc([c.address,c.address2,c.city,(c.state||'')+' '+(c.zip||'')].filter(Boolean).join(', '))+'</div>'+(o.replacement||o.manual?'':'<div class="sees">👀 Customer sees: <b>'+esc(custSees(o))+'</b></div>')+''+referLine(o)+'</div><div class="small">'+(o.manual?'Made':'Paid')+' '+esc(when(paidAt))+' · '+ago(paidAt)+' ago<br>'+u+' item'+(u===1?'':'s')+' total</div></div>'
+    +(o.replacement?'<div class="small">Why: '+esc(o.replacement)+'</div>':'')+(o.manual?'<div class="small">'+esc(manualWhy(o.manual))+'</div>':'')+'<ul class="items">'+rows+'</ul>'+boxFill(o)
     +relabLine(o)+shirtLine(o)+(notes.length?'<div class="note">'+notes.map(esc).join('<br>')+'</div>':'')
     +ship+printBadges(o)+'<div class="foot"><span class="state'+(done?' ok':'')+'">'+(heldAll(o)?'⏳ On hold: everything in this order is still on the way ('+esc(heldNames(o))+'). Nothing to pack yet.':done?'✅ All '+u+' in the bag. '+(o.hold&&o.hold.lines&&o.hold.lines.length?'('+esc(heldNames(o))+' ships later.) ':'')+(hasLabel(o)?'Put the label on.':'Ready for its label.'):blk?'⛔ Waiting on: '+esc(blockedItems(o).map(function(i){return i.name}).join(', ')):n+' of '+u+' checked')+'</span>'+'<span class="btns">'+(o.replacement?'':'<button data-slip="'+esc(o.id)+'" title="Print a packing slip for this box">🧾 Slip</button> ')+(n?'<button data-reset="'+esc(o.id)+'">Start over</button> ':'')+(o.manual?'<button data-sncancel="'+esc(o.id)+'" title="Cancel this shipment: voids the label in Shippo (if bought) and puts the items back in stock">Cancel shipment</button> ':'')+'<button data-skip="'+esc(o.id)+'">'+(isSkipped(o)?'Un-skip':'Skip for now')+'</button></span></div></section>';
 }
@@ -1663,11 +1727,11 @@ function buyAll(again){var L=buyAllLists(),list=again?L.retry.map(function(x){re
   next()}
 function saveFile(name,blob){var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},30000)}
 // The 4x6 packing slip as glow-slip-<order>.html; the Mac helper turns it into a PDF and prints it right after the label.
-function sendSlip(id){var o=orders.find(function(x){return x.id===id});if(!o||o.replacement)return false;saveFile('glow-slip-'+String(o.id).replace(/[^A-Za-z0-9-]/g,'')+'.html',new Blob([slipHTML([o])],{type:'text/html'}));return true}
+function sendSlip(id){var o=orders.find(function(x){return x.id===id});if(!o||o.replacement||o.box_into)return false;saveFile('glow-slip-'+String(o.id).replace(/[^A-Za-z0-9-]/g,'')+'.html',new Blob([slipHTML([o])],{type:'text/html'}));return true}
 // Faster labels (Jonah, 25 Oct 2026): the slip is saved the moment Buy is clicked as glow-slipwait-<order>.html,
 // so the Mac helper's Chrome makes its PDF while Shippo is still buying. The helper holds it and prints it right
 // after that order's label; if no label comes (price check, failed buy) it is not printed.
-function sendSlipWait(id,service){var o=orders.find(function(x){return x.id===id});if(!o||o.replacement)return false;var o2=Object.assign({},o,{shipment:Object.assign({},o.shipment||{},{service:(o.shipment&&o.shipment.service)||service})});saveFile('glow-slipwait-'+String(o.id).replace(/[^A-Za-z0-9-]/g,'')+'.html',new Blob([slipHTML([o2])],{type:'text/html'}));return true}
+function sendSlipWait(id,service){var o=orders.find(function(x){return x.id===id});if(!o||o.replacement||o.box_into)return false;var o2=Object.assign({},o,{shipment:Object.assign({},o.shipment||{},{service:(o.shipment&&o.shipment.service)||service})});saveFile('glow-slipwait-'+String(o.id).replace(/[^A-Za-z0-9-]/g,'')+'.html',new Blob([slipHTML([o2])],{type:'text/html'}));return true}
 function sendToPrinter(cardId,b,opts){opts=opts||{};
   if(!opts.reason&&labelPrinted(cardId))return new Promise(function(res,rej){askReprint(cardId,function(why){sendToPrinter(cardId,b,Object.assign({},opts,{reason:why})).then(res,rej)})});
   var m=String(cardId).match(/^(.*)-R(\d+)$/),id=m?m[1]:cardId,r=m?Number(m[2]):0;if(b)b.disabled=true;

@@ -5,7 +5,7 @@
 // out of store-next/packing.html and run here. One design, one place to change it.
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const PAGE=path.join(__dirname,'..','..','..','store-next','packing.html'),QR=path.join(__dirname,'..','..','..','store-next','vendor','qrcode-generator.js');
-const FUNCS=['esc','inside','vials','insideText','heldQ','packV','units','carrierName','qrSvg','slipHTML'];
+const FUNCS=['esc','inside','vials','insideText','heldQ','packV','units','carrierName','qrSvg','boxed','giveawayLine','slipHTML'];
 const VARS=['var BUNDLE_RECIPES=','var SLIP_ICON=','var GIFT_ROW=','var GIFT_CARD=','var SN_LEAD='];
 let cache=null;
 function grab(html,name){const i=html.indexOf('function '+name+'(');if(i<0)throw new Error('slip code: '+name+' not found');
@@ -23,7 +23,9 @@ function load(){const st=fs.statSync(PAGE);if(cache&&cache.mtime===st.mtimeMs)re
  vm.runInContext([...VARS.map(v=>grabVar(html,v)),...FUNCS.map(n=>grab(html,n))].join('\n'),ctx,{filename:'packing.html (slip)'});
  cache={mtime:st.mtimeMs,ctx};return cache}
 // order: a store order as /admin/data has it; products: the store's products (for kits and bundles).
-function render(order,{products=[],zaderLive=false}={}){const {ctx}=load();
+// boxOrders: the orders that go in this order's box (one box, one slip): their products are listed on this slip.
+function render(order,{products=[],zaderLive=false,boxOrders=[]}={}){const {ctx}=load();
+ if(order&&boxOrders.length)order={...order,box_items:boxOrders.flatMap(b=>b.items||[]),box_gp:boxOrders.flatMap(b=>b.giveaway_prizes||[]),box_ids:[order.id,...boxOrders.map(b=>b.id)]};
  // The print feed hands over the order as stored, without the mystery gift code that /admin/data adds, so auto-printed
  // slips lost the OPEN YOUR MYSTERY GIFT ticket (Jonah, 8 Dec 2026). Add the order's own code here.
  if(order&&!order.unbox_key){const k=require('./unbox.cjs').key(order);if(k)order={...order,unbox_key:k}}

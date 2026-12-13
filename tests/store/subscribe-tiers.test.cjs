@@ -22,7 +22,8 @@ after(()=>{global.fetch=oldFetch;fs.rmSync(tmp,{recursive:true,force:true})});
 const pay=(id,extra={})=>{const s=sessions.get(id);Object.assign(s,{status:'complete',payment_status:'paid',payment_intent:{id:'pi_first_'+id,status:'succeeded',amount_received:s.amount_total,payment_method:{id:'pm_1',card:{brand:'visa',last4:'4242'}}}},extra)};
 const noonET=d=>new Date(d+'T17:00:00Z').getTime(); // November: 12:00 PM Eastern
 async function signedIn(email,name='Sam Sub'){const id=accounts.hash(email),token=crypto.randomBytes(32).toString('base64url');await transaction(async s=>{await s.put('customers',id,{id,email,name,created:1,verified:true,auth_version:1,password:null});await s.put('customer_sessions',accounts.hash(token),{customer_id:id,auth_version:1,expires:Math.floor(Date.now()/1000)+86400})});return{id,email,cookie:'glow_next_customer='+token}}
-const shipTo=email=>({name:'Sam Sub',email,phone:'4045550123',address:'12 Peach St',city:'Ball Ground',state:'GA',zip:'30107'});
+// Each person at their own door: the same door counts as the same person for one-subscription-at-a-time (13 Dec 2026).
+const shipTo=email=>({name:'Sam Sub',email,phone:'4045550123',address:(12+[...String(email)].reduce((n,c)=>n+c.charCodeAt(0),0))+' Peach St',city:'Ball Ground',state:'GA',zip:'30107'});
 async function switchSubs(on){await transaction(async s=>{const rec=await s.get('integrations','autopilot')||{tasks:{}};rec.tasks=rec.tasks||{};rec.tasks.subscriptions={...(rec.tasks.subscriptions||{}),on};await s.put('integrations','autopilot',rec)})}
 // Products used: 1 Lipo-C $43.99 (1 slot), 31 BPC-157 $32.00 (1), 37 Rose mist $19.00 (1), 26 5-Amino $64.99 (1, under the line),
 // 10 GLP-2T 15 mg $68.00 (2 slots: over $65), 56 R4 8-vial set $530.00 (2 slots).
@@ -231,4 +232,14 @@ test('ship together: two packages, same person, same door, same day → one ship
  const res=await call('/account/subscriptions/update',{id:'SUB-TOG5',action:'together',together_with:'SUB-TOG6'},A.cookie);assert.equal(res.status,200);assert.equal(res.body.next_ship_date,soon);
  await assert.rejects(call('/account/subscriptions/update',{id:'SUB-TOG5',action:'together',together_with:'SUB-TOG4'},A.cookie),e=>e.status===409,'another address');
  await assert.rejects(call('/account/subscriptions/update',{id:'SUB-TOG5',action:'together',together_with:'SUB-TOG6'},B.cookie),e=>e.status===404,'not theirs');
+});
+
+test('no gaps (13 Dec 2026): canceled after the first box → the bag explains why, and starting another is refused', async()=>{
+ const J=await signedIn('judy.gap@example.test','Judy Gap'),t=Math.floor(Date.now()/1000);
+ await transaction(async s=>{await s.put('orders','GLP-GAP1',{id:'GLP-GAP1',status:'shipped',paid:t-5*86400,customer:shipTo(J.email),items:[]});
+  await s.put('subscriptions','SUB-GAP00001',{id:'SUB-GAP00001',brand:'glow',status:'canceled',canceled_by:'customer',canceled_at:t-86400,first_paid_at:t-5*86400,customer_id:J.id,customer:shipTo(J.email),orders:['GLP-GAP1'],deliveries:1,items:[]})});
+ const q=(await call('/subscribe/quote',{items:[{id:26,quantity:1}]},J.cookie)).body;
+ assert.equal(q.available,false);assert.equal(q.blocked,'cooldown');assert.match(q.reason,/canceled before its 2nd package can be restarted 90 days later/);
+ await assert.rejects(call('/account/subscribe',{items:[{id:26,quantity:1}],every:'1m',customer:shipTo(J.email),idempotency_key:'key-judy-gap-01',agree:true},J.cookie),/90 days later/);
+ const n=await transaction(async s=>(await s.list('subscriptions')).filter(x=>x.customer_id===J.id).length);assert.equal(n,1,'nothing new was made');
 });

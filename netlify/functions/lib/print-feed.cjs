@@ -53,7 +53,7 @@ async function jobs(limit=3){
    const r=await fetchImpl(u.toString(),{signal:AbortSignal.timeout(15000)});if(!r.ok)throw new Error('Shippo answered HTTP '+r.status);
    const buf=Buffer.from(await r.arrayBuffer());if(buf.subarray(0,5).toString()!=='%PDF-')throw new Error('Shippo did not send a PDF.');
    const job={id:j.id,name:fileName(j.id),pdf:buf.toString('base64')};
-   if(j.kind==='order'){try{const x=await transaction(async s=>({o:await s.get('orders',j.order_id),p:await s.list('products')}));job.slip={name:'glow-slip-'+String(j.id).replace(/[^A-Za-z0-9-]/g,'')+'.html',html:require('./slip-render.cjs').render(x.o,{products:x.p,zaderLive:require('./unbox.cjs').zaderLive()})}}catch(e){job.slip_error=String(e.message).slice(0,160)}}
+   if(j.kind==='order'){try{const x=await transaction(async s=>{const o=await s.get('orders',j.order_id),box=[];for(const id of (o&&o.box_orders)||[]){const b=await s.get('orders',id);if(b&&b.box_into===o.id)box.push(b)}return{o,box,p:await s.list('products')}});job.slip={name:'glow-slip-'+String(j.id).replace(/[^A-Za-z0-9-]/g,'')+'.html',html:require('./slip-render.cjs').render(x.o,{products:x.p,zaderLive:require('./unbox.cjs').zaderLive(),boxOrders:x.box})}}catch(e){job.slip_error=String(e.message).slice(0,160)}}
    out.push(job)}
   catch(e){await transaction(async s=>{const x=await s.get(COL,j.id);if(x){x.status='waiting';x.sent_at=0;x.last_error=String(e.message).slice(0,160);await s.put(COL,x.id,x)}})}}
  return out}
