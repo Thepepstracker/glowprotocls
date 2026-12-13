@@ -120,7 +120,7 @@ const queueDelivered=(s,o,d)=>send(s,o,'order-delivered-'+o.id,'order_delivered'
 // Decide what is new since the last check and queue at most the emails that are now true.
 async function applyUps(s,o,d){
  const prev=o.delivery||{},jobs=[];
- o.delivery={...prev,...d,emailed_date:prev.emailed_date||null,first_scan_at:prev.first_scan_at||(['in_transit','out_for_delivery','delivered','exception'].includes(d.state)?now():null)};
+ o.delivery={...prev,...d,emailed_date:prev.emailed_date||null,first_scan_at:d.source==='shippo'&&d.state==='label_created'?null:prev.first_scan_at||(['in_transit','out_for_delivery','delivered','exception'].includes(d.state)?now():null)}; // a false scan (a My Choice request) is undone once Shippo says pre-transit
  // Only what is true right now is emailed (5 Dec 2026): "delivered" only for a delivery today or yesterday, "out for
  // delivery" only on the day of that scan, a delivery date only once UPS has the box and only for today or later.
  // Older facts (the first check of a package that already arrived days ago) are saved quietly.

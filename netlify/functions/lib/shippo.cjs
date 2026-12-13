@@ -212,13 +212,17 @@ async function manualBuy(id,{servicelevel='',override=false}={}){
 async function voidLabel(transactionId){const t=String(transactionId||'').replace(/[^A-Za-z0-9_]/g,'').slice(0,64);if(t.length<4)fail('No Shippo label on this order.',{definite:true});const r=await request('/refunds/',{transaction:t,async:false});return{status:String(r.status||'').toUpperCase(),object_id:String(r.object_id||''),transaction:t}}
 // Delivery status from Shippo's tracking API (24 Oct 2026, for the Calls tab). Read-only: it never emails customers.
 // Shippo statuses: PRE_TRANSIT, TRANSIT, DELIVERED, RETURNED, FAILURE, UNKNOWN.
+const notPhysical=h=>/request|my choice|redirect|preference|will be held|label created|information received|shipper created|has not received/i.test(String(h&&h.status_details||''));
 const toEpoch=v=>{const t=Date.parse(v||'');return Number.isFinite(t)?Math.floor(t/1000):null};
 function where(l){if(!l)return '';return [l.city,l.state].filter(Boolean).join(', ')}
 async function track(carrier,number){const c=String(carrier||'').toLowerCase(),n=String(number||'').replace(/\s+/g,'').toUpperCase();
  if(!['ups','usps'].includes(c)||!/^[A-Z0-9]{8,40}$/.test(n))fail('Not a UPS or USPS tracking number.',{definite:true});
  const r=await request('/tracks/'+c+'/'+encodeURIComponent(n));const st=r.tracking_status||{},raw=String(st.status||'UNKNOWN').toUpperCase();
  const state={DELIVERED:'delivered',TRANSIT:'in_transit',PRE_TRANSIT:'pre_transit',RETURNED:'exception',FAILURE:'exception'}[raw]||'unknown';
- const hist=Array.isArray(r.tracking_history)?r.tracking_history:[];const scanned=hist.find(h=>String(h.status||'').toUpperCase()!=='PRE_TRANSIT'&&String(h.status||'').toUpperCase()!=='UNKNOWN');
+ const hist=Array.isArray(r.tracking_history)?r.tracking_history:[];const scanned=hist.find(h=>String(h.status||'').toUpperCase()!=='PRE_TRANSIT'&&String(h.status||'').toUpperCase()!=='UNKNOWN'&&!notPhysical(h));
+ // A customer's UPS My Choice request ("Hold at UPS Access Point Requested") arrives as TRANSIT before UPS has the box
+ // (Maria Coronado, 13 Dec 2026): Packing Check took it as scanned and dropped the box. Not a scan until UPS really has it.
+ if(state==='in_transit'&&!scanned&&notPhysical(st))return{state:'pre_transit',status:raw,sub:String(st.substatus?.code||'').toLowerCase().slice(0,40),details:String(st.status_details||'').slice(0,160),last_at:toEpoch(st.status_date),location:where(st.location),delivered_at:null,first_scan_at:null,eta:toEpoch(r.eta),carrier:c,tracking:n,source:'shippo',checked_at:now()};
  return{state,status:raw,sub:String(st.substatus?.code||'').toLowerCase().slice(0,40),details:String(st.status_details||'').slice(0,160),last_at:toEpoch(st.status_date),location:where(st.location),delivered_at:state==='delivered'?toEpoch(st.status_date):null,
   first_scan_at:scanned?toEpoch(scanned.status_date):null,eta:toEpoch(r.eta),carrier:c,tracking:n,source:'shippo',checked_at:now()}}
 // Read only, never buys: find labels Shippo already has, by tracking number (boxes labeled on the old site).
