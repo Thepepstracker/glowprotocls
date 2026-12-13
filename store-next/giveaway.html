@@ -111,6 +111,7 @@ body.screen .howto{display:block}.howto b{color:var(--gold2)}
 body.screen.has-ctl .stage{padding-right:430px}body.screen.has-ctl .howto{display:none!important}
 @media(max-width:899px){body.screen .ctl:not(.compact):not(.min){left:12px;right:12px;width:auto;max-height:40vh}body.screen.has-ctl .stage{padding-right:16px;padding-bottom:calc(40vh + 16px)}}
 .ctl details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px}
+:root{--z:1}body.screen .stage,body.screen .ctl,body.screen .toasts,body.screen .sound{zoom:var(--z)}
 .ctl.addonly{width:min(420px,calc(100vw - 24px));padding:10px}.ctl .err:empty{display:none}
 .toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:75;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
 .toast{background:linear-gradient(90deg,var(--gold),var(--hot));color:#1b1407;font-weight:800;border-radius:999px;padding:12px 22px;font-size:clamp(16px,2vw,24px);box-shadow:0 10px 40px rgba(0,0,0,.5);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
@@ -169,6 +170,11 @@ body.control-only .stage{display:none!important}body.control-only .wrap{display:
 'use strict';
 var Q=new URLSearchParams(location.search),SCREEN=Q.has('screen'),CONTROL=Q.has('control')||(SCREEN&&!Q.has('clean'));
 if(SCREEN)document.body.classList.add('screen');
+// TV fit (Jonah, 12 Dec 2026: "zoom it out a little bit to help with the display of the tv"). Big screen starts at 80%;
+// ?zoom=0.7 in the link, or the − / + keys (and the buttons under ⚙︎), change it and it's remembered on that device.
+var ZOOM=1;if(SCREEN){try{ZOOM=parseFloat(Q.get('zoom')||localStorage.getItem('glow_gw_zoom')||'0.8')}catch(e){ZOOM=0.8}if(!(ZOOM>=0.4&&ZOOM<=1.5))ZOOM=0.8;document.documentElement.style.setProperty('--z',ZOOM)}
+function setZoom(z){ZOOM=Math.round(Math.min(1.5,Math.max(0.4,z))*100)/100;document.documentElement.style.setProperty('--z',ZOOM);try{localStorage.setItem('glow_gw_zoom',String(ZOOM))}catch(e){}size()}
+if(SCREEN)document.addEventListener('keydown',function(e){if(/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||''))return;if(e.key==='-'||e.key==='_')setZoom(ZOOM-0.05);if(e.key==='='||e.key==='+')setZoom(ZOOM+0.05);if(e.key==='0')setZoom(0.8)});
 if(Q.has('control')&&!SCREEN)document.body.classList.add('control-only');
 var $=function(id){return document.getElementById(id)};
 var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
@@ -313,10 +319,11 @@ function renderCtl(){if(!adm||editing)return;var ae=document.activeElement;if(ae
  if(s.status==='open')html+='<label>Got it right in the live chat? Add their name</label><div class="row" style="margin:6px 0"><input id="cAdd" type="text" placeholder="Name" style="flex:1"><button class="btn mini" id="cAddB" type="button">Add</button></div>';
  html+='<div class="err" id="cErr"></div>';
  if(s.winners_detail.length)html+='<h4 style="margin-top:12px">Winners</h4><table>'+s.winners_detail.map(function(w){return '<tr><td>'+(w.grand?'🏆':'')+'<b>'+esc(w.name)+'</b><br><span class="stat">'+esc(w.email)+'</span></td><td>'+esc(w.prize)+'<br><span class="stat">'+(w.order_id?'order '+esc(w.order_id):'trivia')+(w.status==='final'?' · back in for $500':'')+'</span></td><td>'+(w.can_put_back&&s.status==='open'?'<button class="btn ghost mini" data-pb="'+esc(w.key)+'" type="button">Back in for $500</button>':'')+'</td></tr>'}).join('')+'</table><p class="stat">“Back in for $500” = they answered trivia again in the chat. A new order does it automatically.</p>';
- html+='<details id="cMore"'+(moreOpen?' open':'')+'><summary>Settings: trivia question, close entries, prizes</summary>'+trivBlock+'<div class="row" style="margin-top:12px">'+(!s.winners.length&&!s.draw?'<button class="btn ghost mini" id="cEdit" type="button">Edit prizes</button>':'')+(!SCREEN?'<a class="btn ghost mini" href="?screen=1&clean" target="_blank">Open big screen (no controls)</a>':'')+'<button class="btn ghost mini" id="cNew" type="button">New giveaway</button></div></details>';
+ html+='<details id="cMore"'+(moreOpen?' open':'')+'><summary>Settings: trivia question, close entries, prizes</summary>'+trivBlock+'<div class="row" style="margin-top:12px">'+(!s.winners.length&&!s.draw?'<button class="btn ghost mini" id="cEdit" type="button">Edit prizes</button>':'')+(!SCREEN?'<a class="btn ghost mini" href="?screen=1&clean" target="_blank">Open big screen (no controls)</a>':'')+'<button class="btn ghost mini" id="cNew" type="button">New giveaway</button></div>'+(SCREEN?'<div class="row" style="align-items:center"><span class="stat" style="flex:1">TV size: '+Math.round(ZOOM*100)+'%</span><button class="btn ghost mini" id="cZo" type="button">− Smaller</button><button class="btn ghost mini" id="cZi" type="button">+ Bigger</button></div>':'')+'</details>';
  c.innerHTML=html;var md=$('cMore');if(md)md.ontoggle=function(){moreOpen=md.open};document.body.classList.toggle('has-ctl',SCREEN&&!c.classList.contains('min'));if(keep&&$('cPrize')&&[].some.call($('cPrize').options,function(o){return o.value===keep}))$('cPrize').value=keep;
  var on=function(id,f){var b=$(id);if(b)b.onclick=f};
  var act=function(p,body){$('cErr').textContent='';return api('/admin/live-giveaway/'+p,{body:body||{},admin:true}).then(function(r){adm=r;return load()}).catch(function(x){var e=$('cErr');if(e)e.textContent=x.message})};
+ on('cZo',function(){setZoom(ZOOM-0.05);renderCtl()});on('cZi',function(){setZoom(ZOOM+0.05);renderCtl()});
  on('cOpen',function(){var body={},si=$('cSince');if(si&&si.value){var p=si.value.split(':'),dt=new Date();dt.setHours(+p[0],+p[1],0,0);if(dt>new Date())dt.setDate(dt.getDate()-1);body.since=Math.floor(dt.getTime()/1000)}act('open',body)});on('cClose',function(){if(confirm('Close entries? New orders and trivia won’t get on the board after this.'))act('close')});
  on('cDraw',function(){ac();this.disabled=true;act('draw',{})});
  on('cKeep',function(){act('decide',{choice:'keep'})});on('cUp',function(){act('decide',{choice:'up'})});on('cUndo',function(){act('undo')});
@@ -334,7 +341,8 @@ function renderCtl(){if(!adm||editing)return;var ae=document.activeElement;if(ae
 function load(){var t0=Date.now();
  var pub=api('/giveaway/live').then(function(s){offset=s.server_ms-Math.round((t0+Date.now())/2);state=s});
  var ad=CONTROL?api('/admin/live-giveaway',{admin:true}).then(function(a){adm=a}).catch(function(){adm=null}):Promise.resolve();
- return Promise.all([pub,ad]).then(render).catch(function(){$('pill').textContent='Reconnecting…'})}
+ return Promise.all([pub,ad]).then(function(){if(fails>=3&&!show){location.reload();return}fails=0;render()}).catch(function(){fails++;$('pill').textContent='Reconnecting…'})}
+var fails=0; // after a dropped connection (e.g. a restart), the page reloads itself so the board is never stale
 load();setInterval(load,SCREEN||CONTROL?1200:2000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden)load()});
 })();
