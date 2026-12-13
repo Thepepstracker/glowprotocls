@@ -89,3 +89,10 @@ test('draw order: a $250 first, then a $100, then random; the $500 last',async()
  const seen=[];for(let i=0;i<12;i++){a=await A();const nx=a.next_prize;a=await A('draw');assert.equal(a.draw.prize.id,nx,'draws what the screen says is next');assert.ok(!a.draw.prize.grand);seen.push(a.draw.prize.name);advance(1600+lg.SPIN_MS);await A('decide',{choice:'keep'});finishReveal()}
  a=await A('draw');assert.ok(a.draw.prize.grand);
 });
+
+test('a name pops onto the board as soon as the order is placed (awaiting payment counts; canceled/expired/test do not)',async()=>{
+ await A('new',{confirm:'NEW'});await A('open');
+ const put=(id,email,name,status,extra={})=>transaction(s=>s.put('orders',id,{id,brand:'glow',is_test:false,status,paid:null,created:Math.floor(clock/1000),customer:{email,name},items:[],total:1000,...extra}));
+ await put('GLP-W1','wait@x.test','Wanda Wait','awaiting_payment');await put('GLP-C1','can@x.test','Cal Cancel','canceled');await put('GLP-E1','exp@x.test','Ed Expire','expired');await put('GLP-T1','test@x.test','Tess Test','paid',{is_test:true});
+ const st=await pub();assert.deepEqual(st.board.map(p=>p.name),['Wanda W.']);
+});

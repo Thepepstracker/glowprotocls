@@ -111,6 +111,10 @@ body.screen .howto{display:block}.howto b{color:var(--gold2)}
 body.screen.has-ctl .stage{padding-right:430px}body.screen.has-ctl .howto{display:none!important}
 @media(max-width:899px){body.screen .ctl:not(.compact):not(.min){left:12px;right:12px;width:auto;max-height:40vh}body.screen.has-ctl .stage{padding-right:16px;padding-bottom:calc(40vh + 16px)}}
 .ctl details summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:10px}
+.ctl.addonly{width:min(420px,calc(100vw - 24px));padding:10px}.ctl .err:empty{display:none}
+.toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:120px;z-index:75;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{background:linear-gradient(90deg,var(--gold),var(--hot));color:#1b1407;font-weight:800;border-radius:999px;padding:12px 22px;font-size:clamp(16px,2vw,24px);box-shadow:0 10px 40px rgba(0,0,0,.5);animation:pop .5s cubic-bezier(.2,1.6,.4,1)}
+.nm.new{animation:newname 2.4s ease-out}@keyframes newname{0%{transform:scale(1.6);background:linear-gradient(90deg,var(--gold),var(--hot));color:#1b1407;box-shadow:0 0 40px rgba(255,231,163,.9)}100%{transform:none}}
 .ctl.compact{width:auto;max-width:min(440px,calc(100vw - 24px));padding:10px 12px}.ctl.compact .row .btn{padding:12px 14px;font-size:14px}
 .ctl.min{width:auto;padding:8px}.ctl.min>*:not(.hdr){display:none}.ctl.min .hdr h4{display:none}
 body.control-only .ctl{position:static;width:auto;max-height:none;margin:12px auto;max-width:640px}
@@ -196,8 +200,13 @@ function frame(){cx.clearRect(0,0,cf.width,cf.height);bits.forEach(function(b){b
 // ---------- Page ----------
 function grandPrize(){return state.prizes.filter(function(p){return p.grand})[0]||{}}
 function nextName(){if(!state||!state.next)return '';return state.next.name+(state.next.redraw?' (redraw)':'')}
-function renderBoard(){var b=state.board,el=$('names'),grandNext=state.grand_ready;
- el.innerHTML=b.map(function(p){return '<span class="nm'+(p.final?' fo':'')+(!grandNext&&p.final?' dim':'')+'">'+esc(p.name)+'</span>'}).join('');
+var seenNames=null;
+function joined(b){var now=b.map(function(p){return p.name}),cnt={};now.forEach(function(n){cnt[n]=(cnt[n]||0)+1});var fresh=[];
+ if(seenNames){var prev={};seenNames.forEach(function(n){prev[n]=(prev[n]||0)+1});Object.keys(cnt).forEach(function(n){for(var i=prev[n]||0;i<cnt[n];i++)fresh.push(n)})}seenNames=now;return fresh}
+function toast(text){var box=document.querySelector('.toasts');if(!box){box=document.createElement('div');box.className='toasts';document.body.appendChild(box)}var t=document.createElement('div');t.className='toast';t.textContent=text;box.appendChild(t);while(box.children.length>3)box.removeChild(box.firstChild);setTimeout(function(){t.remove()},4200);if(live())tone(880,.12,.08),tone(1320,.18,.07,.1)}
+function renderBoard(){var b=state.board,el=$('names'),grandNext=state.grand_ready,fresh=joined(b),left={};fresh.forEach(function(n){left[n]=(left[n]||0)+1});
+ if(fresh.length&&state.status==='open'&&SCREEN){if(fresh.length<=3)fresh.forEach(function(n){toast('🎉 '+n+' is on the board!')});else toast('🎉 '+fresh.length+' new names on the board!')}
+ el.innerHTML=b.map(function(p){var isNew=left[p.name]>0;if(isNew)left[p.name]--;return '<span class="nm'+(p.final?' fo':'')+(!grandNext&&p.final?' dim':'')+(isNew?' new':'')+'">'+esc(p.name)+'</span>'}).join('');
  var fo=b.filter(function(p){return p.final}).length;
  $('stLegend').innerHTML=b.length?'<span>'+b.length+' on the board</span>'+(fo?'<span>💰 = in for the $500 final ('+fo+')</span>':''):''}
 function render(){var s=state;if(!s)return;
@@ -269,9 +278,9 @@ function finish(){if(show)dismissed=show.n;show=null;['reveal','pz','choice','ou
 $('stClose').onclick=finish;
 
 // ---------- Mom's controls ----------
-var moreOpen=false;function ctlEl(){var c=document.querySelector('.ctl');if(!c){c=document.createElement('div');c.className='ctl';document.body.appendChild(c)}return c}
+var moreOpen=false,fullCtl=false;try{fullCtl=localStorage.getItem('glow_gw_full')==='1'}catch(e){}function ctlEl(){var c=document.querySelector('.ctl');if(!c){c=document.createElement('div');c.className='ctl';document.body.appendChild(c)}return c}
 function renderCtl(){if(!adm||editing)return;var ae=document.activeElement;if(ae&&ae.closest&&ae.closest('.ctl')&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName))return;
- var keep=$('cPrize')?$('cPrize').value:'',c=ctlEl(),s=adm,d=s.draw,t=serverNow();
+ var keep='',c=ctlEl(),s=adm,d=s.draw,t=serverNow();
  var revealing=d&&t<d.start_ms+d.reveal_ms,waiting=s.waiting,canDecide=waiting&&d&&t>=d.start_ms+d.spin_ms;
  var spinning=d&&t<d.start_ms+d.spin_ms;
  // While a reveal plays, the panel shrinks to one small bar so it never covers the show (and never shows the name early).
@@ -283,11 +292,17 @@ function renderCtl(){if(!adm||editing)return;var ae=document.activeElement;if(ae
   var act2=function(p,body){return api('/admin/live-giveaway/'+p,{body:body||{},admin:true}).then(function(r){adm=r;return load()}).catch(function(x){var e=$('cErr');if(e)e.textContent=x.message})};
   on2('cKeep',function(){act2('decide',{choice:'keep'})});on2('cUp',function(){act2('decide',{choice:'up'})});on2('cUndo',function(){act2('undo')});return}
  c.classList.remove('compact');
+ if(SCREEN&&!fullCtl){c.classList.add('addonly');document.body.classList.remove('has-ctl');
+  c.innerHTML=(s.status==='open'?'<div class="row" style="margin:0;align-items:center"><input id="cAdd" type="text" placeholder="Add a name" style="flex:1"><button class="btn mini" id="cAddB" type="button">Add</button><button class="btn ghost mini" id="cGear" type="button" title="Controls">⚙︎</button></div>':'<div class="row" style="margin:0;align-items:center"><span class="stat" style="flex:1">'+(s.status==='setup'?'Entries not open yet':'Entries closed')+'</span><button class="btn ghost mini" id="cGear" type="button">⚙︎ Controls</button></div>')+'<div class="err" id="cErr"></div>';
+  var b1=$('cAddB'),i1=$('cAdd');if(b1)b1.onclick=function(){var n=i1.value.trim();if(!n)return;b1.disabled=true;api('/admin/live-giveaway/add',{body:{name:n},admin:true}).then(function(r){adm=r;i1.value='';b1.disabled=false;load()}).catch(function(x){b1.disabled=false;$('cErr').textContent=x.message})};
+  if(i1)i1.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();b1.click()}};
+  $('cGear').onclick=function(){fullCtl=true;try{localStorage.setItem('glow_gw_full','1')}catch(x){}renderCtl()};return}
+ c.classList.remove('addonly');
  var html='<div class="row hdr" style="justify-content:space-between;margin:0;align-items:center"><h4>Giveaway controls</h4>'+(SCREEN?'<button class="btn ghost mini" type="button" id="cMin">Hide</button>':'')+'</div>'+
   '<div class="stat">'+(s.status==='open'?'🔴 Entries OPEN':s.status==='closed'?'Entries closed':'Not started')+' · <b>'+s.count+'</b> on the board · '+s.buyers+' from orders, '+s.free+' trivia · '+(s.prizes.filter(function(p){return !p.grand}).length-s.left)+'/'+s.prizes.filter(function(p){return !p.grand}).length+' prizes won</div>';
  if(waiting&&d){html+='<div class="bigask"><b>'+esc(d.name)+'</b> was drawn for <b>'+esc(d.prize.name)+'</b>.<br><span class="stat">Ask on the live, then tap what they say:</span><div class="row"><button class="btn green" id="cKeep" type="button" '+(canDecide?'':'disabled')+'>🎁 Keep it</button><button class="btn" id="cUp" type="button" '+(canDecide?'':'disabled')+'>💰 Go for the $500</button></div></div>'}
- else if(!s.done){var und=s.undrawn||[];if(und.length){html+='<label>Prize to draw</label><select id="cPrize">'+und.map(function(p){return '<option value="'+esc(p.id)+'"'+(p.id===s.next_prize?' selected':'')+'>'+(p.grand?'🏆 ':'')+esc(p.name)+(p.id===s.next_prize?(s.next&&s.next.redraw?' (redraw) · next':' · next'):'')+'</option>'}).join('')+'</select>'+
-  '<div class="row"><button class="btn" id="cDraw" type="button" '+(revealing||!s.count||s.status==='setup'?'disabled':'')+'>'+(s.grand_ready?'🏆 Draw the $500':'🎲 Start the drawing')+'</button></div>'}}
+ else if(!s.done&&s.next){html+='<div class="stat" style="margin-top:8px">Next prize: <b>'+(s.next.grand?'🏆 ':'')+esc(s.next.name)+(s.next.redraw?' (redraw)':'')+'</b></div>'+
+  '<div class="row"><button class="btn" id="cDraw" type="button" '+(revealing||!s.count||s.status==='setup'?'disabled':'')+'>'+(s.grand_ready?'🏆 Draw the $500':'🎲 Start the drawing')+'</button></div>'}
  else html+='<p class="stat">🏆 All done — every prize is won.</p>';
  if(s.can_undo&&!waiting)html+='<div class="row"><button class="btn ghost mini" id="cUndo" type="button">↩︎ Undo last Keep / $500 tap</button></div>';
  var more='';
@@ -303,12 +318,12 @@ function renderCtl(){if(!adm||editing)return;var ae=document.activeElement;if(ae
  var on=function(id,f){var b=$(id);if(b)b.onclick=f};
  var act=function(p,body){$('cErr').textContent='';return api('/admin/live-giveaway/'+p,{body:body||{},admin:true}).then(function(r){adm=r;return load()}).catch(function(x){var e=$('cErr');if(e)e.textContent=x.message})};
  on('cOpen',function(){var body={},si=$('cSince');if(si&&si.value){var p=si.value.split(':'),dt=new Date();dt.setHours(+p[0],+p[1],0,0);if(dt>new Date())dt.setDate(dt.getDate()-1);body.since=Math.floor(dt.getTime()/1000)}act('open',body)});on('cClose',function(){if(confirm('Close entries? New orders and trivia won’t get on the board after this.'))act('close')});
- on('cDraw',function(){ac();this.disabled=true;act('draw',{prize_id:$('cPrize').value})});
+ on('cDraw',function(){ac();this.disabled=true;act('draw',{})});
  on('cKeep',function(){act('decide',{choice:'keep'})});on('cUp',function(){act('decide',{choice:'up'})});on('cUndo',function(){act('undo')});
  on('cTs',function(){act('trivia',{q:$('cTq').value,a:$('cTa').value})});
  on('cAddB',function(){var n=$('cAdd').value.trim();if(n)act('add',{name:n})});var ai=$('cAdd');if(ai)ai.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();$('cAddB').click()}};
  [].forEach.call(c.querySelectorAll('[data-pb]'),function(b){b.onclick=function(){act('putback',{key:b.getAttribute('data-pb')})}});
- on('cMin',function(){c.classList.toggle('min');this.textContent=c.classList.contains('min')?'Controls':'Hide';document.body.classList.toggle('has-ctl',!c.classList.contains('min'))});
+ on('cMin',function(){fullCtl=false;try{localStorage.setItem('glow_gw_full','0')}catch(x){}document.body.classList.remove('has-ctl');renderCtl()});
  on('cNew',function(){var t=prompt('Start a brand-new giveaway? The board and winners reset (this one is saved). Type NEW to confirm.');if(t)act('new',{confirm:t})});
  on('cEdit',function(){editing=true;var txt=s.prizes_edit.map(function(p){return (p.grand?'* ':'')+p.name+' | '+(p.value||'')+' | '+(p.items||[]).join(' ; ')}).join('\n');
   c.innerHTML='<h4>Edit prizes</h4><p class="stat">One prize per line. Format: name | value | item ; item. Start the $500 line with *.</p><textarea id="cTxt"></textarea><div class="row"><button class="btn" id="cSave" type="button">Save prizes</button><button class="btn ghost" id="cCancel" type="button">Cancel</button></div><div class="err" id="cErr"></div>';

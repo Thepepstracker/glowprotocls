@@ -43,7 +43,8 @@ const fresh=()=>({id:id(),title:'Glow Lab Live Giveaway',status:'setup',created:
  prizes:DEFAULT_PRIZES.map(p=>({id:id(),...p,items:[...p.items]})),free:[],draws:[]});
 async function load(s){let g=await s.get('live_giveaway','current');if(!g){g=fresh();await s.put('live_giveaway','current',g)}return g}
 
-const paid=o=>o&&o.is_test===false&&!o.comped&&(o.brand||'glow')==='glow'&&Number.isFinite(o.paid)&&['paid','shipped'].includes(o.status);
+// Placed orders count right away (Jonah: "the name pops up after they order"), paid or still awaiting payment; canceled/expired/test don't.
+const paid=o=>o&&o.is_test===false&&!o.comped&&(o.brand||'glow')==='glow'&&['awaiting_payment','paid','shipped'].includes(o.status);
 const prizeOf=(g,pid)=>g.prizes.find(p=>p.id===pid)||{};
 const isGrand=(g,d)=>!!prizeOf(g,d.prize_id).grand;
 const claimed=(g,pid)=>g.draws.some(d=>d.prize_id===pid&&(d.decision==='keep'||isGrand(g,d)));
@@ -64,7 +65,7 @@ const pendingDraw=g=>{const d=g.draws[g.draws.length-1];return d&&!isGrand(g,d)&
 async function people(s,g){
  const map=new Map();if(!g.opened_at)return [];
  const end=g.closed_at||Infinity,add=(key,ev)=>{let p=map.get(key);if(!p){p={key,name:display(ev.name),events:[]};map.set(key,p)}p.events.push(ev)};
- for(const o of await s.list('orders')){if(!paid(o))continue;const t=Number(o.created||o.paid);if(!(t>=g.opened_at&&t<=end))continue;const e=emailOf(o.customer?.email);if(e)add(e,{t,via:'order',order_id:o.id,name:o.customer?.name})}
+ for(const o of await s.list('orders')){if(!paid(o))continue;const t=Number(o.created||o.paid||0);if(!(t>=g.opened_at&&t<=end))continue;const e=emailOf(o.customer?.email);if(e)add(e,{t,via:'order',order_id:o.id,name:o.customer?.name})}
  for(const f of g.free||[])if(f.at>=g.opened_at&&f.at<=end)add(f.email,{t:f.at,via:f.manual?'trivia':'free',name:f.name});
  const out=[];
  for(const p of map.values()){p.events.sort((a,b)=>a.t-b.t);const first=p.events[0],mine=g.draws.filter(d=>d.key===p.key);
