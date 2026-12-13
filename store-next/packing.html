@@ -469,6 +469,7 @@ body.histopen{overflow:hidden}
 .ho ul{list-style:none;margin:0;padding:0}.ho li{display:flex;gap:8px;font-size:15px;padding:2px 0}.ho .hq{color:var(--muted);min-width:28px;font-variant-numeric:tabular-nums}.ho em{font-style:normal;font-size:13px;color:var(--amber)}
 .gwp{margin:8px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,#fff2c4,#ffe7a3);color:#5a3d00;font-size:15px;font-weight:700;border:1px solid #e9c46a}.gwp b{font-weight:900}.gwp span{font-weight:700;color:var(--ok)}.gwp-c{background:#f6f1e7;border-color:var(--line);color:var(--muted);font-weight:600}
 .gwpop{position:fixed;inset:0;z-index:60;background:rgba(20,18,14,.55);display:none;align-items:center;justify-content:center;padding:16px}.gwpop.on{display:flex}.gwpop-in{background:#fff;border-radius:22px;max-width:420px;width:100%;padding:24px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);border:3px solid #e9c46a}.gwpop-ic{font-size:52px;line-height:1}.gwpop-t{font-size:22px;font-weight:900;margin-top:8px}.gwpop-n{color:var(--muted);font-size:15px;margin-top:2px}.gwpop ul{list-style:none;padding:0;margin:14px 0}.gwpop li{background:linear-gradient(90deg,#fff2c4,#ffe7a3);border-radius:12px;padding:12px;font-size:20px;font-weight:800;color:#5a3d00;margin:6px 0}.gwpop p{color:var(--muted);font-size:15px;margin:0 0 16px}.gwpop button{width:100%;font-size:18px;padding:14px}
+.ping .pingopen{margin-top:8px;font-size:13px;padding:6px 12px;border-radius:999px}.ping .x{min-width:40px;min-height:40px;font-size:22px}
 </style>
 </head>
 <body>
@@ -793,9 +794,11 @@ function ping(o,rank){var feed=document.getElementById('feed'),c=o.customer||{},
   el.className='ping'+(big?' big':'');el.setAttribute('role','alert');
   var its=(o.items||[]).slice(0,4).map(function(i){return '<li><span>'+esc(i.name)+'</span><b>×'+esc(i.quantity)+'</b></li>'}).join('')+((o.items||[]).length>4?'<li><span>+ '+((o.items||[]).length-4)+' more</span></li>':'');
   el.innerHTML='<div class="top"><button class="x" aria-label="Dismiss">×</button><div class="eyebrow">'+(big?'🔥 BIG ORDER':(o.total||0)>=10000?'💰 NICE ORDER':'🛒 NEW ORDER')+'</div><div class="amt">'+money(o.total)+'</div><div class="day">'+ordinal(st.count)+' order today · '+money(st.total)+' so far</div></div>'
-   +'<div class="body"><div class="nm">'+esc(c.name||'New customer')+'</div><div class="where">'+esc([c.city,c.state].filter(Boolean).join(', '))+' · just now</div><ul class="its">'+its+'</ul><div class="chips"><span>'+esc(o.id)+'</span><span>'+statusWord(o)+'</span>'+(o.payment_method?'<span>'+esc(String(o.payment_method).toUpperCase())+'</span>':'')+(o.brand==='zader'?'<span>ZADER</span>':'')+'</div></div><div class="timer"></div>';
+   +'<div class="body"><div class="nm">'+esc(c.name||'New customer')+'</div><div class="where">'+esc([c.city,c.state].filter(Boolean).join(', '))+' · just now</div><ul class="its">'+its+'</ul><div class="chips"><span>'+esc(o.id)+'</span><span>'+statusWord(o)+'</span>'+(o.payment_method?'<span>'+esc(String(o.payment_method).toUpperCase())+'</span>':'')+(o.brand==='zader'?'<span>ZADER</span>':'')+'</div><button type="button" class="pingopen" data-pingopen>Open order ↗</button></div><div class="timer"></div>';
   var gone=false,close=function(){if(gone)return;gone=true;el.classList.add('out');setTimeout(function(){el.remove()},400)};
-  el.addEventListener('click',function(e){if(e.target.closest('.x')){close();return}window.open('/store-next/admin?order='+encodeURIComponent(o.id),'_blank','noopener');close()});
+  // Tapping the card only dismisses it (Jonah, 13 Dec 2026: it used to open the order unless you hit the small ×, which
+  // pulled a new screen up in the middle of packing). The order opens only from its own "Open order" button.
+  el.addEventListener('click',function(e){if(e.target.closest('[data-pingopen]'))window.open('/store-next/admin?order='+encodeURIComponent(o.id),'_blank','noopener');close()});
   feed.insertBefore(el,feed.firstChild);while(feed.children.length>4)feed.lastChild.remove();
   setTimeout(function(){el.classList.add('in')},30+rank*140);setTimeout(close,14000+rank*400);
   if(rank===0){chaChing();if(!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches))burst()}
