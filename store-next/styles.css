@@ -1997,3 +1997,13 @@ small.ships-later{font-size:12px}
 
 /* Pre-order (14 Dec 2026) */
 .stock.preorder,.pp-stock.preorder{color:#8a5a00}.stock.preorder::before{background:#b88a2e!important}
+/* Glow Gift Cards (14 Dec 2026) */
+.gc-card .gc-img{height:auto;aspect-ratio:3/2;object-fit:cover;background:#faf7f1}
+.gc-card h3,.gc-card h1{margin:4px 0 6px}.gc-lede{color:var(--muted);margin:0 0 12px;font-size:15px}
+.gc-amts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.gc-amts .pp-chip{min-width:72px}
+.gc-how{margin:0 0 14px;padding-left:18px;color:var(--muted);font-size:14px}.gc-how li{margin:2px 0}
+.gc-wrap{max-width:560px;margin:24px auto}.gc-page{min-height:0}
+.gc-to{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 16px;background:var(--cream)}.gc-to legend{font-weight:700;padding:0 6px}.gc-to .muted{margin:0 0 8px;font-size:14px}
+.gc-to textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px}
+.gc-redeem{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.gc-redeem label{flex:1 1 220px}.gc-redeem input{text-transform:uppercase;letter-spacing:1px}.gc-redeem .error{flex-basis:100%;margin:0}
+.gc-card{grid-column:1/-1;max-width:560px;width:100%}.gc-amts .pp-chip{min-width:0;flex:1 1 0;align-items:center;padding:9px 10px}.gc-page h1{font-size:34px}
