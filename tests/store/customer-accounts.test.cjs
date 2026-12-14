@@ -57,3 +57,9 @@ test('repeated draft edits release and reserve rewards once per revision',async(
  await admin('/admin/status',{id,status:'canceled'});assert.equal((await balance()).reserved,0);assert.equal((await balance()).balance,300);
 }));
 
+
+test('giveaway store credit (14 Dec 2026) can be spent past the 35% cap; the order remembers how much was credit',async()=>{const a=await customer(1000);
+ await transaction(s=>accounts.event(s,a.id,'gw-credit-quote','store_credit',300,0,null,'Live giveaway credit'));
+ await live(async()=>{const q=(await call('/quote',orderBody(a,607),a.cookie)).body;assert.equal(q.points_max,607,'307 (35%) + 300 store credit');assert.equal(q.credit_points,300);
+  await assert.rejects(call('/quote',orderBody(a,608),a.cookie),/plus your store credit: up to 607 points/);
+  const q2=(await call('/quote',orderBody(a,100),a.cookie)).body;assert.equal(q2.credit_points,100,'credit is used first')})});

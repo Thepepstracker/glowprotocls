@@ -43,3 +43,16 @@ test('2nd box of the same subscription is paid: the held extra is added once, an
  assert.equal((await transaction(s=>s.get('orders','GLP-FIRST2'))).points_held_released,undefined)});
 
 test('the 35% cap math',()=>{assert.equal(accounts.REDEEM_PCT,35);assert.equal(accounts.redeemCap(5900),413,'$59 Glutathione: up to 413 points = $20.65');assert.equal(accounts.redeemCap(0),0);assert.equal(accounts.redeemCap(-5),0);assert.equal(accounts.redeemCap(4399),307)});
+
+test('giveaway store credit (14 Dec 2026): spendable past the 35% cap, used first, never counts toward a level',async()=>{
+ const lv=require('../../netlify/functions/lib/glow-levels.cjs');const before=await transaction(s=>accounts.lifetimePoints(s,id));
+ await transaction(s=>accounts.event(s,id,'gw-credit-test','store_credit',2000,0,null,'Live giveaway: $100 Glow store credit'));
+ assert.equal(await transaction(s=>accounts.creditLeft(s,id)),2000);
+ assert.equal(await transaction(s=>accounts.lifetimePoints(s,id)),before,'store credit is not earned, so the level does not move');
+ assert.equal(lv.countsToLevel({kind:'store_credit',points:2000}),false);
+ // An order that used 1,500 points of it: 500 left. Canceled orders give it back.
+ await transaction(s=>s.put('orders','GLP-CRED1',order('GLP-CRED1',undefined,{credit_points:1500,points_redeemed:1500})));
+ assert.equal(await transaction(s=>accounts.creditLeft(s,id)),500);
+ await transaction(async s=>{const o=await s.get('orders','GLP-CRED1');o.status='canceled';await s.put('orders',o.id,o)});
+ assert.equal(await transaction(s=>accounts.creditLeft(s,id)),2000);
+});
