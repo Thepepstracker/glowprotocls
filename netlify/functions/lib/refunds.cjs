@@ -10,7 +10,7 @@ const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
 const bad=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
 const money=c=>'$'+(Math.round(c)/100).toFixed(2);
-const METHOD_NAME={venmo:'Venmo',zelle:'Zelle',cashapp:'Cash App',cash_app:'Cash App',bitcoin:'Bitcoin',card_invoice:'card',card_checkout:'card',card_autopay:'card',card_now:'card'};
+const METHOD_NAME={venmo:'Venmo',zelle:'Zelle',cashapp:'Cash App',cash_app:'Cash App',bitcoin:'Bitcoin',card_invoice:'card',card_checkout:'card',card_autopay:'card',card_now:'card',split:'Zelle'};
 function firstName(o){const raw=String(o?.customer?.name||'').trim();let n=raw.split(/\s+/)[0]||'';if(!/\s/.test(raw)&&n.includes('-'))n=n.split('-')[0];if(!n)return 'there';return n===n.toUpperCase()||n===n.toLowerCase()?n.charAt(0).toUpperCase()+n.slice(1).toLowerCase():n}
 // Where the money came from. A Stripe payment we can refund on Stripe: a Checkout or autopay payment intent, a pi_ reference,
 // or a Stripe invoice (its payment intent is looked up at refund time).
@@ -28,7 +28,12 @@ async function ownerCheck(s,sid){const rec=await s.get('sessions',sid);if(rec?.s
 function plan(o,b){if(!o)bad('Order not found.',404);if(o.is_test!==false)bad('This is a test order.',409);if(!['paid','shipped'].includes(o.status)||!o.paid)bad('Only paid orders can be refunded here.',409);
  const max=refundable(o);if(max<=0)bad('Nothing left to refund on this order.',409);const full=b.full===true,amount=full?max:Number(b.amount_cents);
  if(!Number.isSafeInteger(amount)||amount<1||amount>max)bad('Enter an amount from $0.01 to '+money(max)+'.');
- const method=methodOf(o),gone=boxGone(o);return{o,max,full,amount,method,gone,voidable:labelVoidable(o),points:pointsBack(o,amount,full),redeemed:full?(Number(o.points_redeemed)||0):0}}
+ let method=methodOf(o);const gone=boxGone(o);
+ // Zelle + card (14 Dec 2026): Stripe can only give back the card part. Past that, the refund is sent by Zelle by hand
+ // (tip: refund up to the card part on Stripe first, then the rest by Zelle).
+ if(o.split&&method.kind==='stripe'){const cardLeft=Math.max(0,(o.split.card_paid_cents||o.split.card_cents||0)-(o.refunds||[]).filter(r=>r.method==='stripe').reduce((n,r)=>n+r.amount,0));
+  if(amount>cardLeft)method={kind:'manual',name:'Zelle'}}
+ return{o,max,full,amount,method,gone,voidable:labelVoidable(o),points:pointsBack(o,amount,full),redeemed:full?(Number(o.points_redeemed)||0):0}}
 // What would happen, without doing anything.
 async function preview(s,b){const p=plan(await s.get('orders',String(b.id||'')),b),o=p.o;const e=email(o,p);
  return{id:o.id,max:p.max,amount:p.amount,full:p.full,method:p.method.kind,method_name:p.method.name,label:p.voidable?{can_void:true,cost:o.shipment?.label_cost_cents||o.label_cost_cents||null}:{can_void:false,why:!o.shippo_transaction_id?'no label':o.label_refund?'already voided':'the box already went'},

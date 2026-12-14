@@ -20,8 +20,10 @@ const origin=()=>(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$
 const ID=/^[A-Z]{2,5}-[A-F0-9]{10}$/;
 const COPY={open_failed:'We couldn’t open the secure payment page. Nothing was charged. Please try again in a moment.',not_found:'This checkout has ended. Nothing was charged. Your bag is still here.'};
 function shopPath(o){return '/store-next/'+(o.affiliate&&/^[a-z0-9-]{1,60}$/.test(o.affiliate)?o.affiliate:'')}
+// What Stripe charges: the whole total, or only the card part of a Zelle + card order (store-core splitCardPaid).
+const due=o=>o.split&&Number.isSafeInteger(o.split.card_cents)&&o.split.card_cents>0?o.split.card_cents:o.total;
 function sessionBody(o,methods){return{mode:'payment',payment_method_types:methods,submit_type:'pay',customer_email:o.customer.email,client_reference_id:o.id,
- line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:o.total,product_data:{name:'Glow Lab'}}}],
+ line_items:[{quantity:1,price_data:{currency:'usd',unit_amount:due(o),product_data:{name:'Glow Lab'}}}],
  payment_intent_data:{description:'Glow Lab',metadata:{order_id:o.id,kind:'pay_first'}},metadata:{order_id:o.id,kind:'pay_first'},
  expires_at:now()+STRIPE_MIN+60,
  success_url:origin()+shopPath(o)+'?paid='+o.id,cancel_url:origin()+shopPath(o)+'?pay_canceled='+o.id+'#bag'}}
@@ -48,7 +50,7 @@ async function settle(id,{close:closing=false}={}){
  if(sess.status==='expired'){await close(id,closing?'customer canceled on Stripe':'Stripe page expired unpaid');return{status:'closed'}}
  if(!(sess.status==='complete'&&sess.payment_status==='paid')){if(now()>rec.expires+3600){try{await st('/checkout/sessions/'+encodeURIComponent(rec.session.id)+'/expire',{method:'POST'})}catch{}await close(id,'still unpaid an hour after the hold ended')}return{status:'pending'}}
  const o=rec.order,pi=sess.payment_intent&&typeof sess.payment_intent==='object'?sess.payment_intent:sess.payment_intent?await st('/payment_intents/'+encodeURIComponent(sess.payment_intent)):null;
- const why=sess.metadata?.order_id!==id?'Stripe payment is for another checkout':sess.currency!=='usd'?'currency '+sess.currency:(sess.amount_total||0)<o.total?'paid '+sess.amount_total+' of '+o.total:sess.livemode!==pay().stripeLive()?'test/live mismatch':!pi||pi.status!=='succeeded'?'payment not succeeded':(pi.amount_received||0)<o.total?'received less than the total':'';
+ const why=sess.metadata?.order_id!==id?'Stripe payment is for another checkout':sess.currency!=='usd'?'currency '+sess.currency:(sess.amount_total||0)<due(o)?'paid '+sess.amount_total+' of '+due(o):sess.livemode!==pay().stripeLive()?'test/live mismatch':!pi||pi.status!=='succeeded'?'payment not succeeded':(pi.amount_received||0)<due(o)?'received less than the total':'';
  const core=require('./store-core.cjs'),emails=require('./store-email.cjs');
  const done=await transaction(async s=>{const r=await s.get(COL,id);if(!r||r.status!=='open')return null;if(await s.get('orders',id)){r.status='paid';await s.put(COL,id,r);return null}
   const jobs=await core.payFirstPaid(s,r.order,pi||{id:''},sess,{guest:r.guest,review:why});r.status=why?'review':'paid';r.paid_at=now();r.why=why;await s.put(COL,id,r);return{jobs,order:r.order}});
@@ -68,4 +70,4 @@ async function route(path,body,h,method){const m=path.match(/^\/orders\/([A-Z0-9
  const r=await settle(id,{close:m[2]==='cancel'});
  if(r.status==='paid'||r.status==='review'){const o=await transaction(s=>s.get('orders',id));return{status:200,headers:{},body:{status:r.status,order:o?core.publicOrder(o):null}}}
  return{status:200,headers:{},body:{status:r.status}}}
-module.exports={COL,hold,open,close,settle,sweep,route,_sessionBody:sessionBody};
+module.exports={COL,hold,open,close,settle,sweep,route,due,_sessionBody:sessionBody};
