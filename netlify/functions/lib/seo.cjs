@@ -36,6 +36,10 @@ function setHead(html,{title,description,canonical,robots,image,type='website',s
  return h.replace('</head>',tags+'</head>')}
 // The app's first frame: what is inside <main id="app"> until the script draws the store.
 function setMain(html,inner){return html.replace(/<main id="app">[\s\S]*?<\/main>/,`<main id="app">${inner}</main>`)}
+// No flash of the plain list (Jonah, 14 Dec 2026: "it shows a link by link catalogue then the real store shows up").
+// Browsers that run the app hide the server list (it stays in the HTML for search engines and AI crawlers) and see a quiet
+// loading mark instead; if the app has not drawn the store after 8 seconds, the list shows so the page is never empty.
+const SSR_GATE='<style>html.ssr-js .ssr{display:none}.ssr-wait{display:none}html.ssr-js .ssr-wait{display:flex;justify-content:center;align-items:center;min-height:60vh}.ssr-wait i{width:34px;height:34px;border-radius:50%;border:3px solid rgba(184,138,46,.25);border-top-color:#b88a2e;animation:ssrspin .9s linear infinite}@keyframes ssrspin{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){.ssr-wait i{animation:none}}</style><script>document.documentElement.classList.add("ssr-js");setTimeout(function(){var m=document.getElementById("app");if(m&&m.querySelector(".ssr"))document.documentElement.classList.remove("ssr-js")},8000)</script><div class="ssr-wait" role="status" aria-label="Loading"><i></i></div>';
 const SSR_CSS='<style>.ssr{max-width:1100px;margin:0 auto;padding:8px 0 32px}.ssr h1{margin:0 0 8px}.ssr .crumbs{font-size:13px;margin:0 0 12px}.ssr ul.plist{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 18px}.ssr ul.plist li{padding:6px 0;border-bottom:1px solid rgba(0,0,0,.08)}.ssr table{border-collapse:collapse;min-width:0}.ssr td,.ssr th{padding:6px 12px 6px 0;text-align:left}</style>';
 
 // ---- groups and facts from the public catalog ----
@@ -51,7 +55,7 @@ const kindPath={peptide:'Research peptides',topical:'Serums and topicals',supply
 function storeHome(html,{products,brand='glow',path='/store-next/'}){const B=BRANDS[brand],fams=families(products,brand).filter(f=>f.kind!=='merch'),canonical=B.origin+'/store-next/';
  const groups=['peptide','topical','supply','bundle'].map(k=>[k,fams.filter(f=>f.kind===k)]).filter(([,l])=>l.length);
  const li=f=>`<li><a href="/store-next/p/${esc(f.slug)}">${esc(f.name)}</a> · ${f.sizes.length?esc(f.sizes.join(', '))+' · ':''}from ${money(f.low)}${f.inStock?'':' · sold out'}</li>`;
- const inner=`${SSR_CSS}<section class="ssr" aria-label="${esc(B.name)} catalog"><h1>${esc(B.h1)}</h1><p>${esc(B.intro)} For laboratory research use only; not for human consumption.</p>`+
+ const inner=`${SSR_GATE}${SSR_CSS}<section class="ssr" aria-label="${esc(B.name)} catalog"><h1>${esc(B.h1)}</h1><p>${esc(B.intro)} For laboratory research use only; not for human consumption.</p>`+
   groups.map(([k,l])=>`<h2>${KIND_LABEL[k]}</h2><ul class="plist">${l.map(li).join('')}</ul>`).join('')+
   (brand==='glow'?`<h2>Testing and help</h2><ul><li><a href="/coa.html">Certificates of analysis</a></li><li><a href="/faq.html">Frequently asked questions</a></li><li><a href="/peptide-storage-and-handling.html">Peptide storage and handling</a></li><li><a href="/research/">Research guides</a></li><li><a href="/about.html">About Glow Lab Protocols</a></li><li><a href="/contact.html">Contact</a></li></ul>`:'')+`</section>`;
  const org={'@context':'https://schema.org','@type':'Organization','@id':B.origin+'/#org',name:B.name,url:B.origin+'/',logo:B.origin+B.logo,...(B.email?{email:B.email}:{}),...(B.phone?{telephone:B.phone}:{}),address:{'@type':'PostalAddress',addressLocality:B.city,addressRegion:B.region,addressCountry:'US'}};
@@ -68,7 +72,7 @@ function productBody(html,{products,slug,brand='glow',beauty}){const B=BRANDS[br
  const rel=families(products,brand).filter(x=>x.kind===f.kind&&x.slug!==slug).slice(0,8);
  const research=f.kind==='peptide'||f.kind==='supply'?`<p>${esc(f.name)} is sold for laboratory research use only. It is not a drug, food or cosmetic and is not for human or veterinary use.${brand==='glow'?' Each lot is third-party tested; see the <a href="/coa.html">certificates of analysis</a>.':''}</p>`:'';
  const about=b?`<h2>About ${esc(f.name)}</h2><p>${esc(b.description||'')}</p>${b.ingredients?`<p><strong>Key ingredients:</strong> ${esc(b.ingredients)}</p>`:''}${b.how_to_use?`<h2>How to use</h2><p>${esc(b.how_to_use)}</p>`:''}${b.storage?`<p><strong>Storage:</strong> ${esc(b.storage)}</p>`:''}`:'';
- const inner=`${SSR_CSS}<article class="ssr"><nav class="crumbs" aria-label="Breadcrumb"><a href="/store-next/">Store</a> › ${esc(crumb)} › ${esc(f.name)}</nav><h1>${esc(f.name)}</h1>`+
+ const inner=`${SSR_GATE}${SSR_CSS}<article class="ssr"><nav class="crumbs" aria-label="Breadcrumb"><a href="/store-next/">Store</a> › ${esc(crumb)} › ${esc(f.name)}</nav><h1>${esc(f.name)}</h1>`+
   `<table><thead><tr><th>Size</th><th>Price</th><th>Availability</th></tr></thead><tbody>${rows}</tbody></table>${about}${research}`+
   `<p>Ships from Georgia by UPS.${brand==='glow'?' Questions: <a href="/contact.html">contact us</a> or read the <a href="/faq.html">FAQ</a>.':''}</p>`+
   (rel.length?`<h2>More ${esc((KIND_LABEL[f.kind]||'products').toLowerCase())}</h2><ul class="plist">${rel.map(x=>`<li><a href="/store-next/p/${esc(x.slug)}">${esc(x.name)}</a> · from ${money(x.low)}</li>`).join('')}</ul>`:'')+`</article>`;
@@ -111,7 +115,7 @@ function supplyPage(html,{view,host,path}){const S=view.site,origin='https://'+h
  const hubs=view.regions.map(r=>`<li><a href="/warehouse/${HUBS[r.id].slug}">${esc(r.name)} warehouse</a> · ${esc(r.ships)} · ${esc(r.days)}</li>`).join('');
  const body=`<div class="ssr" style="max-width:1100px;margin:0 auto;padding:16px"><h1>${esc(isHome?S.name+': research peptides by the '+kit:S.name+' '+region.name+' warehouse')}</h1><p>${esc(S.tagline)}${/bitcoin/i.test(S.tagline)?'':' Paid in Bitcoin.'} For laboratory research use only; not for human consumption.</p>`+
   (isHome?`<h2>Warehouses</h2><ul>${hubs}</ul>`:'')+`<h2>${isHome?'Products':'In this warehouse'}</h2><ul>${groups.map(row).join('')}</ul></div>`;
- return h.replace(/(<main id="app"[^>]*>)[\s\S]*?<\/main>/,(m0,open)=>open+body+'</main>')}
+ return h.replace(/(<main id="app"[^>]*>)[\s\S]*?<\/main>/,(m0,open)=>open+SSR_GATE+body+'</main>')}
 function supplyRobots(host){return `User-agent: *\nAllow: /\nDisallow: /cart\nDisallow: /order\n\nSitemap: https://${host}/sitemap.xml\n`}
 function supplySitemap({view,host}){return sitemap([{loc:'https://'+host+'/',priority:'1.0'},...view.regions.map(r=>({loc:'https://'+host+'/warehouse/'+HUBS[r.id].slug,priority:'0.8'}))])}
 function supplyLlms({view,host}){const S=view.site,out=[`# ${S.name}`,'',`> ${S.tagline}${/bitcoin/i.test(S.tagline)?'':' Paid in Bitcoin.'} For laboratory research use only. Not for human consumption.`,'',`- Shop: https://${host}/`,''];
