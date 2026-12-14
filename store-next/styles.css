@@ -1994,3 +1994,6 @@ small.ships-later{font-size:12px}
 
 /* To do link on Today (13 Dec 2026) */
 .mg-todo-link{display:flex;align-items:center;gap:12px;width:100%;margin:14px 0;padding:14px 18px;border-radius:16px;border:1px solid var(--hair);background:#fff;color:var(--ink);text-align:left;font:inherit;box-shadow:none}.mg-todo-link span{font-weight:800}.mg-todo-link b{flex:1;font-weight:600;color:var(--muted,#6b6459)}.mg-todo-link.has b{color:#a23b1d}.mg-todo-link i{font-style:normal;color:var(--muted,#6b6459)}
+
+/* Pre-order (14 Dec 2026) */
+.stock.preorder,.pp-stock.preorder{color:#8a5a00}.stock.preorder::before{background:#b88a2e!important}
