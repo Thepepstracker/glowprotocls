@@ -143,7 +143,7 @@ async function tick(fetchImpl = fetch) {
 // announced lives in one record, integrations/cust-push-state (orders of the last 45 days). Orders from before the phone
 // was set up only have their current step remembered, so nothing old is sent. Glow orders only. Checked once a minute.
 const STAGES = [
-  ['paid', o => ['paid', 'shipped'].includes(o.status), o => ({title: 'Payment received 💛', body: `Order ${o.id} is paid and in line to ship.${o.points_earned > 0 ? ` You earned ${o.points_earned} Glow Points.` : ''}`})],
+  ['paid', o => ['paid', 'shipped'].includes(o.status), o => ({title: 'Payment received 💛', body: o.digital ? `Order ${o.id} is paid. Your gift card was sent by email.` : `Order ${o.id} is paid and in line to ship.${o.points_earned > 0 ? ` You earned ${o.points_earned} Glow Points.` : ''}`})],
   ['shipped', o => o.status === 'shipped', o => ({title: 'Your order is on its way 📦', body: `Order ${o.id} has shipped. Tap to see tracking in your account.`})],
   ['out', o => o.delivery?.state === 'out_for_delivery' || o.delivery?.delivered === true, o => ({title: 'Out for delivery today 🚚', body: `Order ${o.id} is on the truck and should arrive today.`})],
   ['delivered', o => o.delivery?.delivered === true, o => ({title: 'Delivered ✨', body: `Order ${o.id} was delivered. Enjoy!`})]
@@ -158,7 +158,7 @@ async function customerTick(fetchImpl = fetch) {
     const rec = await s.get('integrations', 'cust-push-state') || {id: 'cust-push-state', orders: {}}, out = [], keep = {};
     for (const o of (await (s.listLite ? s.listLite('orders') : s.list('orders')))) {
       if (o.is_test !== false || !joined.has(o.customer_id) || (o.created || 0) < since || ['canceled', 'expired'].includes(o.status) || (o.brand || 'glow') !== 'glow') continue;
-      const reached = STAGES.filter(([, test]) => test(o)).map(([k]) => k);
+      const reached = o.digital ? ['paid'] : STAGES.filter(([, test]) => test(o)).map(([k]) => k); // gift card order: only "paid"
       let sent = rec.orders[o.id];
       if (!sent) sent = (o.created || 0) >= Math.min(joined.get(o.customer_id), fresh) ? [] : reached;
       const add = reached.filter(k => !sent.includes(k));

@@ -64,7 +64,7 @@ async function reorders(limit=25,t=Date.now()){const why=ready();if(why)return{s
   const subs=new Set((await s.list('subscriptions')).filter(x=>['active','paused','pending_first_payment'].includes(x.status)).map(x=>lower(x.customer?.email)));
   const latest=new Map();for(const o of orders){if(['canceled','expired'].includes(o.status))continue;const k=lower(o.customer.email),p=latest.get(k);if(!p||(o.created||0)>(p.created||0))latest.set(k,o)}
   // "Ready to restock?" only once their last order has actually arrived (5 Dec 2026): never to someone still waiting on it.
-  const due=[...latest.values()].filter(o=>o.status==='shipped'&&!!deliveredOn(o)&&!o.subscription_id&&!o.reorder_reminded_at&&(o.items||[]).length&&ts-(o.created||0)>=RULES.reorder_after_days*DAY&&ts-(o.created||0)<=RULES.reorder_max_days*DAY&&!subs.has(lower(o.customer.email))).sort((a,b)=>(a.created||0)-(b.created||0));
+  const due=[...latest.values()].filter(o=>o.status==='shipped'&&!o.digital&&!!deliveredOn(o)&&!o.subscription_id&&!o.reorder_reminded_at&&(o.items||[]).length&&ts-(o.created||0)>=RULES.reorder_after_days*DAY&&ts-(o.created||0)<=RULES.reorder_max_days*DAY&&!subs.has(lower(o.customer.email))).sort((a,b)=>(a.created||0)-(b.created||0));
   const out=[];for(const lite of due){if(out.length>=limit)break;const o=await s.get('orders',lite.id);if(!o||o.reorder_reminded_at||await suppressed(s,o.customer.email))continue;
    const {items}=await bagItems(s,o.items);if(!items.length){o.reorder_reminded_at=ts;o.reorder_skipped='nothing in stock';await s.put('orders',o.id,o);continue}
    const copy=reorderEmail({name:o.customer.name,date:longDate(o.created),weeks:Math.max(4,Math.round((ts-o.created)/(7*DAY))),items});

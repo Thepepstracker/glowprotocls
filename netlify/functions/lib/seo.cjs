@@ -46,10 +46,10 @@ const SSR_CSS='<style>.ssr{max-width:1100px;margin:0 auto;padding:8px 0 32px}.ss
 const single=p=>!(Number(p.units)>1);
 function families(products,brand){const by=new Map();for(const p of products){if(!p||p.active===false||!single(p))continue;if((p.brand||'glow')!==brand)continue;const k=shop.familySlug(p);const f=by.get(k)||{slug:k,name:shop.familyName(p),items:[]};f.items.push(p);by.set(k,f)}
  for(const f of by.values()){f.items.sort((a,b)=>Number(a.price)-Number(b.price));f.low=Number(f.items[0].price);f.inStock=f.items.some(p=>p.in_stock!==false&&(Number(p.stock)>0||p.ships_later));f.sizes=[...new Set(f.items.map(p=>p.size).filter(Boolean))];
-  const p=f.items[0],sku=String(p.sku||'').toLowerCase();f.kind=p.category==='merch'||p.merch_design||/^magnet-/.test(sku)?'merch':sku.startsWith('bundle-')||/^bundle/.test(f.slug)?'bundle':shop.isPeptide(p)?'peptide':/^(bac-water|acetic-acid)/.test(sku)?'supply':'topical'}
+  const p=f.items[0],sku=String(p.sku||'').toLowerCase();f.kind=/^gift-card-\d+$/.test(sku)?'gift':p.category==='merch'||p.merch_design||/^magnet-/.test(sku)?'merch':sku.startsWith('bundle-')||/^bundle/.test(f.slug)?'bundle':shop.isPeptide(p)?'peptide':/^(bac-water|acetic-acid)/.test(sku)?'supply':'topical'}
  return [...by.values()].sort((a,b)=>a.name.localeCompare(b.name))}
-const KIND_LABEL={peptide:'Research peptides',topical:'Serums and topicals',supply:'Research supplies',bundle:'Bundles and kits',merch:'Merch'};
-const kindPath={peptide:'Research peptides',topical:'Serums and topicals',supply:'Research supplies',bundle:'Bundles and kits',merch:'Merch'};
+const KIND_LABEL={gift:'Gift cards',peptide:'Research peptides',topical:'Serums and topicals',supply:'Research supplies',bundle:'Bundles and kits',merch:'Merch'};
+const kindPath={gift:'Gift cards',peptide:'Research peptides',topical:'Serums and topicals',supply:'Research supplies',bundle:'Bundles and kits',merch:'Merch'};
 
 // ---- store home ----
 function storeHome(html,{products,brand='glow',path='/store-next/'}){const B=BRANDS[brand],fams=families(products,brand).filter(f=>f.kind!=='merch'),canonical=B.origin+'/store-next/';

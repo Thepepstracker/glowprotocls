@@ -23,7 +23,7 @@ async function bonusesOn(s){const st=await s.get('settings','main');return st?.r
 const tierFor=levels.tierFor;
 // Points taken back by a refund come off the lifetime total too, so a refunded or canceled order never counts toward a level (Jonah, 21 Nov 2026).
 async function lifetimePoints(s,id){let n=0;for(const e of await s.list('rewards_ledger'))if(e.customer_id===id&&levels.countsToLevel(e))n+=levels.levelPoints(e);return Math.max(0,n)}
-function productCents(o){return Math.max(0,(o.subtotal||0)-(o.discount||0))}
+function productCents(o){const gc=(o.items||[]).reduce((n,i)=>n+(i.gift_card?i.amount||0:0),0);return Math.max(0,(o.subtotal||0)-gc-(o.discount||0))} // gift cards earn nothing (points come when the card is spent)
 function emailId(o){try{return hash(email(o.customer?.email||''))}catch{return null}}
 function doubleOn(settings,ts){return (settings?.double_points?.windows||[]).some(w=>ts>=w.from&&ts<w.until)}
 // Subscribe & save orders (5 Nov 2026): multiplier = the HIGHER of the subscription tier's multiplier and the customer's
