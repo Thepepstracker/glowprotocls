@@ -2882,6 +2882,24 @@
    ]
   },
   {
+   "id": "nasal-tesamorelin-10-mg",
+   "name": "Tesamorelin nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-29.bin",
+    0,
+    161496
+   ],
+   "kind": "nasal",
+   "thumb": [
+    5976477,
+    16770
+   ]
+  },
+  {
    "id": "nasal-kpv-10-mg",
    "name": "KPV nasal spray",
    "strength": "10 mg",
@@ -3257,6 +3275,24 @@
    "thumb": [
     5476365,
     12993
+   ]
+  },
+  {
+   "id": "nasalbox-tesamorelin-10-mg",
+   "name": "Tesamorelin nasal spray",
+   "strength": "10 mg",
+   "cs": "rgb",
+   "w": 2400,
+   "h": 1200,
+   "img": [
+    "img-29.bin",
+    161496,
+    267616
+   ],
+   "kind": "nasalbox",
+   "thumb": [
+    5993247,
+    14062
    ]
   },
   {
