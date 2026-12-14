@@ -121,7 +121,7 @@ async function ensureZaderCatalog(s,validSlug){
 // the clothing, magnets, Glow's own serums and skincare, and Glow Fuel. A Glow product that is switched off is copied
 // switched off. Prices and anything else can be changed per product in Management afterwards.
 const ZADER_TWINS='zader-catalog-v2',ZADER_RATIO=1.71;
-const ZADER_SKIP=/^(merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|glow-fuel)/i;
+const ZADER_SKIP=/^(gift-card-|merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|glow-fuel)/i;
 const zaderPrice=c=>Math.max(99,Math.round(Number(c||0)*ZADER_RATIO/100)*100-1);
 function twinImage(glow){const base=String(glow.stock_pool||'').replace(/^shared-/,'')||String(glow.sku).toLowerCase();const own='zdr-'+String(glow.sku).toLowerCase(),vial='zdr-'+base;return ZADER_PHOTOS.has(own)?zaderPhoto(own):ZADER_PHOTOS.has(vial)?zaderPhoto(vial):ZADER_IMAGE}
 async function ensureZaderTwins(s,validSlug){
@@ -152,7 +152,7 @@ async function ensureZaderTwins(s,validSlug){
 // Still Glow-only: clothing, magnets, Glow's serums and skincare (incl. the minis and gift sets made of them), Glow Fuel,
 // Black Friday items and any bundle. Same price rule as before: 1.71x Glow's regular price, rounded to $x.99.
 const ZADER_CATCHUP='zader-catalog-v3';
-const GLOW_ONLY_SKU=/^(merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|glow-fuel|cosmetic-|bf-)/i,GLOW_ONLY_NAME=/protocol[- ]0|glow eyes|rose recovery|cu-hair|plump protocol|glow fuel|\btee\b|magnet|hoodie|tote/i;
+const GLOW_ONLY_SKU=/^(gift-card-|merch-|magnet-|protocol-0|glow-eyes|rose-recovery|cu-hair|plump-protocol|glow-fuel|cosmetic-|bf-)/i,GLOW_ONLY_NAME=/protocol[- ]0|glow eyes|rose recovery|cu-hair|plump protocol|glow fuel|\btee\b|magnet|hoodie|tote/i;
 function glowOnly(p){return GLOW_ONLY_SKU.test(String(p&&p.sku||''))||GLOW_ONLY_NAME.test(String(p&&p.name||''))||Array.isArray(p&&p.components)&&p.components.length>0}
 // Makes the Zader version of one Glow product, sharing its shelf. Returns the new product, or null when it is Glow-only,
 // switched off, or already has one. `all` is the product list (kept up to date so ids never collide).
