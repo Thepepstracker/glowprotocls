@@ -35,6 +35,11 @@ function earnNote(e){const lv=TIERS.find(t=>t.id===e.tier);const why=e.subscript
 // Limits so no one games Glow Points (Jonah, 3 Dec 2026: "lets get a limit on points … they will not be smarter than us").
 // 1) Points can pay for up to 35% of the products on an order (after discounts), never the whole thing.
 const REDEEM_PCT=35;function redeemCap(productCents){return Math.floor(Math.floor(Math.max(0,Number(productCents)||0)*REDEEM_PCT/100)/5)}
+// Giveaway store credit (Jonah, 14 Dec 2026: "points, no 35% limit"). Ledger kind 'store_credit' adds spendable points that
+// never count toward a Glow level and can be spent past the 35% cap. Credit is used first; each order keeps how much of its
+// points came from credit (credit_points). Left = credit given minus credit used by orders that were not canceled.
+async function creditLeft(s,id){if(!id)return 0;let g=0;for(const e of await s.list('rewards_ledger'))if(e.customer_id===id&&e.kind==='store_credit')g+=e.points||0;if(g<=0)return 0;
+ let u=0;for(const o of await (s.listLite?s.listLite('orders'):s.list('orders')))if(o.customer_id===id&&o.is_test===false&&!['canceled','expired','refunded'].includes(o.status))u+=Number(o.credit_points)||0;return Math.max(0,g-u)}
 // 2) The extra Subscribe & save points on a subscription's FIRST box are held, and added when its 2nd box is paid.
 //    Cancel before the 2nd box and the extra never lands (Judy Hartman started and canceled 4 subscriptions in 2 weeks,
 //    each time keeping ×3–×4 points). Her level's normal points are given right away, as on any order.
@@ -176,5 +181,5 @@ async function checkoutAccount(s,address,name,o,brandId){let addr;try{addr=email
  if(!a){a={id,email:addr,name:String(name||'').trim().slice(0,150),created:now(),verified:false,auth_version:0,password:null,created_at_checkout:o.id};await s.put('customers',id,a)}
  if(a.verified||!emails.configuration().ready||(a.last_setup_email||0)>now()-300)return null;const held=await s.get('rewards_imports',id);if(held?.held)return null;
  const link=await issueSetup(s,id);a=await s.get('customers',id);a.last_setup_email=now();await s.put('customers',id,a);return emails.queueSetup(s,link,false,brandId,o)}
-module.exports={REDEEM_PCT,redeemCap,subFirst,releaseHeld,forBrand,newSession,rate,BONUS_FROM,earnFor,lifetimePoints,tierFor,doubleOn,referralWhy,referralPaid,referralCode,TIERS,SIGNUP_BONUS,REFERRAL_BONUS,claimGuestOrders,passwordHash,passwordMatches,email,hash,session,authRoute,cookie,accountData,issueSetup,wallet,publicWallet,event,reserve,release,paid,unpaid,undoReferral,canceledPaid,previewImport,importBatch,reconcileBatch,adminData,claimMigration,checkoutAccount};
+module.exports={REDEEM_PCT,redeemCap,creditLeft,subFirst,releaseHeld,forBrand,newSession,rate,BONUS_FROM,earnFor,lifetimePoints,tierFor,doubleOn,referralWhy,referralPaid,referralCode,TIERS,SIGNUP_BONUS,REFERRAL_BONUS,claimGuestOrders,passwordHash,passwordMatches,email,hash,session,authRoute,cookie,accountData,issueSetup,wallet,publicWallet,event,reserve,release,paid,unpaid,undoReferral,canceledPaid,previewImport,importBatch,reconcileBatch,adminData,claimMigration,checkoutAccount};
 
