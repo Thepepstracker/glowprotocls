@@ -15,6 +15,7 @@ before(async()=>{await transaction(async s=>{
  await s.put('products',2,{id:2,name:'KPV · 10 mg',sku:'kpv-10mg',brand:'glow',price:3200,regular_price:4500,intro_active:true,stock:50,active:1});
  await s.put('products',3,{id:3,name:'GLP-3R · 30 mg',sku:'glp-3r-30mg',brand:'glow',price:8900,stock:50,active:1});
  await s.put('products',4,{id:4,name:'Gift card',sku:'gift-card-50',brand:'glow',price:5000,regular_price:6000,intro_active:true,promo_excluded:true,stock:50,active:1});
+ await s.put('products',6,{id:6,name:'Special price item',sku:'special-50',brand:'glow',price:5000,promo_excluded:true,stock:50,active:1}); // gift cards now check out alone (14 Dec 2026)
  await s.put('products',5,{id:5,name:'BAC Water · 3 mL',sku:'bac-3',brand:'glow',price:300,stock:50,active:1});
 });cookie=(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD})).headers['Set-Cookie'].split(';')[0];
  await call('/admin/coupon',{code:'GC26-CMDP98HS',brand:'glow',kind:'fixed',value:1500,minimum:6500,max_uses:1,expires:0,active:1,allow_stacking:false,sale_ok:true},{cookie});
@@ -28,7 +29,7 @@ test('it still needs the $65 minimum, never goes past the cart, and a no-codes p
  await assert.rejects(quote([{id:2,quantity:1}],['GC26-CMDP98HS']),/minimum/);
  const g=await quote([{id:4,quantity:2}],['GC26-CMDP98HS']);assert.equal(g.coupon_discount,0,'gift cards are never discounted');
  const mix=await quote([{id:3,quantity:1}],['GC26-CMDP98HS']);assert.equal(mix.coupon_discount,1500,'full-price items work as before');
- const p=await quote([{id:1,quantity:1},{id:3,quantity:1},{id:4,quantity:1}],['PCT10']);assert.equal(p.coupon_discount,Math.floor((4500+8900)*10/100),'percent counts sale + full price, never the gift card')});
+ const p=await quote([{id:1,quantity:1},{id:3,quantity:1},{id:6,quantity:1}],['PCT10']);assert.equal(p.coupon_discount,Math.floor((4500+8900)*10/100),'percent counts sale + full price, never a no-codes item')});
 test('the switch is saved, shown and kept: a later save without it keeps it; turning it off goes back to normal',async()=>{
  let c=await transaction(s=>s.get('coupons','GC26-CMDP98HS'));assert.equal(c.sale_ok,true);assert.equal((await transaction(s=>s.get('coupons','SAVE15'))).sale_ok,false);
  await call('/admin/coupon',{code:'GC26-CMDP98HS',brand:'glow',kind:'fixed',value:1500,minimum:6500,max_uses:1,expires:0,active:1},{cookie});c=await transaction(s=>s.get('coupons','GC26-CMDP98HS'));assert.equal(c.sale_ok,true);
