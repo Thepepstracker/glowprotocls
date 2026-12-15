@@ -27,3 +27,18 @@ test('mixed bag: credit covers the sale item; ordinary points only on the rest',
  assert.equal((await qq(bag,0)).points_max,688);
  await assert.rejects(qq([{id:1,quantity:1}],150),e=>/Black Friday catalog prices/.test(e.message)&&/store credit \(100 points\) does work/.test(e.message));
  assert.equal((await qq([{id:1,quantity:1}],100)).credit_points,100)});
+test('a free-shipping code waives shipping even on a Black Friday only bag, and still checks its email list',async()=>{
+ await transaction(async s=>{await s.put('coupons','FREESHIPPING',{code:'FREESHIPPING',kind:'fixed',value:1500,minimum:0,max_uses:100,used:0,expires:0,active:1,allow_stacking:true,sale_ok:true,products:[],bundles:[],brand:'glow',affiliate:null,free_shipping:true,emails:['kellie@example.com'],emails_note:'FREESHIPPING is for customers from our Dec 12 live.'})});
+ const r=(await call('/quote',{items:[{id:1,quantity:1}],coupon:'FREESHIPPING',points_redeemed:880},{cookie})).body;
+ assert.equal(r.shipping,0);assert.equal(r.coupon_shipping_waived,1500);assert.equal(r.coupon_discount,0);assert.equal(r.credit_points,880);assert.equal(r.total,0,'credit + free shipping = nothing to pay');
+ await assert.rejects(call('/quote',{items:[{id:1,quantity:1}],coupon:'FREESHIPPING',customer:{email:'someone@example.com'}}),e=>/Dec 12 live/.test(e.message))});
+test('nothing left to pay (credit + free shipping): the order is paid right away, points come off, no screenshot asked',async()=>{
+ const r=(await call('/orders',{items:[{id:1,quantity:1}],coupon:'FREESHIPPING',points_redeemed:880,customer:{name:'Kellie P',email:'kellie@example.com',phone:'4045550100',address:'1 Main St',city:'Atlanta',state:'GA',zip:'30301'},payment_method:'zelle',idempotency_key:'bfc-paid-1'},{cookie})).body;
+ const o=await transaction(s=>s.get('orders',r.order.id));assert.equal(o.status,'paid');assert.equal(o.payment_method,'glow_points');assert.equal(o.proof_required,false);assert.equal(o.total,0);assert.equal(o.credit_points,880);
+ const w=await transaction(s=>accounts.wallet(s,cid));assert.equal(w.balance,2167-880);assert.equal(w.reserved,0);
+ assert.equal(await transaction(s=>accounts.creditLeft(s,cid)),2000-880);
+});
+test('odd cents: the last point covers them, so a $43.99 item can be paid in full (880 points)',async()=>{
+ await transaction(async s=>{const p=await s.get('products',1);p.price=4399;await s.put('products',1,p)});
+ const z=(await call('/quote',{items:[{id:1,quantity:1}],coupon:'FREESHIPPING'},{cookie})).body;assert.equal(z.points_max,880);
+ const r=(await call('/quote',{items:[{id:1,quantity:1}],coupon:'FREESHIPPING',points_redeemed:880},{cookie})).body;assert.equal(r.total,0);assert.equal(r.rewards_discount,4399)});
