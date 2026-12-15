@@ -35,9 +35,20 @@ async function sweepIn(s,t=now()){const list=await active(s);if(!list.length)ret
   const o=await s.get('orders',lite.id);if(!o||!holdable(o,t))continue;const h=shape(o.hold);let changed=false;
   for(const w of list)for(const i of o.items||[]){if(Number(i.id)!==w.product_id||h.excluded.includes(w.id))continue;
    if(h.lines.some(l=>l.waiting_id===w.id&&l.id===w.product_id)||h.released.some(l=>l.waiting_id===w.id&&l.id===w.product_id))continue;
-   h.lines.push({id:w.product_id,name:String(i.name||w.name),quantity:Math.max(1,Number(i.quantity)||1),waiting_id:w.id,since:t});if(!h.notices[w.id])h.notices[w.id]={status:'pending'};changed=true}
+   h.lines=h.lines.filter(l=>!(l.together&&l.id===w.product_id));h.lines.push({id:w.product_id,name:String(i.name||w.name),quantity:Math.max(1,Number(i.quantity)||1),waiting_id:w.id,since:t});if(!h.notices[w.id])h.notices[w.id]={status:'pending'};changed=true}
+  if(together(o,h))changed=true;
   if(changed){o.hold=h;await s.put('orders',o.id,o);n++}}
  return n}
+// "Ship together" (Jonah, 15 Dec 2026): the customer chose at checkout to get everything in one box when the pre-order
+// arrives. While any real waiting line is held, every other line is held too (waiting_id 'together'); when the last real
+// line is released or removed, those come off with it. Returns true when it changed the hold.
+const TOGETHER='together';
+function together(o,h){if(!o.ship_together)return false;const real=h.lines.filter(l=>!l.together);if(!real.length)return false;let changed=false;
+ for(const i of o.items||[]){const id=Number(i.id),q=Math.max(1,Number(i.quantity)||1),have=h.lines.filter(l=>l.id===id).reduce((n,l)=>n+l.quantity,0);
+  if(have<q){h.lines.push({id,name:String(i.name||''),quantity:q-have,waiting_id:TOGETHER,together:true,since:now()});changed=true}}
+ return changed}
+// The together lines that should come off now that no real line is waiting (empty while one still is).
+function lonelyTogether(h){return h.lines.some(l=>!l.together)?[]:h.lines.filter(l=>l.together)}
 async function sweep(){return transaction(s=>sweepIn(s))}
 
 function log(s,action,id){return s.get('audit','log').then(l=>{l=l||[];l.push({created:now(),action,order_id:id});return s.put('audit','log',l.slice(-5000))})}
@@ -53,7 +64,7 @@ async function add(s,{product_id,reason,expected},by){const p=await s.get('produ
 async function arrived(s,id,by){const w=await s.get('waiting_on',id);if(!w)bad('Not found.',404);if(w.status!=='waiting')bad('This one is already '+(w.status==='arrived'?'marked as here':'removed')+'.',409);
  const orders=s.listLite?await s.listLite('orders'):await s.list('orders');let released=0,shipments=0;
  for(const lite of orders){if(!heldLines(lite).some(l=>l.waiting_id===id))continue;const o=await s.get('orders',lite.id);const h=shape(o.hold),lines=h.lines.filter(l=>l.waiting_id===id);if(!lines.length)continue;
-  h.lines=h.lines.filter(l=>l.waiting_id!==id);const live=['paid','shipped'].includes(o.status),gone=boxGone(o);let sid=null;
+  h.lines=h.lines.filter(l=>l.waiting_id!==id);if(o.ship_together&&h.lines.some(l=>!l.together)){/* one box: another pre-order is still on the way, so this one waits with the rest */h.lines.push(...lines.map(l=>({...l,waiting_id:TOGETHER,together:true,arrived_from:id})));if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};o.hold=h;await s.put('orders',o.id,o);released++;continue}const extra=lonelyTogether(h);if(extra.length){h.lines=h.lines.filter(l=>!l.together);lines.push(...extra)}const live=['paid','shipped'].includes(o.status),gone=boxGone(o);let sid=null;
   if(live&&gone){sid='SHIP-'+crypto.createHash('sha256').update('hold:'+o.id+':'+id).digest('hex').slice(0,10).toUpperCase();
    if(!await s.get('manual_shipments',sid)){const c=o.customer||{},items=[];
     for(const l of lines){const p=await s.get('products',l.id),same=items.find(x=>x.id===l.id);if(same){same.quantity+=l.quantity;continue}
@@ -68,11 +79,11 @@ async function arrived(s,id,by){const w=await s.get('waiting_on',id);if(!w)bad('
 // Remove from the list without "it's here" (added by mistake): holds come off, no emails.
 async function cancel(s,id,by){const w=await s.get('waiting_on',id);if(!w)bad('Not found.',404);if(w.status!=='waiting')bad('This one is already closed.',409);
  const orders=s.listLite?await s.listLite('orders'):await s.list('orders');
- for(const lite of orders){if(!heldLines(lite).some(l=>l.waiting_id===id)&&!shape(lite.hold).notices[id])continue;const o=await s.get('orders',lite.id),h=shape(o.hold);h.lines=h.lines.filter(l=>l.waiting_id!==id);if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'removed from the list'};o.hold=h;await s.put('orders',o.id,o)}
+ for(const lite of orders){if(!heldLines(lite).some(l=>l.waiting_id===id)&&!shape(lite.hold).notices[id])continue;const o=await s.get('orders',lite.id),h=shape(o.hold);h.lines=h.lines.filter(l=>l.waiting_id!==id);if(lonelyTogether(h).length)h.lines=h.lines.filter(l=>!l.together);if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'removed from the list'};o.hold=h;await s.put('orders',o.id,o)}
  w.status='removed';w.removed_at=now();w.removed_by=by;await s.put('waiting_on',id,w);await log(s,'waiting_on_removed',w.name);return{ok:true}}
 // Per order: leave this order out (it is not waiting), put it back, or say how the customer was told.
 async function orderAction(s,{order_id,waiting_id,action}){const o=await s.get('orders',String(order_id||''));if(!o)bad('Order not found.',404);const w=await s.get('waiting_on',String(waiting_id||''));if(!w)bad('Not found.',404);const h=shape(o.hold);
- if(action==='exclude'){if(!h.excluded.includes(w.id))h.excluded.push(w.id);h.lines=h.lines.filter(l=>l.waiting_id!==w.id);if(h.notices[w.id]?.status==='pending')h.notices[w.id]={status:'skipped',why:'not this order'}}
+ if(action==='exclude'){if(!h.excluded.includes(w.id))h.excluded.push(w.id);h.lines=h.lines.filter(l=>l.waiting_id!==w.id);if(lonelyTogether(h).length)h.lines=h.lines.filter(l=>!l.together);if(h.notices[w.id]?.status==='pending')h.notices[w.id]={status:'skipped',why:'not this order'}}
  else if(action==='include'){h.excluded=h.excluded.filter(x=>x!==w.id);if(h.notices[w.id]?.why==='not this order')delete h.notices[w.id];o.hold=h;await s.put('orders',o.id,o);if(w.status==='waiting')await sweepIn(s);return{ok:true}}
  else if(action==='told_by_hand'||action==='no_email'){if(h.notices[w.id]?.status==='sent')bad('The hold email already went to this customer.',409);h.notices[w.id]={status:action==='told_by_hand'?'by_hand':'skipped',why:action==='told_by_hand'?'told by hand':'no email',at:now()}}
  else if(action==='email'){if(h.notices[w.id]?.status==='sent')bad('The hold email already went to this customer.',409);h.notices[w.id]={status:'pending'}}
@@ -84,7 +95,7 @@ function holdEmail(o,w){const name=familyName(w.name),first=firstName(o),lines=h
  const day=w.expected?new Date(w.expected+'T12:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'long',day:'numeric'}):'';
  return{subject:'An update on your Glow Lab order · '+o.id,title:'A quick update on your order.',lines:['Hi '+first+',',
   'A quick update on your order '+o.id+'. We’re waiting on our '+name+' shipment'+(w.reason?', which is '+w.reason+' right now':'')+'. As soon as it reaches us, we’ll get it out to you.'+(day?' We expect it around '+day+'.':''),
-  ...(rest?['The rest of your order is shipping as normal.']:[]),'Thank you so much for your patience, and just reply here if you have any questions.']}}
+  ...(o.ship_together?['As you asked at checkout, we’ll ship your whole order together in one box as soon as it arrives.']:rest?['The rest of your order is shipping as normal.']:[]),'Thank you so much for your patience, and just reply here if you have any questions.']}}
 function hereEmail(o,w,how){const name=familyName(w.name),first=firstName(o);
  return{subject:'Good news: your '+name+' is here · '+o.id,title:'It’s here.',lines:['Hi '+first+',','Good news! The '+name+' for your order '+o.id+' has arrived.',
   how==='shipment'?'We’re packing it now, and it will ship to you on its own. You’ll get the tracking number as soon as it’s on the way.':'We’re packing your order now, and you’ll get the tracking number as soon as it ships.','Thank you so much for waiting with us.']}}
@@ -128,4 +139,4 @@ async function route(path,body,h,method,{session}){const ok=b=>({status:200,head
   if(path==='/admin/waiting/order')return orderAction(s,body);
   bad('Not found.',404)}))}
 
-module.exports={route,sweep,sweepIn,emailsRun,overview,holdable,heldLines,fullyHeld,boxGone,holdEmail,hereEmail,preview,firstName};
+module.exports={route,sweep,sweepIn,together,lonelyTogether,emailsRun,overview,holdable,heldLines,fullyHeld,boxGone,holdEmail,hereEmail,preview,firstName};

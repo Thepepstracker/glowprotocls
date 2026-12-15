@@ -642,6 +642,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
    if(vipOnly){Object.assign(o,{status:'paid',paid:clock(),checkout_stage:'paid',proof_required:false,expires:null,payment_reference:'VIP monthly gift',source:'vip_gift',comped:{at:clock(),by:'vip_gift',note:'Free VIP monthly peptide',total_cents:0}})}
    if(gift)gifts.stamp(o,gift);
    if(q.gift_only)o.gift_card_to=giftCards.recipient(body.gift_card_to,customer); // who the gift card is for
+   if(body.ship_together===true&&q.items.some(i=>i.preorder)&&q.items.some(i=>!i.preorder))o.ship_together=true; // Jonah, 15 Dec 2026: one box when the pre-order arrives (waiting-on.cjs holds the rest)
    o.goaffpro_affiliate_id=q.affiliate?(await s.get('affiliates',q.affiliate)).goaffpro_id||'':null;
    const beneficiary=assisted?await s.get('customers',accounts.hash(accounts.email(customer.email))):a;
    o.is_test=settings.demo!==false;o.customer_id=beneficiary?.verified&&reqBrand.rewards?beneficiary.id:null;if(assisted){const actor=await s.get('sessions',staffSession);o.created_by_staff=actor.staff_id||'owner';o.order_for_customer=true;if(o.staff_price)o.staff_price.by=o.created_by_staff}o.points_earned=0;delete o.points_multiplier;if(reqBrand.rewards&&!assisted&&typeof body.friend==='string'&&body.friend){const r=await s.get('referral_codes',body.friend.trim().toLowerCase().slice(0,20));if(r&&r.customer_id!==accounts.hash(accounts.email(customer.email)))o.referred_by=r.customer_id}if(o.proof_required){o.expires=clock()+7*86400;o.payment_window_days=7}await accounts.reserve(s,o);
