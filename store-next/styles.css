@@ -2010,3 +2010,7 @@ small.ships-later{font-size:12px}
 
 /* Damage reports (15 Dec 2026) */
 .dmg-list{list-style:none;margin:0;padding:0}.dmg-row{padding:10px 0;border-top:1px solid var(--line);display:grid;gap:4px}.dmg-ph{display:flex;gap:6px;flex-wrap:wrap}.dmg-ph img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+/* Pre-order shipping choice at checkout (15 Dec 2026) */
+.po-ship{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 16px;background:var(--cream)}.po-ship legend{font-weight:700;padding:0 6px}.po-ship .muted{margin:0 0 10px;font-size:14px}
+.po-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin:0 0 8px;background:#fff;cursor:pointer}.po-opt:last-child{margin:0}.po-opt input{margin-top:3px;flex:none}.po-opt strong{display:block}.po-opt small{display:block;color:var(--muted,#666);font-size:13px;line-height:1.35;margin-top:2px}.po-opt:has(input:checked){border-color:#b88a2e;box-shadow:0 0 0 1px #b88a2e}
+#checkout label.po-opt{display:flex;flex-direction:row;gap:10px;align-items:flex-start;width:auto;font-weight:400}#checkout .po-opt input[type=radio]{width:18px;height:18px;min-height:0;margin:3px 0 0;padding:0;flex:0 0 18px;box-shadow:none}#checkout .po-opt>span{flex:1;min-width:0}

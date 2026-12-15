@@ -619,7 +619,7 @@ function insideText(i){var b=inside(i);if(b.kind==='one')return '';if(b.kind==='
 function heldQ(o,i){var h=(o&&o.hold&&o.hold.lines)||[],n=0;h.forEach(function(l){if(l.id===Number(i.id))n+=l.quantity});return Math.min(n,i.quantity)}
 function packV(o,i){var vs=vials(i),q=heldQ(o,i);return q?vs.filter(function(v){return v.set<i.quantity-q}):vs}
 function heldAll(o){var h=(o&&o.hold&&o.hold.lines)||[];return h.length>0&&(o.items||[]).every(function(i){return heldQ(o,i)>=i.quantity})}
-function heldNames(o){var seen={},out=[];((o&&o.hold&&o.hold.lines)||[]).forEach(function(l){var n=String(l.name||'').split(' · ')[0];if(!seen[n]){seen[n]=1;out.push(n)}});return out.join(', ')}
+function heldNames(o){var seen={},out=[],tog=false;((o&&o.hold&&o.hold.lines)||[]).forEach(function(l){if(l.together){tog=true;return}var n=String(l.name||'').split(' · ')[0];if(!seen[n]){seen[n]=1;out.push(n)}});return out.join(', ')+(tog?' · customer asked to ship it all together':'')}
 function units(o){return (o.items||[]).reduce(function(n,i){return n+packV(o,i).length},0)}
 function allTicks(o){var t={};(o.items||[]).forEach(function(i,idx){for(var u=0;u<packV(o,i).length;u++)t[idx+'-'+u]=true});return t}
 function serverPacked(o){return !!(o.packed&&sameFp(o.packed.fp,o))}
