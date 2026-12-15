@@ -297,7 +297,7 @@ test('the read of the situation: safe fallbacks when Claude leaves it out or get
  assert.equal(inbox.readOf({urgency:'soon',kind:'weird'},{needs:true}).urgency,'today');assert.equal(inbox.readOf({kind:'weird'},{}).kind,'other');
  assert.equal(inbox.readOf({situation:'  2 nasal kits\n missing  '},{}).situation,'2 nasal kits missing')});
 test('voice: read the situation first, name what is being looked into, and a still-looking update when they write again',()=>{
- for(const re of [/FIRST, READ THE SITUATION/,/urgency "now"/,/reply_type "looking_into_it"/,/reply_type "still_looking"/,/they are not forgotten/,/Never send a looking-into-it line for something the facts answer/])assert.match(inbox.VOICE,re);
+ for(const re of [/FIRST, READ THE SITUATION/,/urgency "now"/,/reply_type "looking_into_it"/,/reply_type "still_looking"/,/NEVER write "not forgotten"/,/Never send a looking-into-it line for something the facts answer/])assert.match(inbox.VOICE,re);
  assert.match(inbox.HOUSE_FACTS,/lyophilized/i);assert.match(inbox.HOUSE_FACTS,/does not affect the product/)});
 test('she writes again while still waiting: Claude is told what is still open, the reply is logged as still-looking and urgent, and Jonah\'s alert leads with URGENT',async()=>{
  const T=Math.floor(Date.now()/1000),day=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'});
