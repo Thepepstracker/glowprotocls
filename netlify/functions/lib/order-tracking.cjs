@@ -134,8 +134,13 @@ async function applyUps(s,o,d){
  return jobs.filter(Boolean);
 }
 // How soon to look again: often while a date is missing or on delivery day, otherwise hourly.
+// Packed boxes UPS hasn't scanned yet (Jonah, 15 Dec 2026: "UPS scan only, faster"): Packing Check clears a box the moment
+// UPS scans it, so these are asked about every 5 minutes from noon to 9 PM ET (drop-off and pickup), every 20 minutes otherwise.
+const etHour=()=>Number(new Date().toLocaleString('en-US',{timeZone:'America/New_York',hour:'numeric',hour12:false}))%24;
+const waitingOnUps=o=>!!(o&&o.packed&&o.packed.at)&&!o.delivery?.first_scan_at&&!o.delivery?.delivered&&!o.track?.first_scan_at;
 function nextCheck(o,d){
  if(d.state==='delivered')return null;
+ if(waitingOnUps(o)){const h=etHour();return now()+(h>=12&&h<21?5:20)*60}
  const today=todayET();
  if(d.state==='out_for_delivery'||d.scheduled_date===today)return now()+15*60;
  // A label over 10 days old with no delivery yet is looked at every 6 hours, so slow boxes don't crowd out today's.
@@ -158,7 +163,7 @@ async function refreshOne(id){
 }
 async function refreshDue(limit=8){
  if(!trackingReady())return{status:'not_configured',processed:0};
- const due=await transaction(async s=>(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(trackable).filter(o=>(o.delivery?.next_check||0)<=now()).sort((a,b)=>(a.delivery?.next_check||0)-(b.delivery?.next_check||0)).slice(0,limit).map(o=>o.id));
+ const due=await transaction(async s=>(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(trackable).filter(o=>(o.delivery?.next_check||0)<=now()).sort((a,b)=>(waitingOnUps(b)-waitingOnUps(a))||(a.delivery?.next_check||0)-(b.delivery?.next_check||0)).slice(0,limit).map(o=>o.id)); // packed boxes waiting on UPS go first
  const results=await Promise.all(due.map(refreshOne));
  return{processed:due.length,results};
 }
@@ -166,4 +171,4 @@ async function refreshDue(limit=8){
 const noScan=o=>o?.status==='shipped'&&o.shipment?.carrier==='ups'&&!o.delivery?.first_scan_at&&(o.shipment.label_created_at||0)<now()-26*3600;
 // From a label bought through Shippo (shippo.cjs passes the carrier, service token and label details).
 const fromShippo=(carrier,service,tracking,extra={})=>shipment(carrier,service,tracking,extra);
-module.exports={readShippo,trackPackage,trackingReady,_setShippoTrack:f=>{shippoTrack=f},CARRIERS,carrierOf,serviceName,cleanTracking,fromShipStation,fromManual,fromShippo,upsConfigured,upsTrack,readUps,applyUps,refreshOne,refreshDue,trackable,noScan,viewLink,longDate,_reset:()=>{upsToken=null}};
+module.exports={waitingOnUps,nextCheck,readShippo,trackPackage,trackingReady,_setShippoTrack:f=>{shippoTrack=f},CARRIERS,carrierOf,serviceName,cleanTracking,fromShipStation,fromManual,fromShippo,upsConfigured,upsTrack,readUps,applyUps,refreshOne,refreshDue,trackable,noScan,viewLink,longDate,_reset:()=>{upsToken=null}};
