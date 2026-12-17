@@ -96,7 +96,7 @@ function glowSitemap({products,origin,guides=[]}){const fams=families(products,'
  return sitemap([{loc:origin+'/store-next/',priority:'1.0'},...fams.map(f=>({loc:origin+'/store-next/p/'+f.slug,priority:'0.8'})),...(guides.length?[{loc:origin+'/research/',priority:'0.7'}]:[]),...guides.map(g=>({loc:origin+'/research/'+g,priority:'0.7'})),...GLOW_PAGES.map(([p,pr])=>({loc:origin+p,priority:String(pr)}))])}
 
 // ---- pages nobody should find in search ----
-const PRIVATE=/^\/store-next\/(admin|account|account-setup|staff-reset|affiliate|registry|unbox)(\/|$)|^\/store-next\/(packing|live|receiving|supplies|supply-admin|partners|serumsbuild)\.html$|^\/(checkout|nasal)(\.html)?$/;
+const PRIVATE=/^\/store-next\/(admin|account|account-setup|staff-reset|affiliate|registry|unbox)(\/|$)|^\/store-next\/(packing|live|receiving|supplies|supply-admin|partners|serumsbuild|scan)\.html$|^\/(checkout|nasal)(\.html)?$/;
 const isPrivate=p=>PRIVATE.test(p);
 function noindex(html){return setHead(html,{robots:'noindex, nofollow',type:null})}
 

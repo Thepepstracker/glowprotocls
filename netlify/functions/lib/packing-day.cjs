@@ -44,7 +44,7 @@ function oldLabel(code,orders){const c=clean(code);if(c.length<10)return null;
  for(const o of orders){if(!live(o))continue;for(const v of o.voided_labels||[]){const t=clean(v.tracking);if(t.length>=10&&(c===t||(t.length>=12&&c.endsWith(t))))return{o,tracking:t}}}return null}
 
 // Scan one box out. Returns what to say (green or red) for the phone.
-async function scanOut(code,who){
+async function scanOut(code,who,expect){
  const raw=String(code||'').trim().slice(0,200);if(!raw)bad('Scan the shipping label.');
  // The packing slip's QR works too (Jonah, 7 Dec 2026: "allow me to scan the barcode on the packing label to scan it out, like
  // confirms i packed the order"). Each slip's QR is /store-next/unbox/<order id>.<signature>; a good signature names the order.
@@ -63,6 +63,10 @@ async function scanOut(code,who){
     return{ok:false,bad:'old_label',id:o.id,name:first(c.name),say:'OLD LABEL. '+first(c.name)+'’s label '+v.tracking.slice(-6)+' was cancelled. Peel it off'+(cur?' and put the new label ('+String(cur).slice(-6)+') on.':'. A new label is needed first.'),current:cur}}
    const o=orders.find(x=>live(x)&&clean(x.id)===clean(raw));if(o)return{ok:false,bad:o.status==='paid'?'no_label':'wrong_code',id:o.id,name:first(o.customer?.name),say:o.status==='paid'?first(o.customer?.name)+'’s order has no label yet. It can’t go out.':'Scan the barcode on the shipping label, not the order number.'};
    return{ok:false,bad:'unknown',say:'No box has that label. Is it one of ours? Try again, or check the label.'}}
+  // Phone link box check (17 Dec 2026): the label scan closes the box that is open on the screen, so a label for another box
+  // is refused and nothing is marked.
+  if(expect){const want=String(expect).toUpperCase(),mine=b.id===want||(b.kind==='replacement'&&b.order.id===want);
+   if(!mine)return{ok:false,bad:'wrong_box',id:b.id,name:first(b.name),say:'WRONG LABEL. That label is for '+first(b.name)+(b.where?' · '+b.where:'')+', not this box.'}}
   // Scanning a box out confirms it was packed: a box not yet marked packed is marked packed by this scan (same record as
   // ticking it on Packing Check, so the card moves to Packed everywhere).
   const t=now(),by=String(who||'staff').slice(0,30),rec={at:t,by,tracking:b.tracking,...(slipId?{via:'slip'}:{})};let already=null,packedNow=false;
@@ -154,7 +158,7 @@ async function route(path,body,h,method,{session}){
  const who=await transaction(async s=>{const sid=await session(s,h);return (await s.get('sessions',sid))?.staff_id||'owner'});
  const ok=b=>({status:200,headers:{'Cache-Control':'no-store'},body:b});
  if(path==='/admin/packing/day'&&method==='GET')return ok(await view());
- if(path==='/admin/packing/out'&&method==='POST')return ok(await scanOut(body.code,who));
+ if(path==='/admin/packing/out'&&method==='POST')return ok(await scanOut(body.code,who,body.expect?String(body.expect).slice(0,20):''));
  if(path==='/admin/packing/out-undo'&&method==='POST')return ok(await undoOut(body.id,who));
  bad('Not found.',404)}
 
