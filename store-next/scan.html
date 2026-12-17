@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#f7f4ee">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Glow Lab · Phone scanner</title>
+<style>
+/* Phone scanner for Packing Check (Jonah, 17 Dec 2026). Scan the QR on the computer to get here; this phone is then the
+   computer's scanner. Only what's needed to get the box right: the step, the box, what's missing, green or red. */
+:root{--bg:#f7f4ee;--ink:#1b1b1b;--muted:#6b6459;--line:#e8e1d4;--gold:#b88a2e;--good:#1f7a3a;--goodbg:#e3f5e8;--bad:#b42318;--badbg:#fde8e6}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+button{font:inherit;color:inherit}
+.cam{position:relative;height:38vh;height:38dvh;min-height:220px;background:#000;overflow:hidden;flex:none}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .fr{position:absolute;left:12%;right:12%;top:18%;bottom:18%;border:3px solid rgba(255,255,255,.85);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.25);transition:border-color .15s}
+.cam.hit .fr{border-color:#7dffa6}.cam.miss .fr{border-color:#ff7d6e}
+.cam .top{position:absolute;top:max(10px,env(safe-area-inset-top,0px));left:12px;right:12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.chip{background:rgba(255,255,255,.92);color:var(--ink);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:7px;border:0}
+.dot{width:9px;height:9px;border-radius:50%;background:#1f9a4a}.dot.off{background:#c0392b}
+.start{position:absolute;inset:0;display:grid;place-items:center;background:#111;color:#fff;text-align:center;padding:24px}
+.start button{background:#f3d58b;color:#111;border:0;border-radius:16px;font-size:20px;font-weight:800;padding:18px 26px}
+.start p{opacity:.8;margin:12px 0 0;font-size:15px}
+main{flex:1;padding:14px 16px max(20px,env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:12px}
+.steps{display:flex;gap:6px}
+.steps span{flex:1;text-align:center;font-size:13px;font-weight:700;padding:8px 4px;border-radius:10px;background:#fff;border:1px solid var(--line);color:var(--muted)}
+.steps span.on{background:var(--ink);color:#fff;border-color:var(--ink)}.steps span.done{background:var(--goodbg);border-color:#9fd6ad;color:var(--good)}
+.msg{font-size:19px;font-weight:800;line-height:1.3;padding:14px 16px;border-radius:16px;background:#fff;border:1px solid var(--line);min-height:56px}
+.msg.good{background:var(--goodbg);border-color:#9fd6ad;color:#14532d}.msg.bad{background:var(--badbg);border-color:#f2b0a8;color:#8a1c12}
+.box{background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 14px 8px}
+.box h2{margin:0;font-size:22px;line-height:1.2}.box .sub{color:var(--muted);font-size:14px;margin:2px 0 10px}
+.bar{height:8px;background:#efe9de;border-radius:99px;overflow:hidden;margin:0 0 6px}.bar i{display:block;height:100%;width:0;background:var(--good);transition:width .2s}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid #f1ece2;min-height:56px}
+li:first-child{border-top:0}
+.tk{width:28px;height:28px;flex:none;border-radius:50%;border:2px solid #cfc6b6;display:grid;place-items:center;font-size:16px;font-weight:900;color:#fff}
+li.on .tk{background:var(--good);border-color:var(--good)}li.on .tk::after{content:"✓"}li.part .tk{border-color:var(--good);border-style:dashed}
+.nm{flex:1;font-size:17px;font-weight:650;line-height:1.25}
+.nm small{display:inline-block;margin-left:6px;font-size:12px;font-weight:800;color:#9a6b12;background:#fff4d6;border-radius:6px;padding:2px 6px;vertical-align:1px}
+li.on .nm{color:var(--muted)}
+.q{display:flex;align-items:center;gap:6px}
+.q b{min-width:42px;text-align:center;font-size:17px}
+.q button{width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:#faf8f3;font-size:22px;font-weight:700}
+.tapbtn{border:0;background:var(--ink);color:#fff;border-radius:12px;padding:0 14px;height:44px;font-weight:800;font-size:15px}
+li.on .tapbtn{background:#efe9de;color:var(--muted)}
+.waits{font-size:14px;color:#6b4e12;background:#fff4d6;border-radius:12px;padding:10px 12px;margin:6px 0 8px}
+.label{display:grid;gap:4px;text-align:center;background:#fff4d6;border:2px dashed var(--gold);border-radius:16px;padding:16px}
+.label b{font-size:19px}.label span{color:#5a4a26;font-size:15px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.acts button{flex:1;min-height:52px;border-radius:14px;border:1px solid var(--line);background:#fff;font-size:16px;font-weight:800}
+.acts .go{background:var(--good);border-color:var(--good);color:#fff}
+.idle{text-align:center;color:var(--muted);font-size:16px;padding:8px 0}
+.idle b{display:block;color:var(--ink);font-size:20px;margin-bottom:4px}
+.type{display:flex;gap:8px}.type input{flex:1;min-width:0;font-size:17px;padding:12px;border-radius:12px;border:1px solid var(--line);text-transform:uppercase}
+.type button{border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:800;padding:0 16px}
+.foot{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:13px;margin-top:auto;padding-top:6px}
+.foot button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:700}
+.gate{flex:1;display:grid;place-items:center;text-align:center;padding:30px 22px}
+.gate h1{font-size:24px;margin:0 0 8px}.gate p{color:var(--muted);font-size:16px;margin:0}
+.flash{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s}.flash.g{background:rgba(31,154,74,.22);opacity:1;transition:none}.flash.b{background:rgba(192,57,43,.25);opacity:1;transition:none}
+</style>
+</head>
+<body>
+<div class="flash" id="flash"></div>
+<div id="app"><div class="gate"><div><h1>Linking…</h1><p>One moment.</p></div></div></div>
+<script>
+(function(){
+'use strict';
+var TK='glow_scan_token',app=document.getElementById('app'),token='',state=null,v=0,lastN=0,computer=true,stream=null,raf=0,actx=null,started=false,waiting=false,ended=false;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function store(k,val){try{if(val==null)localStorage.removeItem(k);else localStorage.setItem(k,val)}catch(e){}}
+function load(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
+function api(p,b){return fetch('/api/packing/link/'+p,{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},cache:'no-store',body:JSON.stringify(b||{})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(!r.ok)throw Object.assign(new Error(d.error||'The store did not answer.'),{status:r.status});return d})})}
+function gate(h,p){stopCam();app.innerHTML='<div class="gate"><div><h1>'+esc(h)+'</h1><p>'+esc(p)+'</p></div></div>'}
+// ---- sound + buzz (sound only after the first tap; phones block it before) ----
+function tone(f,d,at,type){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();var t=actx.currentTime+(at||0),o=actx.createOscillator(),g=actx.createGain();o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.2,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+d+.01)}catch(e){}}
+function good(){tone(1320,.12);if(navigator.vibrate)navigator.vibrate(30);flash('g')}
+function badb(){tone(220,.13,0,'square');tone(220,.13,.16,'square');if(navigator.vibrate)navigator.vibrate([80,60,80]);flash('b')}
+function flash(c){var f=document.getElementById('flash');f.className='flash '+c;setTimeout(function(){f.className='flash'},180)}
+// ---- link ----
+function start(){var m=location.hash.match(/k=([A-Za-z0-9_-]{20,40})/);
+  if(m){history.replaceState(null,'',location.pathname);api('join',{code:m[1],name:/iPad/.test(navigator.userAgent)?'iPad':/iPhone/.test(navigator.userAgent)?'iPhone':'Phone'}).then(function(d){token=d.token;store(TK,token);state=d.state;v=d.v||0;lastN=state&&state.msg?state.msg.n:0;draw();wait()},function(e){
+    var t=load(TK);if(t){token=t;draw();wait();return}gate('This code has run out',e.message)});return}
+  token=load(TK);if(!token){gate('Link this phone','On the computer, open Packing Check, tap “📱 Link phone”, then point this phone’s camera at the code.');return}
+  draw();wait()}
+function wait(){if(waiting||ended||!token)return;waiting=true;
+  api('wait',{token:token,v:v}).then(function(d){waiting=false;computer=d.computer!==false;if(d.ended){unlinked('The computer ended the link.');return}
+    if(d.v!==v||!state){v=d.v;state=d.state;var n=state&&state.msg?state.msg.n:0;if(n&&n!==lastN){if(state.msg.cls==='good')good();else if(state.msg.cls==='bad')badb()}lastN=n}draw();wait()},
+   function(e){waiting=false;if(e.status===401){unlinked(e.message);return}computer=false;draw();setTimeout(wait,2500)})}
+function unlinked(why){ended=true;store(TK,null);token='';gate('This phone isn’t linked',why+' On the computer, tap “📱 Link phone” and scan the new code.')}
+function send(b){b.token=token;return api('scan',b).then(function(d){if(d.computer===false&&computer){computer=false;draw()}},function(e){if(e.status===401)unlinked(e.message);else note(e.message,'bad')})}
+var localMsg=null;function note(t,cls){localMsg={t:t,cls:cls};draw();setTimeout(function(){localMsg=null;draw()},3500)}
+// ---- the screen ----
+function draw(){if(ended)return;var s=state||{step:'slip',box:null,msg:null,packed:0},b=s.box,steps=['slip','items','label'],at=steps.indexOf(s.step);
+  var html='';
+  if(!document.querySelector('.cam'))html+='<div class="cam" id="cam"><video playsinline muted autoplay></video><div class="fr"></div><div class="top"><span class="chip"><span class="dot'+(computer?'':' off')+'" id="cdot"></span><span id="ctext">'+(computer?'Linked':'Computer not answering')+'</span></span><span class="chip" id="pcount">'+(s.packed?s.packed+' done':'Glow Lab')+'</span></div>'+(started?'':'<div class="start" id="startCam"><div><button type="button">📷 Start scanning</button><p>Allow the camera when the phone asks.</p></div></div>')+'</div><main id="main"></main>';
+  if(html){app.innerHTML=html;var sc=document.getElementById('startCam');if(sc)sc.querySelector('button').onclick=startCam;
+    document.addEventListener('click',onClick);document.addEventListener('submit',onSubmit)}
+  var cd=document.getElementById('cdot'),ct=document.getElementById('ctext'),pc=document.getElementById('pcount');if(cd)cd.className='dot'+(computer?'':' off');if(ct)ct.textContent=computer?'Linked':'Computer not answering';if(pc)pc.textContent=s.packed?s.packed+' box'+(s.packed===1?'':'es')+' done':'Glow Lab';
+  var m=localMsg||s.msg,h='<div class="steps">'+['1 Slip','2 Items','3 Label'].map(function(t,i){return '<span class="'+(i===at?'on':i<at?'done':'')+'">'+t+'</span>'}).join('')+'</div>';
+  if(!computer)h+='<div class="msg bad">The computer isn’t answering. Keep Packing Check open on it, with the link screen showing.</div>';
+  else h+='<div class="msg'+(m&&m.cls?' '+m.cls:'')+'" aria-live="polite">'+esc(m&&m.t?m.t:b?'Scan each vial’s QR. Tap sprays and serums.':'Scan a box’s packing slip.')+'</div>';
+  if(b){var pct=b.total?Math.round(b.have/b.total*100):0;
+    h+='<div class="box"><h2>'+esc(b.name)+'</h2><div class="sub">'+esc(b.id)+' · '+b.have+' of '+b.total+' in the box</div><div class="bar"><i style="width:'+pct+'%"></i></div>';
+    if(b.waits&&b.waits.length)h+='<div class="waits">⏳ Not in this box: '+b.waits.map(esc).join(', ')+'</div>';
+    h+='<ul>'+b.items.map(function(i){var on=i.got>=i.want,part=i.got>0&&!on;
+      return '<li class="'+(on?'on':part?'part':'')+'"><span class="tk"></span><span class="nm">'+esc(i.n)+(i.tap?'<small>TAP</small>':'')+'</span>'+
+       (i.want>1?'<span class="q"><button type="button" data-tap="'+esc(i.n)+'" data-d="-1" aria-label="One less">−</button><b>'+i.got+'/'+i.want+'</b><button type="button" data-tap="'+esc(i.n)+'" data-d="1" aria-label="One more">+</button></span>'
+        :'<button type="button" class="tapbtn" data-tap="'+esc(i.n)+'">'+(on?'Undo':'Tap')+'</button>')+'</li>'}).join('')+'</ul></div>';
+    if(s.step==='label')h+=b.label?'<div class="label"><b>🏷️ Now scan the shipping label</b><span>That closes '+esc(b.name.split(' ')[0])+'’s box and marks it out the door.</span></div><div class="acts"><button type="button" data-cmd="cancel">Cancel box</button><button type="button" data-cmd="finish">Packed, no label scan</button></div>'
+      :'<div class="label"><b>No shipping label yet</b><span>Mark it packed now. Scan it out once its label is on.</span></div><div class="acts"><button type="button" data-cmd="cancel">Cancel box</button><button type="button" class="go" data-cmd="finish">📦 Mark packed</button></div>';
+    else h+='<div class="acts"><button type="button" data-cmd="cancel">Cancel box</button></div>'}
+  else h+='<div class="idle"><b>Ready for the next box</b>Scan its packing slip. Then each vial, then the shipping label.</div>';
+  h+='<form class="type"><input name="c" placeholder="Or type a code" autocomplete="off" autocapitalize="characters" enterkeyhint="send"><button>Send</button></form>';
+  h+='<div class="foot"><span>Glow Lab · Packing scanner</span><button type="button" data-unlink="1">Unlink</button></div>';
+  document.getElementById('main').innerHTML=h}
+function onClick(e){var t=e.target.closest&&e.target.closest('button');if(!t)return;
+  if(t.dataset.tap){send({kind:'tap',name:t.dataset.tap,delta:Number(t.dataset.d)||0});if(navigator.vibrate)navigator.vibrate(15);return}
+  if(t.dataset.cmd){send({kind:'cmd',cmd:t.dataset.cmd});return}
+  if(t.dataset.unlink){api('leave',{token:token}).catch(function(){});unlinked('You unlinked this phone.')}}
+function onSubmit(e){e.preventDefault();var i=e.target.elements.c;var val=String(i.value||'').trim();i.value='';if(val)send({kind:'scan',text:val})}
+// ---- camera: QR (slips, vials) and Code 128 (shipping labels) ----
+var lastText='',lastAt=0;
+function hit(text){text=String(text||'').trim();if(!text)return;var now=Date.now();
+  // A code held in view counts once: the same code again only after it has been out of view for a moment.
+  if(text===lastText&&now-lastAt<1200){lastAt=now;return}lastText=text;lastAt=now;
+  var c=document.getElementById('cam');if(c){c.classList.add('hit');setTimeout(function(){c.classList.remove('hit')},250)}
+  send({kind:'scan',text:text})}
+function stopCam(){if(raf)cancelAnimationFrame(raf);raf=0;if(stream){stream.getTracks().forEach(function(t){t.stop()});stream=null}}
+function loadZXing(){if(window.ZXing)return Promise.resolve();return new Promise(function(ok,no){var sc=document.createElement('script');sc.src='/store-next/vendor/zxing-library-0.21.3.min.js';sc.onload=function(){window.ZXing?ok():no()};sc.onerror=no;document.head.appendChild(sc)})}
+function startCam(){started=true;tone(880,.01);var sc=document.getElementById('startCam');if(sc)sc.remove();
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)){note('This phone can’t open the camera here. Type the code below.','bad');return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(st){stream=st;var video=document.querySelector('.cam video');video.srcObject=st;video.play().catch(function(){});
+    var detP=('BarcodeDetector' in window&&BarcodeDetector.getSupportedFormats)?BarcodeDetector.getSupportedFormats().then(function(f){return f.indexOf('code_128')>=0&&f.indexOf('qr_code')>=0?new BarcodeDetector({formats:['qr_code','code_128','code_39']}):null},function(){return null}):Promise.resolve(null);
+    detP.then(function(det){return det?det:loadZXing().then(function(){return null})}).then(function(det){var cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true}),busy=false,last=0,rd=null;
+      if(!det){var Z=window.ZXing,hints=new Map();hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39]);hints.set(Z.DecodeHintType.TRY_HARDER,true);rd=new Z.MultiFormatReader();rd.setHints(hints)}
+      var tick=function(now){if(!stream)return;raf=requestAnimationFrame(tick);if(busy||now-last<140||video.readyState<2)return;last=now;busy=true;
+        if(det){det.detect(video).then(function(r){busy=false;if(r&&r[0])hit(r[0].rawValue)},function(){busy=false})}
+        else{var w=video.videoWidth,h=video.videoHeight,k=Math.min(1,1280/Math.max(w,h));cv.width=Math.round(w*k);cv.height=Math.round(h*k);cx.drawImage(video,0,0,cv.width,cv.height);var txt=null;
+          try{var Z=window.ZXing;txt=rd.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){}finally{try{rd.reset()}catch(e){}}busy=false;if(txt)hit(txt)}};
+      raf=requestAnimationFrame(tick)},function(){note('The scanner didn’t load. Check the Wi-Fi, or type the code below.','bad')})
+  },function(e){note(e&&e.name==='NotAllowedError'?'The camera is blocked. Settings → Safari → Camera → Allow, then reload.':'Couldn’t open the camera. Type the code below.','bad')})}
+document.addEventListener('visibilitychange',function(){if(document.hidden)stopCam();else if(started&&!stream&&!ended)startCam();if(!document.hidden&&!waiting&&token&&!ended)wait()});
+start();
+})();
+</script>
+</body>
+</html>

@@ -411,7 +411,7 @@ body:has(#now:not([hidden])){padding-bottom:150px}
 .days span.now{position:static}
 /* Clean packing (Jonah, 4 Dec 2026: "clean it up, minimalistic and information when needed"). Default on, per computer.
    ⋯ More brings back every tool, tab and number. */
-body.clean #week,body.clean #todayNums,body.clean main>.tools:not(.tabs)>:not(#search):not(#scanSlip),body.clean .tabs,body.clean #chips,body.clean #labelhq,body.clean #shirts,body.clean #incoming,body.clean #goBar,body.clean #alerts,body.clean .keys,body.clean main>p.small,body.clean #left,body.clean #ticker,body.clean #today,body.clean #synced,body.clean .order .sees,body.clean .order .tag.lbl,body.clean .order .tag.nolbl,body.clean .order .tag.first,body.clean .order .pst{display:none!important}
+body.clean #week,body.clean #todayNums,body.clean main>.tools:not(.tabs)>:not(#search):not(#scanSlip):not(#linkPhone),body.clean .tabs,body.clean #chips,body.clean #labelhq,body.clean #shirts,body.clean #incoming,body.clean #goBar,body.clean #alerts,body.clean .keys,body.clean main>p.small,body.clean #left,body.clean #ticker,body.clean #today,body.clean #synced,body.clean .order .sees,body.clean .order .tag.lbl,body.clean .order .tag.nolbl,body.clean .order .tag.first,body.clean .order .pst{display:none!important}
 .needs{margin:0 0 14px}
 /* Calm packing (Jonah, 4 Dec 2026: "less yelling at me and more packing check"): plain tags, no orange frames, and a
    finished box folds into one quiet green line where it was instead of jumping away. */
@@ -470,6 +470,29 @@ body.histopen{overflow:hidden}
 .gwp{margin:8px 0 2px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,#fff2c4,#ffe7a3);color:#5a3d00;font-size:15px;font-weight:700;border:1px solid #e9c46a}.gwp b{font-weight:900}.gwp span{font-weight:700;color:var(--ok)}.gwp-c{background:#f6f1e7;border-color:var(--line);color:var(--muted);font-weight:600}
 .gwpop{position:fixed;inset:0;z-index:60;background:rgba(20,18,14,.55);display:none;align-items:center;justify-content:center;padding:16px}.gwpop.on{display:flex}.gwpop-in{background:#fff;border-radius:22px;max-width:420px;width:100%;padding:24px 22px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);border:3px solid #e9c46a}.gwpop-ic{font-size:52px;line-height:1}.gwpop-t{font-size:22px;font-weight:900;margin-top:8px}.gwpop-n{color:var(--muted);font-size:15px;margin-top:2px}.gwpop ul{list-style:none;padding:0;margin:14px 0}.gwpop li{background:linear-gradient(90deg,#fff2c4,#ffe7a3);border-radius:12px;padding:12px;font-size:20px;font-weight:800;color:#5a3d00;margin:6px 0}.gwpop p{color:var(--muted);font-size:15px;margin:0 0 16px}.gwpop button{width:100%;font-size:18px;padding:14px}
 .ping .pingopen{margin-top:8px;font-size:13px;padding:6px 12px;border-radius:999px}.ping .x{min-width:40px;min-height:40px;font-size:22px}
+/* Phone link (17 Dec 2026): this screen shows the QR, then the clean packing station while the phone scans. */
+.pk-linked{background:#f7f4ee;color:#1b1b1b;overflow:auto}
+.pk-linked .x{background:#1b1b1b;color:#fff}
+.lk-wrap{max-width:640px;margin:0 auto;padding:max(28px,env(safe-area-inset-top,0px)) 22px 40px;text-align:center}
+.lk-eye{font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#9a6b12}
+.lk-wrap h2{font-size:clamp(24px,3.4vw,34px);margin:8px 0 18px;line-height:1.15}
+.lk-qr{width:min(320px,70vw);margin:0 auto;background:#fff;padding:18px;border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.1)}.lk-qr svg{display:block;width:100%;height:auto}
+.lk-how{font-size:18px;margin:18px 0 6px;color:#3b362e}.lk-wait{font-size:16px;color:#6b6459;display:flex;gap:10px;justify-content:center;align-items:center}
+.lk-wait button{font:inherit;font-weight:800;border:0;background:#1b1b1b;color:#fff;border-radius:10px;padding:8px 12px}
+.lk-spin{width:16px;height:16px;border-radius:50%;border:2px solid #d8cfbf;border-top-color:#b88a2e;animation:lkspin .9s linear infinite}@keyframes lkspin{to{transform:rotate(360deg)}}
+.lk-wrap.on{padding-top:max(70px,env(safe-area-inset-top,0px))}
+.lk-top{display:flex;align-items:center;justify-content:center;gap:10px;font-size:17px;font-weight:800}
+.lk-top button{font:inherit;font-size:14px;font-weight:700;border:1px solid #d8cfbf;background:#fff;border-radius:999px;padding:6px 12px;margin-left:6px}
+.lk-dot{width:12px;height:12px;border-radius:50%;background:#1f9a4a;box-shadow:0 0 0 4px rgba(31,154,74,.18)}.lk-dot.off{background:#c0392b;box-shadow:0 0 0 4px rgba(192,57,43,.18)}
+.lk-steps{list-style:none;padding:0;margin:28px 0;display:grid;gap:10px;text-align:left}
+.lk-steps li{display:flex;gap:14px;align-items:center;background:#fff;border:1px solid #e8e1d4;border-radius:14px;padding:14px 16px;font-size:19px;font-weight:700}
+.lk-steps b{width:34px;height:34px;flex:none;border-radius:50%;background:#1b1b1b;color:#fff;display:grid;place-items:center;font-size:17px}
+.pk-linked .msg{font-size:22px;font-weight:800;margin:10px 0;padding:16px;border-radius:14px;background:#fff;border:1px solid #e8e1d4}
+.pk-linked .msg.good{background:#e3f5e8;border-color:#9fd6ad;color:#14532d}.pk-linked .msg.bad{background:#fde8e6;border-color:#f2b0a8;color:#8a1c12}
+.lk-n{color:#6b6459;font-size:15px}
+.ck-label{display:grid;gap:4px;background:#fff4d6;border:2px dashed #b88a2e;border-radius:16px;padding:16px;margin:0 0 10px;text-align:center}.ck-label b{font-size:20px}.ck-label span{color:#5a4a26}
+.ck-label.no{background:#f1efe9;border-color:#bdb5a6}
+.ck-go.ck-go2{background:#fff;color:#1b1b1b;border:1px solid #d8cfbf;box-shadow:none;font-size:15px;min-height:44px}
 </style>
 </head>
 <body>
@@ -488,7 +511,7 @@ body.histopen{overflow:hidden}
   <div id="todayNums"></div>
   <div class="tools">
     <input type="search" id="search" placeholder="Search order number, name, city or product   ( / )" autocomplete="off">
-    <button id="refresh" class="primary">Refresh orders</button><button type="button" id="scanSlip" class="scanbtn" title="Scan the QR code on a packing slip to jump to that order">📷 Scan slip</button>
+    <button id="refresh" class="primary">Refresh orders</button><button type="button" id="scanSlip" class="scanbtn" title="Scan the QR code on a packing slip to jump to that order">📷 Scan slip</button><button type="button" id="linkPhone" class="scanbtn linkbtn" title="Use your phone as the scanner for this screen">📱 Link phone</button>
     <button id="printLabels" title="Opens every label for orders you have not checked yet">Open all labels</button><button id="printSlips" title="Packing slips for every order not checked yet (4×6, same as labels)">🧾 Print slips</button><button id="bigscreen" class="mini" aria-pressed="false" title="Huge text for the packing table (B)">🖥️ Big screen</button>
     <button id="sound" class="mini" aria-pressed="true" title="Sounds for new orders and finished boxes">🔔 Sound on</button> <button id="autoprint" class="mini" aria-pressed="false" title="Turn on only on the computer next to the label printer">🖨️ Auto-print off</button><button id="notify" class="mini" title="Pop-up on this computer when a new order comes in, even when this tab is in the background">🛎️ Turn on order pop-ups</button><button id="testPing" class="mini" title="Show what a new-order alert looks like">Test alert</button>
   </div>
@@ -1980,7 +2003,7 @@ function jumpTo(o){var inList=orders.some(function(x){return x.id===o.id});var s
 // "Already packed" scanning (Jonah, 28 Nov 2026: "im scanning but i dont think its recording"). Normally a scan only finds the
 // order. With the switch on, each scan marks that box packed (all vials) and the camera stays open for the next box.
 var scanPackMode=false,scanPackLast='',scanPackAt=0,scanPackN=0;
-function scanPackMsg(t,cls){var m=document.querySelector('.pk-scan .msg');if(m){m.textContent=t;m.className='msg'+(cls?' '+cls:'')}}
+function scanPackMsg(t,cls){var m=document.querySelector('.pk-scan .msg');if(m){m.textContent=t;m.className='msg'+(cls?' '+cls:'')}linkNote(t,cls)}
 // Scan → confirm (Jonah, 28 Nov 2026: "scan and you ask whats in there and i confirm"). Each packed-box scan shows what
 // should be inside; nothing is marked until he taps Yes. If the box is waiting on something (Waiting on, or marked out of
 // stock), it looks for another open order that needs only what IS in this box and isn't waiting on anything, so the box
@@ -1996,7 +2019,7 @@ function swapsFor(x,have){have=have||vialCount(x,true);var hk=Object.keys(have).
     var need=vialCount(y,false);return Object.keys(need).every(function(n){return (have[n]||0)>=need[n]})})
    .map(function(y){var need=vialCount(y,false),used=Object.keys(need).reduce(function(n,k){return n+need[k]},0);return {o:y,left:tot-used}})
    .sort(function(a,b){return (a.left-b.left)||((a.o.paid||a.o.created||0)-(b.o.paid||b.o.created||0))}).slice(0,3)}
-function scanAskClose(){scanAsk=null;vialAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-check');if(a)a.remove()}
+function scanAskClose(){scanAsk=null;vialAsk=null;scanPackAt=Date.now();var a=document.querySelector('.pk-check');if(a)a.remove();if(link&&link.phone)linkPush()}
 function markBoxPacked(o){delete o.box_check;var n=Date.now();saved[o.id]={fp:fp(o),t:allTicks(o),start:n,at:n};save(saved);syncPacked(o,true,null);scanPackN++}
 function unpackBox(o){if(saved[o.id]){delete saved[o.id];save(saved)}if(o.packed)syncPacked(o,false);render()}
 // Ticks for only what was checked (by vial name), so a box can be saved half-done.
@@ -2043,9 +2066,9 @@ function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');i
     el.querySelector('.ck-bar i').style.width=(total?Math.round(have/total*100):0)+'%';el.querySelector('.ck-count').textContent=have+' of '+total+' checked';
     el.querySelector('.ck-all').hidden=have>=total;
     var res=el.querySelector('.ck-result'),miss=names.filter(function(n){return got[n]<want[n]}).map(function(n){return (want[n]-got[n])+'× '+n});
-    if(have>=total){res.innerHTML='<button type="button" class="ck-go">📦 All here — mark packed</button>';res.querySelector('.ck-go').onclick=function(){scanAskClose();markBoxPacked(o);scanPackMsg('📦 Packed: '+name+' · '+o.id+' ('+scanPackN+' this time). Scan the next box.','good')};return}
-    if(!have){res.innerHTML='';return}
-    var sw=swapsFor(o,got);
+    if(have>=total){if(linkOn()){res.innerHTML=hasLabel(o)?'<div class="ck-label"><b>🏷️ Last step: scan '+esc(first)+'’s shipping label</b><span>That closes the box and marks it out the door.</span></div><button type="button" class="ck-go ck-go2">Mark packed without the label scan</button>':'<div class="ck-label no"><b>🏷️ No shipping label yet</b><span>Mark it packed now. Scan it out once its label is on.</span></div><button type="button" class="ck-go">📦 Mark packed</button>'}else res.innerHTML='<button type="button" class="ck-go">📦 All here — mark packed</button>';res.querySelector('.ck-go').onclick=function(){scanAskClose();markBoxPacked(o);scanPackMsg('📦 Packed: '+name+' · '+o.id+' ('+scanPackN+' this time). Scan the next box.','good')};linkPush();return}
+    if(!have){res.innerHTML='';linkPush();return}
+    var sw=swapsFor(o,got);linkPush();
     res.innerHTML='<div class="ck-miss"><div class="ck-miss-t">Missing from this box</div><div>'+miss.map(esc).join(' · ')+'</div></div>'+
      (sw.length?'<div class="ck-swap"><div class="ck-swap-t">💡 This box can ship today instead</div><div class="ck-swap-s">'+(sw.length===1?'This order needs only what’s in it and isn’t waiting on anything.':'These orders need only what’s in it and aren’t waiting on anything. Oldest first.')+'</div>'+
        sw.map(function(c){var y=c.o,nm=(y.customer&&y.customer.name)||y.id,need=vialCount(y,false);return '<button type="button" class="ck-sw" data-swap="'+esc(y.id)+'"><span class="ck-sw-n">Send it to '+esc(nm)+'</span><span class="ck-sw-d">'+esc(y.id)+' · '+esc(Object.keys(need).map(function(k){return need[k]+'× '+k}).join(', '))+'</span><span class="ck-sw-m">'+(c.left?c.left+' extra stay out':'Exact match')+'</span></button>'}).join('')+'</div>'
@@ -2063,7 +2086,7 @@ function scanConfirm(o){scanAsk=o.id;var ov=document.querySelector('.pk-scan');i
   var un=el.querySelector('.ck-undo');if(un)un.onclick=function(){scanAskClose();unpackBox(o);scanPackMsg('↩ '+first+'’s box is back to not packed.','good')};
   if(!names.length){el.querySelector('.ck-hint').textContent='Everything in this order is still on the way. Nothing should be in the box yet.';el.querySelector('.ck-all').hidden=true}
   var cam=el.querySelector('.ck-cam');if(cam&&scanStream){cam.srcObject=scanStream;cam.play().catch(function(){})}
-  vialAsk={id:o.id,names:names,want:want,got:got,draw:draw,say:function(t,cls){var m=el.querySelector('.ck-scanmsg');if(!m)return;m.textContent=t;m.className='ck-scanmsg'+(cls?' '+cls:'');clearTimeout(m._t);m._t=setTimeout(function(){m.textContent='';m.className='ck-scanmsg'},4000)}};
+  vialAsk={id:o.id,o:o,names:names,want:want,got:got,draw:draw,say:function(t,cls){linkNote(t,cls);var m=el.querySelector('.ck-scanmsg');if(!m)return;m.textContent=t;m.className='ck-scanmsg'+(cls?' '+cls:'');clearTimeout(m._t);m._t=setTimeout(function(){m.textContent='';m.className='ck-scanmsg'},4000)}};
   draw()}
 function scanHit(text){var vid=vialFromScan(text);if(vid!=null){vialScan(vid,String(text));return true}if(/^https?:\/\/(www\.)?glowglps\.com\/store-next\/?$/i.test(String(text||'').trim())){var nowO=Date.now();if(nowO-(vialSeen.old||0)>1500){var t0='Old vial label: its QR doesn’t say what’s inside. Tap it on the list.';if(vialAsk)vialAsk.say(t0,'bad');else scanPackMsg(t0,'bad')}vialSeen.old=nowO;return true}var o=orderFromScan(text);if(!o)return false;
   if(scanPackMode){if(scanAsk)return true;var key=o.id,nowMs=Date.now();if(key===scanPackLast&&nowMs-scanPackAt<8000)return true;scanPackLast=key;scanPackAt=nowMs;if(navigator.vibrate)navigator.vibrate(40);
@@ -2145,6 +2168,74 @@ function outOpen(){scanClose();outClose();var ov=document.createElement('div');o
       outRaf=requestAnimationFrame(tick)},function(){outSay('The scanner didn’t load. Check the Wi-Fi, or type the tracking number below.','bad')})
   },function(e){outSay(e&&e.name==='NotAllowedError'?'The camera is blocked. On the phone: Settings → Safari → Camera → Allow, then try again. Or type the tracking number below.':'Couldn’t open the camera. Type the tracking number below.','bad')})}
 
+// ---- Phone link (Jonah, 17 Dec 2026: "the computer and phone will connect as one device, all you have to do is scan the qr
+// code on the computer to link then from there you use your phone to scan"). This screen shows a QR; the phone's camera opens
+// /store-next/scan.html with it and the phone becomes this screen's scanner. Every code the phone reads is run here exactly
+// like this screen's own camera would run it: scan the slip → scan each vial → scan the shipping label = box done (the label
+// must be this box's, or nothing is marked). Sprays and serums have no QR: they are tapped off on the phone. After every
+// change this screen sends the phone what to show: the box, what's still missing, green or red. See packing-link.cjs.
+var link=null,linkMsg=null,linkMsgN=0,linkPushT=0,linkPrevMode=null;
+function linkOn(){return !!(link&&!link.ended&&link.phone)}
+function linkApi(p,b){return fetch('/api/admin/packing/link'+p,{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify(b||{})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){if(!r.ok)throw Object.assign(new Error(d.error||'The store did not answer.'),{status:r.status});return d})})}
+function linkNote(t,cls){if(!linkOn())return;linkMsg={t:String(t||''),cls:cls==='good'||cls==='bad'?cls:'',n:++linkMsgN};linkPush()}
+// What has no QR on its label (sprays, serums, merch): tapped off on the phone.
+function linkTapOnly(n){return /nasal|spray|serum|mist|protocol 0|cu-hair|glow eyes|plump|lip |balm|tee\b|shirt|hoodie|hat\b|tote|magnet|sticker|gift card|bac water/i.test(String(n||''))}
+function linkState(){var A=vialAsk,st={step:'slip',msg:linkMsg,packed:scanPackN,box:null};
+  if(A){var have=0,total=0;A.names.forEach(function(n){have+=A.got[n];total+=A.want[n]});var o=A.o||{};
+    st.step=have>=total?'label':'items';
+    st.box={id:A.id,name:(o.customer&&o.customer.name)||A.id,have:have,total:total,label:hasLabel(o),items:A.names.map(function(n){return{n:n,want:A.want[n],got:A.got[n],tap:linkTapOnly(n)}}),
+      waits:boxWaits(o).map(function(w){return w.q+'× '+w.name+(w.due?' · due '+dueText(w.due):'')})}}
+  return st}
+function linkPush(){if(!linkOn())return;clearTimeout(linkPushT);linkPushT=setTimeout(function(){if(!linkOn())return;linkApi('/state',{id:link.id,state:linkState()}).catch(function(e){if(e.status===410)linkEnd('The phone link ended. Tap “Link phone” to link again.')})},60)}
+function linkView(){var ov=document.querySelector('.pk-linked');if(!ov){scanClose();outClose();ov=document.createElement('div');ov.className='pk-scan pk-linked';ov.setAttribute('role','dialog');ov.setAttribute('aria-label','Phone link');document.body.appendChild(ov)}
+  if(!link||link.ended){ov.remove();return null}
+  if(!link.phone){ov.innerHTML='<button type="button" class="x" aria-label="Close">✕</button><div class="lk-wrap"><div class="lk-eye">📱 Link your phone</div><h2>Point your phone’s camera at this code</h2><div class="lk-qr">'+qrSvg(link.url)+'</div><p class="lk-how">Tap the link that pops up. Your phone becomes the scanner for this screen.</p><p class="lk-wait"><span class="lk-spin"></span>'+(link.stale?'This code ran out. <button type="button" class="lk-new">Make a new code</button>':'Waiting for your phone…')+'</p></div>'}
+  else ov.innerHTML='<button type="button" class="x" aria-label="Unlink and close">✕</button><div class="lk-wrap on"><div class="lk-top"><span class="lk-dot'+(link.phone.live===false?' off':'')+'"></span>'+(link.phone.live===false?'Phone not answering':'Phone linked')+'<button type="button" class="lk-end">Unlink</button></div>'
+   +'<ol class="lk-steps"><li><b>1</b>Scan the packing slip</li><li><b>2</b>Scan each vial · tap sprays and serums</li><li><b>3</b>Scan the shipping label</li></ol>'
+   +'<p class="msg'+(linkMsg&&linkMsg.cls?' '+linkMsg.cls:'')+'">'+esc(linkMsg&&!vialAsk?linkMsg.t:'Scan a box’s packing slip with your phone.')+'</p><p class="lk-n">'+(scanPackN?scanPackN+' box'+(scanPackN===1?'':'es')+' done this time':'')+'</p></div>';
+  ov.querySelector('.x').onclick=function(){linkEnd()};var e=ov.querySelector('.lk-end');if(e)e.onclick=function(){linkEnd()};var nw=ov.querySelector('.lk-new');if(nw)nw.onclick=function(){linkEnd(null,true);linkOpen()};
+  return ov}
+function linkOpen(){if(link&&!link.ended){linkView();return}
+  linkApi('',{}).then(function(d){link={id:d.id,url:location.origin+d.url,after:0,phone:null,ended:false,made:Date.now(),ttl:(d.expires_in||600)*1000};linkView();linkPoll()},function(e){toast(e.message)})}
+function linkEnd(why,quiet){var l=link;if(!l)return;l.ended=true;link=null;linkMsg=null;if(linkPrevMode!=null){scanPackMode=linkPrevMode;linkPrevMode=null}
+  if(!why)linkApi('/end',{id:l.id}).catch(function(){});scanAskClose();var ov=document.querySelector('.pk-linked');if(ov)ov.remove();if(!quiet)toast(why||'Phone unlinked')}
+function linkPoll(){var l=link;if(!l||l.ended||l.polling)return;l.polling=true;
+  if(!l.phone&&Date.now()-l.made>l.ttl&&!l.stale){l.stale=true;linkView()}
+  linkApi('/poll',{id:l.id,after:l.after}).then(function(d){l.polling=false;if(l!==link)return;if(d.ended){linkEnd('The phone link ended.');return}
+    var was=!!l.phone,live=l.phone&&l.phone.live;l.phone=d.phone||null;
+    if(l.phone&&!was){linkPrevMode=scanPackMode;scanPackMode=true;scanPackN=0;scanPackLast='';linkMsg=null;linkView();beepOk();toast('📱 Phone linked. Scan a packing slip with it.');linkPush()}
+    else if(!l.phone&&was){linkView();toast('The phone unlinked')}
+    else if(l.phone&&live!==l.phone.live&&!vialAsk)linkView();
+    (d.events||[]).forEach(function(e){if(e.seq<=l.after)return;l.after=e.seq;try{linkHandle(e)}catch(x){console.error(x)}});
+    linkPoll()},function(e){l.polling=false;if(l!==link)return;if(e.status===410||e.status===404){linkEnd('The phone link ended (the store restarted). Tap “Link phone” to link again.',false);return}setTimeout(linkPoll,3000)})}
+function linkLabelCode(t){var c=String(t||'').replace(/\s+/g,'');return !/[\/.:]/.test(c)&&/^[0-9A-Z]{10,40}$/i.test(c)&&!/^[0-9A-F]{10}$/i.test(c)}
+function linkHandle(e){if(!document.querySelector('.pk-linked'))linkView();
+  if(e.kind==='tap'){var A=vialAsk;if(!A){scanPackMsg('Scan a packing slip first, then each item.','bad');return}var n=e.name;if(!(n in A.want))return;
+    if(A.want[n]>1&&e.delta)A.got[n]=Math.max(0,Math.min(A.want[n],A.got[n]+e.delta));else A.got[n]=A.got[n]>=A.want[n]?0:A.want[n];
+    A.draw();A.say(A.got[n]>=A.want[n]?'✓ '+n+(A.want[n]>1?' · '+A.got[n]+' of '+A.want[n]:''):A.got[n]?n+' · '+A.got[n]+' of '+A.want[n]:'↩ '+n+' unticked',A.got[n]?'good':'');return}
+  if(e.kind==='cmd'){var ck=document.querySelector('.pk-check');if(!ck)return;
+    if(e.cmd==='cancel'){var c=ck.querySelector('.ck-cancel');if(c)c.click()}
+    else if(e.cmd==='finish'){var g=ck.querySelector('.ck-go');if(g)g.click()}
+    else if(e.cmd==='all'){var al=ck.querySelector('.ck-all');if(al&&!al.hidden)al.click()}
+    if(!vialAsk)linkView();return}
+  var t=String(e.text||'').trim();if(!t)return;
+  if(linkLabelCode(t)){linkLabel(t);return}
+  var so=orderFromScan(t);
+  if(so&&vialAsk){if(so.id===vialAsk.id)vialAsk.say('That’s this box’s slip. Now scan each item.','');else{var nm=((vialAsk.o&&vialAsk.o.customer&&vialAsk.o.customer.name)||vialAsk.id).split(' ')[0];vialAsk.say('Finish or cancel '+nm+'’s box first.','bad');beepBad()}return}
+  if(!scanHit(t)){scanPackMsg('That code isn’t ours. Scan a packing slip, a vial or the shipping label.','bad');beepBad()}}
+function linkLabel(code){var A=vialAsk;
+  if(!A){var c0=String(code).replace(/\s+/g,'').toUpperCase(),lo=orders.find(function(x){var t=String(x.tracking||(x.shipment&&x.shipment.tracking)||'').toUpperCase();return t.length>=10&&(t===c0||(t.length>=12&&c0.slice(-t.length)===t))});
+    if(lo&&!isDone(lo)){var f0=((lo.customer&&lo.customer.name)||lo.id).split(' ')[0];scanPackMsg('Check '+f0+'’s box first: scan its packing slip, then each item, then this label.','bad');beepBad();return}}
+  if(A){var have=0,total=0,miss=[];A.names.forEach(function(n){have+=A.got[n];total+=A.want[n];if(A.got[n]<A.want[n])miss.push((A.want[n]-A.got[n])+'× '+n)});
+    if(have<total){A.say('Not yet: the box is missing '+miss.join(', ')+'. Scan or tap them first.','bad');beepBad();return}}
+  var o=A&&A.o,name=o&&o.customer&&o.customer.name?o.customer.name.split(' ')[0]:'';
+  fetch('/api/admin/packing/out',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({code:code,expect:A?A.id:''})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})}).then(function(x){var d=x.d||{};
+    if(!x.ok||!d.ok){var t=d.say||d.error||'The store did not answer. Scan the label again.';if(vialAsk)vialAsk.say(t,'bad');else scanPackMsg(t,'bad');beepBad();return}
+    if(A&&vialAsk===A){scanAskClose();markBoxPacked(o);scanPackMsg('📦✅ '+(name||d.name)+'’s box is packed and out the door. Scan the next slip.','good')}
+    else scanPackMsg(d.say+(d.warn?' · '+d.warn:''),'good');
+    beepOk();outRecent.unshift(d);fetchDay();linkView()},function(){var t='Could not reach the store. Check the Wi-Fi and scan the label again.';if(vialAsk)vialAsk.say(t,'bad');else scanPackMsg(t,'bad');beepBad()})}
+window.addEventListener('pagehide',function(){if(link&&!link.ended)try{fetch('/api/admin/packing/link/end',{method:'POST',keepalive:true,headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:link.id})})}catch(e){}});
+
 // ---- Clean packing + questions (Jonah, 4 Dec 2026: "the problems need to be able to fix themselves or ask questions") ----
 // One line of status, then only what needs a person (one question, answer buttons), then the boxes. The label run fixes
 // what it can by itself (another carrier, the cheapest label up to $19.99) and lists it under "Fixed by itself".
@@ -2184,7 +2275,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
   if(b.dataset.apno){lsSet(apNoK,Date.now());needsBox();return}});
 applyClean();fetchQuestions();fetchDay();setInterval(function(){if(!document.hidden){fetchQuestions();fetchDay()}},30000);if(location.hash==='#day')dayOpen='dayToggle';
 if(/^(127\.0\.0\.1|localhost)$/.test(location.hostname))window.__pk=function(){return{orders:orders,isDone:isDone,packV:packV,isBlocked:isBlocked,fetchOrders:fetchOrders,scanOpen:scanOpen,scanHit:scanHit,setPackMode:function(v){scanPackMode=v}}};// local test hook only
-document.getElementById('scanSlip').addEventListener('click',scanOpen);document.getElementById('nowScan').addEventListener('click',scanOpen);
+document.getElementById('scanSlip').addEventListener('click',scanOpen);document.getElementById('linkPhone').addEventListener('click',linkOpen);document.getElementById('nowScan').addEventListener('click',scanOpen);
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&document.querySelector('.pk-scan'))scanClose()});
 // iPad: tap targets for the keyboard-only actions, screen stays on while boxes are waiting, ‹ App when opened from the app.
 document.getElementById('nowNext').addEventListener('click',function(e){e.preventDefault();lastKey=Date.now();tickTarget()});
