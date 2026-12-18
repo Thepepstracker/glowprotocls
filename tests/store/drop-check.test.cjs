@@ -48,3 +48,17 @@ test('a normal pass only asks about boxes that are due; already-checked boxes ar
  assert.ok(!asked.includes('1ZMANUALINTRANSIT1'),'UPS already has it');assert.ok(!asked.includes('1ZMANUALLABELONLY1'),'asked a minute ago, not due yet');
  const e=await transaction(s=>s.get('orders','GLP-CHECKED001'));assert.equal(e.out.by,'Jonah');
  assert.ok(r.cleared.length>=3,'the last 24 hours of check-offs are kept')});
+
+test('a repeat buyer’s extra label: the box went out on their other order, so it is "same box as", not lost; Still here undoes it',async()=>{
+ const c=x=>({name:'Tammy Ellis',email:'tammy@x.test',address:'5 Oak Rd',zip:'30114',city:'Canton',state:'GA',...x});
+ await transaction(async s=>{
+  await s.put('orders','GLP-TAMMYMAIN1',shipped('GLP-TAMMYMAIN1','Tammy Ellis','1ZTAMMYUNUSED0001',D2,{customer:c(),packed:{at:D2},delivery:{state:'label_created'}}));
+  await s.put('orders','GLP-TAMMYUSED1',shipped('GLP-TAMMYUSED1','Tammy Ellis','1ZTAMMYUSED000001',D2+3600,{customer:c(),delivery:{state:'delivered',first_scan_at:D2+7200,delivered:true}}));
+  await s.put('orders','GLP-OTHERADDR1',shipped('GLP-OTHERADDR1','Tammy Ellis','1ZTAMMYOTHERADR01',D2,{customer:c({address:'9 Pine St',zip:'30107'}),delivery:{state:'label_created'}}))});
+ const r=await dc.sweep();
+ const ride=r.rode.find(x=>x.id==='GLP-TAMMYMAIN1');assert.ok(ride,'went in the box with her other order');assert.equal(ride.with,'GLP-TAMMYUSED1');
+ assert.ok(r.not_dropped.some(x=>x.id==='GLP-OTHERADDR1'),'a different address is a different box: still flagged');
+ assert.ok(!r.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'));
+ const o=await transaction(s=>s.get('orders','GLP-TAMMYMAIN1'));assert.equal(o.out.via,'same_box');assert.equal(o.out.with,'GLP-TAMMYUSED1');
+ const k=await dc.keep('GLP-TAMMYMAIN1');assert.ok(k.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'Still here puts it back');assert.ok(!k.rode.some(x=>x.id==='GLP-TAMMYMAIN1'));
+ const again=await dc.sweep();assert.ok(again.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'and the bot never matches it again')});
