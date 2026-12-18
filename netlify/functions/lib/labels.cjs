@@ -41,17 +41,28 @@ function layoutPages(layout,kid='vial'){
  while(pages.length&&pages[pages.length-1].every(v=>!v))pages.pop();if(!pages.length)bad('Place at least one label.');return pages}
 
 // A small, exact PDF writer: one image object per label used, drawn at the proven positions.
-function pdf(pages,title,kid='vial'){
+// Embedded TrueType fonts for stamps (WinAnsi codes 32–183; the subset holds only the letters a stamp uses).
+let FNT=null;function FONTS(){if(!FNT)FNT=JSON.parse(fs.readFileSync(path.join(DIR,'font-stamps.json'),'utf8'));return FNT}
+function embedFont(add,f){const raw=fs.readFileSync(path.join(DIR,f.file)),z=zlib.deflateSync(raw),name=String(f.name).replace(/[^A-Za-z0-9-]/g,'');
+ const file=add(Buffer.concat([Buffer.from(`<< /Length ${z.length} /Length1 ${raw.length} /Filter /FlateDecode >>\nstream\n`),z,Buffer.from('\nendstream')]));
+ const desc=add(Buffer.from(`<< /Type /FontDescriptor /FontName /${name} /Flags 32 /FontBBox [${f.bbox.join(' ')}] /ItalicAngle 0 /Ascent ${f.ascent} /Descent ${f.descent} /CapHeight ${f.cap} /StemV 90 /FontFile2 ${file} 0 R >>`));
+ const w=[];for(let c=32;c<=183;c++){const ch=String.fromCharCode(c);w.push(f.widths[ch]??0)}
+ return add(Buffer.from(`<< /Type /Font /Subtype /TrueType /BaseFont /${name} /FirstChar 32 /LastChar 183 /Widths [${w.join(' ')}] /Encoding /WinAnsiEncoding /FontDescriptor ${desc} 0 R >>`))}
+// stamps (Serum batch labels, Jonah 18 Dec 2026): optional, one entry per sticker like pages. Each is PDF text drawing in the
+// label's own pixel space (0,0 = bottom-left of the label image, y up), drawn on top of the label in the label's own lettering: F1 = Montserrat Medium (serum labels), F2 = Poppins Medium
+// (Rose Recovery Mist, Plump Protocol). Both are embedded (label-library/font-*.ttf, OFL), so every printer draws them the same.
+function pdf(pages,title,kid='vial',stamps=null){
  const L=lib(),K=kind(kid),objs=[],add=b=>{objs.push(b);return objs.length};
  const used=[...new Set(pages.flat().filter(Boolean))],names=new Map(used.map((id,k)=>[id,'L'+k]));
  const cat=add(null),root=add(null);let icc=0;
  if(used.some(id=>L.byId.get(id).cs==='icc')){const raw=fs.readFileSync(path.join(DIR,'icc.bin'));icc=add(Buffer.concat([Buffer.from(`<< /N ${L.icc.N} /Alternate /DeviceRGB${L.icc.Filter?' /Filter '+L.icc.Filter:''} /Length ${raw.length} >>\nstream\n`),raw,Buffer.from('\nendstream')]))}
  const img=new Map(used.map(id=>{const l=L.byId.get(id),raw=slice(...l.img);
   return[id,add(Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${l.w} /Height ${l.h} /BitsPerComponent 8 /ColorSpace ${l.cs==='icc'?`[/ICCBased ${icc} 0 R]`:'/DeviceRGB'} /Filter /FlateDecode /Length ${raw.length} >>\nstream\n`),raw,Buffer.from('\nendstream')]))]}));
- const kids=pages.map(slots=>{const body=slots.map((id,c)=>{if(!id)return'';if(K.cm)return`q\n${K.cm[c].join(' ')} cm\n/${names.get(id)} Do\nQ\n`;const[x,y,w,h]=L.sheet.pos[c];return`q\n${w} 0 0 ${h} ${x} ${y} cm\n/${names.get(id)} Do\nQ\n`}).join('');
+ const stamped=!!(stamps&&stamps.some(pg=>pg&&pg.some(Boolean))),fontRes=stamped?Object.entries(FONTS()).map(([k,f],n)=>`/F${n+1} ${embedFont(add,f)} 0 R`).join(' '):'';
+ const kids=pages.map((slots,pi)=>{const body=slots.map((id,c)=>{if(!id)return'';const st=stamps&&stamps[pi]&&stamps[pi][c],l=L.byId.get(id),over=st?`q\n${1/l.w} 0 0 ${1/l.h} 0 0 cm\n${st}Q\n`:'';if(K.cm)return`q\n${K.cm[c].join(' ')} cm\n/${names.get(id)} Do\n${over}Q\n`;const[x,y,w,h]=L.sheet.pos[c];return`q\n${w} 0 0 ${h} ${x} ${y} cm\n/${names.get(id)} Do\n${over}Q\n`}).join('');
   const content=add(Buffer.from(`<< /Length ${Buffer.byteLength(body)} >>\nstream\n${body}endstream`));
   const xo=[...new Set(slots.filter(Boolean))].map(id=>`/${names.get(id)} ${img.get(id)} 0 R`).join(' ');
-  return add(Buffer.from(`<< /Type /Page /Parent ${root} 0 R /MediaBox [0 0 ${L.sheet.w} ${L.sheet.h}] /Resources << /XObject << ${xo} >> >> /Contents ${content} 0 R >>`))});
+  return add(Buffer.from(`<< /Type /Page /Parent ${root} 0 R /MediaBox [0 0 ${L.sheet.w} ${L.sheet.h}] /Resources << /XObject << ${xo} >>${stamped?` /Font << ${fontRes} >>`:''} >> /Contents ${content} 0 R >>`))});
  objs[cat-1]=Buffer.from(`<< /Type /Catalog /Pages ${root} 0 R /ViewerPreferences << /PrintScaling /None >> >>`);
  objs[root-1]=Buffer.from(`<< /Type /Pages /Kids [${kids.map(k=>k+' 0 R').join(' ')}] /Count ${kids.length} >>`);
  const info=add(Buffer.from(`<< /Title (${String(title||'Glow Lab vial labels').replace(/[^A-Za-z0-9 .,+\-·×#/]/g,'').replace(/·|×/g,'-').slice(0,120)}) /Creator (Glow Lab label hub) >>`));
@@ -70,9 +81,11 @@ async function route(path_,body,h,method,{session}){
  if(t&&method==='GET'){if(!L.byId.has(t[1]))bad('Label not found.',404);return{status:200,headers:{'Cache-Control':'private, max-age=86400'},body:{_binary:slice('thumbs.bin',...L.byId.get(t[1]).thumb).toString('base64'),_type:'image/jpeg'}}}
  const f=path_.match(/^\/admin\/labels\/sheet\/([a-z0-9-]{2,60})$/);
  if(f&&method==='GET'){if(!L.sheets.some(s=>s.id===f[1]))bad('Sheet not found.',404);return{status:200,headers:{},body:{_binary:fs.readFileSync(path.join(DIR,'sheet-'+f[1]+'.pdf')).toString('base64'),_type:'application/pdf'}}}
+ // Serum batch labels (Jonah, 18 Dec 2026). See serum-labels.cjs.
+ if(path_==='/admin/labels/batch'&&method==='POST')return require('./serum-labels.cjs').build(body);
  if(path_==='/admin/labels/build'&&method==='POST'){const kid=String(body.kind||'vial'),K=kind(kid),pages=Array.isArray(body.layout)?layoutPages(body.layout,kid):plan(body.items,{start:body.start,newRow:body.new_row!==false,kind:kid});if(!Array.isArray(body.items)||!body.items.length)body.items=[...new Set(pages.flat().filter(Boolean))].map(id=>({id}));
   const title=(body.items.length===1?L.byId.get(body.items[0].id).name+' '+L.byId.get(body.items[0].id).strength:body.items.length+' labels')+' - '+K.name.toLowerCase();
   return{status:200,headers:{'X-Label-Pages':String(pages.length)},body:{_binary:pdf(pages,title,kid).toString('base64'),_type:'application/pdf'}}}
  bad('Not found.',404);
 }
-module.exports={route,plan,pdf,lib,layoutPages};
+module.exports={route,plan,pdf,lib,layoutPages,fonts:()=>FONTS()};
