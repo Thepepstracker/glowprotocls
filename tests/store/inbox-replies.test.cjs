@@ -337,3 +337,31 @@ test('a question written only in the subject line reaches Claude as the message;
  const wrote=claudeCalls[before],txt=typeof wrote.messages[0].content==='string'?wrote.messages[0].content:wrote.messages[0].content.map(x=>x.text||'').join('\n');
  assert.match(txt,/Their message is the subject line: "Hi this is Dolores wilson\. Im trying to mix the peptides/);assert.doesNotMatch(txt,/\(no text\)/);
  const v=await inbox.view(),r=v.replies.find(x=>x.to==='dolores@example.org');assert.match(r.question,/trying to mix the peptides/,'Management shows what she asked')});
+
+// The senior check (Jonah, 18 Dec 2026: "if its like really important, i need you to look at it and if you can solve it,
+// then solve it, but if not it comes to me").
+const resolve=x=>body=>{assert.ok(body.thinking&&body.thinking.budget_tokens>0,'the second look thinks it through');assert.ok(body.tools.some(t=>t.name==='resolve'));assert.match(JSON.stringify(body.system),/most senior person/);return{stop_reason:'tool_use',content:[{type:'tool_use',id:'z1',name:'resolve',input:x}]}};
+test('an important email that the second look can solve: the solving reply goes out and nothing reaches Jonah',async()=>{
+ await transaction(async s=>{for(const [k,n] of [['SDAN','Sid Dane'],['SCAR','Cora Senn']])await s.put('orders','GLP-'+k+'000001',{id:'GLP-'+k+'000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:5000,customer:{name:n,email:n.split(' ')[0].toLowerCase()+'@senior.example'},items:[{id:1,name:'KPV · 10 mg',quantity:1}],tracking:'1Z999AA10123456784'})});
+ mail.sx1=msg('sx1','tsx1',{from:'Sid Dane <sid@senior.example>',subject:'Never got my order',text:'I never received my order and I want a refund.',date:(NOON+3000)*1000});threads.tsx1=['sx1'];
+ const draftsBefore=drafts.length,sentBefore=sent.length;
+ claudeScript.push(reply('Hi Dan,\n\nI\'m looking into your order and will get back to you today.\n\nThanks for your patience!',true,'Says never received; wants refund',{urgency:'now',kind:'not_delivered',reply_type:'looking_into_it'}),OK,
+  resolve({solved:true,reply:'Hi Dan,\n\nYour KPV went out in the same box as your other order, and UPS shows it on its way to you now.\n\nHave a great day!',what_happened:'x',checked:'y'}),OK);
+ const r=await inbox.run({t:NOON+3600});assert.equal(r.sent,1);assert.equal(sent.length,sentBefore+1);assert.equal(drafts.length,draftsBefore,'no draft for Jonah');
+ assert.match(decoded(sent.at(-1).raw).body,/same box as your other order/);
+ const log=await transaction(s=>s.list('inbox_replies'));const rec=log.find(x=>x.in_reply_to==='sx1');assert.equal(rec.senior.solved,true);assert.equal(rec.needs_jonah,false);
+ const sys=JSON.stringify(claudeCalls.find(c=>JSON.stringify(c.system).includes('Never got my order')||true).system);assert.match(sys,/HOW OUR SHOP WORKS/,'the Glow brain rides along');assert.match(sys,/NEVER SAY/)});
+test('an important email it cannot solve: an honest reply now, a brief for Jonah, and a follow-up saved as a Gmail draft',async()=>{
+ mail.sx2=msg('sx2','tsx2',{from:'Cora Senn <cora@senior.example>',subject:'Chargeback',text:'If I don\'t get my money back I will file a chargeback.',date:(NOON+4000)*1000});threads.tsx2=['sx2'];
+ const draftsBefore=drafts.length;
+ claudeScript.push(reply('Hi Cara,\n\nI\'m looking into your refund request for your KPV order and will get back to you today.\n\nThanks for your patience!',true,'Refund + chargeback threat',{urgency:'now',kind:'payment',reply_type:'looking_into_it'}),OK,
+  resolve({solved:false,reply:'Hi Cara,\n\nI\'m looking into a refund for your KPV order right now, and I\'ll get back to you today.\n\nThanks for your patience!',what_happened:'Wants a refund, says chargeback otherwise.',checked:'GLP-CAR0000001 shipped, tracking 1Z999AA10123456784.',decision:'Refund or re-ship?',recommend:'Refund in full: she has not received it.',follow_up:'Hi Cara,\n\nI\'ve refunded your KPV order in full. You\'ll see it back on your card in a few days.\n\nHave a wonderful week!'}),OK);
+ const r=await inbox.run({t:NOON+4600});assert.equal(r.sent,1);
+ assert.equal(drafts.length,draftsBefore+1,'the follow-up waits as a draft in her thread');assert.equal(drafts.at(-1).threadId,'tsx2');assert.match(decoded(drafts.at(-1).raw).body,/refunded your KPV order/);
+ const log=await transaction(s=>s.list('inbox_replies'));const rec=log.find(x=>x.in_reply_to==='sx2');assert.equal(rec.needs_jonah,true);assert.equal(rec.senior.solved,false);assert.equal(rec.senior.recommend,'Refund in full: she has not received it.');assert.equal(rec.senior.follow_up_draft,'d'+drafts.length)});
+test('important() picks the right emails',()=>{
+ assert.equal(inbox.important({needs_jonah:true,urgency:'now'},{action:'send'},'where is it'),true);
+ assert.equal(inbox.important({needs_jonah:true,urgency:'today'},{action:'send'},'can you send an invoice'),false);
+ assert.equal(inbox.important({needs_jonah:false},{action:'send'},'I had a reaction to the serum'),true);
+ assert.equal(inbox.important({needs_jonah:false},{action:'hold'},'hi'),true);
+ assert.equal(inbox.important({no_reply:true},{action:'send'},'refund'),false)});
