@@ -432,7 +432,7 @@ body.clean .order.done .oh .who{display:inline;margin-left:8px}
 /* End-of-day panel: its own class so it never paints over the TODAY color banner (.week.day) */
 .daypanel{border:1px solid #e7e0d2;border-radius:14px;background:#fff;padding:12px 14px;margin:0 0 14px}.daypanel h3{margin:10px 0 6px;font-size:16px}.daypanel h3:first-child{margin-top:0}
 .daypanel ul{list-style:none;margin:0;padding:0}.daypanel li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;padding:6px 0;border-top:1px solid #f1ece2;font-size:15px}.daypanel li:first-child{border-top:0}
-.drophead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}.drophead small{color:#6b6459}.dropnow{margin-left:auto;border:1px solid #d8cfbf;background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:650;min-height:36px;cursor:pointer}.dropwait{margin-top:10px}.dropwait summary{cursor:pointer;font-weight:650;padding:6px 0}
+.drophead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}.drophead small{color:#6b6459}.dropnow{margin-left:auto;border:1px solid #d8cfbf;background:#fff;border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;font-weight:650;min-height:36px;cursor:pointer}.dropwait{margin-top:10px}.dropkeep{margin-left:auto;border:1px solid #d8cfbf;background:#fff;border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;min-height:32px}.dropwait summary{cursor:pointer;font-weight:650;padding:6px 0}
 .daypanel li small{color:#6b6459}.daypanel .red{color:#b42318;font-weight:700}.daypanel .grn{color:#1f7a3a;font-weight:700}.daypanel .relab{background:#fff1f0;border:1px solid #f3a59e;border-radius:10px;padding:8px 10px;margin:0 0 8px;color:#8f1c12;font-weight:700}
 .relabline{background:#fff1f0;border:1px solid #f3a59e;color:#8f1c12;border-radius:10px;padding:6px 10px;margin:6px 0;font-weight:700}
 .pk-out .fr{width:86vw;max-width:560px;height:34vmin;max-height:240px;top:36%}
@@ -2151,6 +2151,7 @@ function dropPanel(dr){var c=dr.counts||{},h='<div class="drophead"><b>🤖 Drop
   else h+='<h3 class="grn">✅ Every older box has reached UPS</h3>';
   if((dr.today||[]).length)h+='<h3>🆕 '+dr.today.length+' labelled today</h3><p class="small">These go with today’s drop-off. Scan each one out the door.</p>'+dayRows(dr.today,function(r){return '<small>'+kind(r)+(r.packed?'packed':'not packed yet')+'</small>'});
   if((dr.waiting||[]).length)h+='<details class="dropwait"><summary>⏳ '+dr.waiting.length+' waiting on stock</summary>'+dayRows(dr.waiting,function(r){return '<small>some items are still on order</small>'})+'</details>';
+  if((dr.rode||[]).length)h+='<details class="dropwait"><summary>📦 '+dr.rode.length+' went in another order’s box</summary><p class="small">Same customer, same address: the box went out on their other order’s label, so this label was never used.</p>'+dayRows(dr.rode,function(r){return '<small>went with '+esc(r.with)+' · …'+esc(String(r.with_tracking||'').slice(-6))+'</small><button type="button" class="dropkeep" data-dropkeep="'+esc(r.id)+'">Still here</button>'})+'</details>';
   if((dr.cleared||[]).length)h+='<details class="dropwait"><summary>✓ '+dr.cleared.length+' checked off by UPS scan · last 24 h</summary>'+dayRows(dr.cleared.slice().reverse(),function(r){return '<small>UPS had it, nobody had checked it off</small>'})+'</details>';
   return h}
 function dropNow(){if(dropBusy)return;dropBusy=true;needsBox();fetch('/api/admin/packing/drop-check',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:'{}'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d){day=d;var c=(d.drop&&d.drop.counts)||{};toast&&toast('🤖 UPS checked · '+(c.not_dropped||0)+' not dropped off'+(c.cleared_24h?' · '+c.cleared_24h+' checked off by UPS scan':''))}},function(){}).then(function(){dropBusy=false;needsBox();outCount()})}
@@ -2287,6 +2288,8 @@ function needsBox(){var el=document.getElementById('needs');if(!el)return;if(!la
   h+=dayPanel();el.innerHTML=h}
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button');if(!b)return;
   if(b.id==='dropNow'){dropNow();return}
+  if(b.dataset&&b.dataset.dropkeep){var kid=b.dataset.dropkeep;if(b.dataset.arm!=='1'){b.dataset.arm='1';b.textContent='Tap again: it’s still here';setTimeout(function(){if(b.isConnected){b.dataset.arm='';b.textContent='Still here'}},4000);return}
+   b.disabled=true;fetch('/api/admin/packing/drop-keep',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:kid})}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d){day=d;needsBox();outCount();toast('Back on the list: '+kid)}},function(){});return}
   if(b.id==='outOpen'){outOpen();return}if(b.id==='dayToggle'||b.id==='rateToggle'){dayOpen=dayOpen===b.id?false:b.id;needsBox();if(dayOpen)fetchDay();return}
   if(b.dataset.qa){answerQ(b.dataset.qa,b.dataset.qk,b);return}
   if(b.id==='qToggle'){qOpen=!qOpen;needsBox();return}
