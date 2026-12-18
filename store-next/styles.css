@@ -2122,3 +2122,16 @@ small.ships-later{font-size:12px}
 .app-mode .detail-top{position:sticky;top:0;z-index:30;margin:0 -14px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:rgba(245,243,238,.82);-webkit-backdrop-filter:saturate(180%) blur(18px);backdrop-filter:saturate(180%) blur(18px);border-bottom:1px solid rgba(20,20,20,.05)}
 .app-mode #detail details>summary{min-height:44px;display:flex;align-items:center;gap:6px;font-weight:650}
 .app-mode #detail button,.app-mode #detail .button{min-height:44px;border-radius:12px}
+
+/* Little touches + easier tapping in the phone app (Jonah, 18 Dec 2026) */
+.app-mode .ap-link{display:inline-flex;align-items:center;min-height:36px;padding:0 4px;margin:-6px -4px}
+.app-mode .linkish{min-height:34px;padding-top:6px;padding-bottom:6px}
+.app-mode input[type=checkbox],.app-mode input[type=radio]{width:20px;height:20px;accent-color:#1f9a4a}
+.app-mode .lb-cell{min-height:36px}
+.ap-hero{position:relative;overflow:hidden}
+.ap-confetti{pointer-events:none}
+.ap-confetti i{position:absolute;top:-10px;width:7px;height:11px;border-radius:2px;opacity:0;animation:ap-fall 1.9s cubic-bezier(.2,.6,.4,1) forwards}
+@keyframes ap-fall{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--dx),260px) rotate(var(--r))}}
+@media(prefers-reduced-motion:reduce){.ap-confetti{display:none}}
+.ap-hero[data-hit] .ap-ring{background:conic-gradient(#2fbf62 100%,transparent 0)}
+.ap-hero[data-hit] .ap-ring b::after{content:"✓";display:block;font-size:11px;line-height:1;text-align:center;color:#2fbf62}
