@@ -72,6 +72,11 @@ async function sourcesOf(s){
   return{products:out,at:now()}}
 async function route(s,path,body,method,actor,setStock){
  if(path==='/admin/inventory'&&method==='GET')return overview(s);
+ // Run the back-in-stock step again for a delivery that was checked in before it existed (18 Dec 2026). Safe to repeat:
+ // a group that is no longer sold out or pre-order is left alone.
+ if(path==='/admin/inventory/back-in-stock'&&method==='POST'){const ref=String(body.ref||'').trim().slice(0,60),r=(((await s.get('integrations','incoming_received'))||{}).refs||{})[ref];if(!r)fail('That delivery is not checked in.',404);
+  const plan=[...(r.lines||[]).filter(l=>l.product_id!=null&&l.got>0).map(l=>({pid:Number(l.product_id),qty:l.got})),...(r.extra||[]).map(e=>({pid:Number(e.product_id),qty:e.got}))];
+  return{ok:true,ref,back:await backInStock(s,plan,{ref,actor,note:'Back-in-stock step run after check-in'})}}
  if(path==='/admin/inventory/log'&&method==='GET'){const cut=now()-30*86400;const rows=(await s.list('stock_log')).filter(r=>r.at>=cut).sort((a,b)=>b.at-a.at||(b.id>a.id?1:-1)).slice(0,1500);return{log:rows}}
  if(path==='/admin/inventory/count'&&method==='POST'){const counts=Array.isArray(body.counts)?body.counts:fail('Send the counts.');if(!counts.length)fail('Type at least one count.');if(counts.length>400)fail('Too many lines.');
   const note=String(body.note||'').replace(/\s+/g,' ').trim().slice(0,200);const ov=await overview(s),byPool=new Map(ov.pools.map(p=>[p.key,p])),products=await s.list('products'),byId=new Map(products.map(p=>[p.id,p]));const done=[],seen=new Set();
@@ -117,6 +122,7 @@ async function route(s,path,body,method,actor,setStock){
   // Sell when out lets a count sit below 0 (vials owed). A delivery smaller than what is owed still adds, so the count can stay
   // below 0 (Jonah, 30 Nov 2026: adding everything to inventory said "Enter a valid whole number").
   const added=[];for(const x of plan){const p=await s.get('products',x.pid);if(!p)continue;await ctx.run({...current(),reason:'Delivery received',ref,actor,note},()=>setStock(s,p,(Number(p.stock)||0)+x.qty,{allowShort:true}));added.push({name:p.name,qty:x.qty})}
+  const back=await backInStock(s,plan,{ref,actor,note});
   const short=lines.filter(l=>l.got<l.expected).map(l=>({name:l.product||l.name,missing:l.expected-l.got})),over=lines.filter(l=>l.got>l.expected).map(l=>({name:l.product||l.name,extra:l.got-l.expected}));
   // Where it came from (Jonah, 1 Dec 2026: "i want us to keep track of where we get each individual peptide from so for coa
   // testing we know where to buy from"). The incoming list is replaced on every supplier check, so the warehouse has to be
@@ -130,11 +136,32 @@ async function route(s,path,body,method,actor,setStock){
    const all=[...boxes,{key,...done.refs[key]}],left=incoming.receivedByLine(sh,all).map((g,i)=>sh.lines[i].qty-g);let closed=false;
    if(body.last===true||left.every(x=>x<=0)){closeSplit(s,done,sh,all,actor,'');sh.status='received';sh.received_at=now();closed=true}
    await s.put('integrations','incoming_received',done);await s.put('integrations','incoming',inc);
-   return{ok:true,ref,box:bx,added,short:closed?done.refs[ref].short:[],over:[],not_added,closed,left:sh.lines.map((l,i)=>({name:l.name,qty:Math.max(0,left[i])})).filter(x=>x.qty>0)}}
+   return{ok:true,ref,box:bx,added,back,short:closed?done.refs[ref].short:[],over:[],not_added,closed,left:sh.lines.map((l,i)=>({name:l.name,qty:Math.max(0,left[i])})).filter(x=>x.qty>0)}}
   done.refs[ref]={at:now(),by:actor,by_name,checked:checked||manual,manual,supplier,supplier_ref:sh?sh.ref:'',ordered_on:sh?sh.ordered_on||'':'',carrier:sh?sh.carrier||'':'',tracking:sh?sh.tracking||'':'',delivered_on:sh?sh.delivered_on||'':'',lines,extra,not_added,short,over,note,added};await s.put('integrations','incoming_received',done);
   if(sh){sh.status='received';sh.received_at=now();await s.put('integrations','incoming',inc)}
-  return{ok:true,ref,added,short,over,not_added,unmatched:sh&&!checked?sh.lines.filter(l=>l.product_id==null).map(l=>l.name+' ×'+l.qty):[]}}
+  return{ok:true,ref,added,back,short,over,not_added,unmatched:sh&&!checked?sh.lines.filter(l=>l.product_id==null).map(l=>l.name+' ×'+l.qty):[]}}
  return null}
+// Back in stock when it is checked in (Jonah, 18 Dec 2026: "when they do get added to inventory the out of stock areas get in
+// stock"). MOTS-C 20 mg got 20 vials but stayed marked sold out, and the Glutathione 1500 mg / Ellie 5 mg that arrived stayed
+// pre-order. For every stock group that just got vials:
+//  - sold out comes off (every size and kit in the group, and the Zader copy);
+//  - a pre-order group stops being a pre-order, and its count becomes what arrived minus what is still owed to held pre-orders
+//    (the pre-order count was only how many we would take, not vials on the shelf). The held orders stay held until "It's
+//    here" in Waiting on, which ships them and emails the customers.
+async function backInStock(s,plan,{ref,actor,note}={}){const all=await s.list('products'),byId=new Map(all.map(p=>[p.id,p])),got=new Map();
+ for(const x of plan){const p=byId.get(x.pid);if(!p)continue;const k=poolKey(p);got.set(k,(got.get(k)||0)+x.qty*1)}
+ const out=[];let orders=null;
+ for(const [k,qty] of got){const members=all.filter(p=>poolKey(p)===k).map(p=>byId.get(p.id));if(!members.length)continue;
+  const pre=members.some(p=>p.preorder===true),so=members.some(p=>p.sold_out===true);if(!pre&&!so)continue;
+  const ids=new Set(members.map(p=>p.id));let stock=null,owed=0;
+  if(pre){orders=orders||(s.listLite?await s.listLite('orders'):await s.list('orders'));
+   for(const o of orders){if(!o||o.is_test!==false||['canceled','refunded'].includes(o.status))continue;for(const l of (o.hold&&o.hold.lines)||[]){if(l.together)continue;const it=(o.items||[]).find(i=>Number(i.id)===Number(l.id))||{id:l.id};for(const d of lineDraws(it))if(ids.has(Number(d.id)))owed+=(Number(l.quantity)||0)*(Number(d.qty)||1)}}
+   stock=qty-owed}
+  const before=Number(members[0].stock)||0;
+  for(const m of members){const cur=await s.get('products',m.id);if(!cur)continue;delete cur.sold_out;if(pre){delete cur.preorder;cur.stock=stock}await s.put('products',cur.id,cur)}
+  if(pre&&before!==stock)await ctx.run({...current(),reason:'Pre-order arrived',ref,actor,note:'Was a pre-order count of '+before+'; '+qty+' arrived, '+owed+' owed to held pre-orders'},()=>logMove(s,members[0],before,stock));
+  out.push({name:members[0].name.replace(/ · Kit of \d+$/,''),was:pre?'pre-order':'sold out',stock:pre?stock:before,owed})}
+ return out}
 // A split order is done: one close-out record (summary:true, nothing added) with ordered vs got per item across its boxes.
 function closeSplit(s,done,sh,boxes,actor,note){const incoming=require('./incoming.cjs'),got=incoming.receivedByLine(sh,boxes);
  const lines=sh.lines.map((l,i)=>({line:i,name:l.name,product_id:l.product_id,product:'',expected:l.qty,got:got[i]}));
