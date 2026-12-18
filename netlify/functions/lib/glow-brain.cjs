@@ -27,6 +27,9 @@ Glow Points and Glow Levels
 - A free Glow account earns points on products; each point is worth 5 cents (100 points = $5 off). Levels go by lifetime points EARNED, and spending points never lowers a level: Blue (start, 1×), Rose (300 points, 1.25×), Gold (1,000, 1.5×), Purple (2,500, 2×), Diamond (6,000, 2.5×). Each level also has a birthday gift of points. Their own points and level are under THEIR GLOW ACCOUNT. [glow-levels.cjs LADDER]
 Gift cards
 - Glow Gift Cards ($25, $50, $100, $250) are sold on the site and arrive by email with a code like GLOW-XXXX-XXXX. To use one: sign in, My account → Redeem a gift card; it becomes store credit that is used first at checkout. A code works once. [gift-cards.cjs]
+Affiliates (Glow Influencers)
+- Our affiliates have their own app, Glow Influencers, at glowglps.com/store-next/partners.html. They sign in with the email they applied with and their password ("Forgot your password?" is on the sign-in screen), then can turn on Face ID / Touch ID. It shows their sales, the commission they've earned and their next payout. [store-next/partners.html]
+- Payouts run on the 1st of each month, for commission from orders that are paid and delivered. [affiliate-payouts.cjs]
 Serums (Glow Protocols)
 - Our serums are made in small batches by us. From December 18, 2026 every serum bottle's label carries its own batch number and an EXP date, 12 months after the day it was made. Bottles made before that don't have them printed. Batch numbers look like 1218-01-07-P01. [serum-labels.cjs]
 Help and hours

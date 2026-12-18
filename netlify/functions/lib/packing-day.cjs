@@ -28,8 +28,11 @@ function carrierHas(x){const d=x?.delivery||{},t=x?.track||{};return !!(d.first_
 const live=o=>o&&o.is_test===false&&!o.legacy_import;
 
 // Every box that has a label right now: store orders, replacement boxes (<order>-R<n>) and boxes sent by hand (SHIP-…).
-function boxes(orders,manuals){const out=[];
+// Orders packed into another order's box (box_into) ride on that box's label: one box, not two (Jonah, 18 Dec 2026: Tammy
+// Whitehead's two orders, one label …971045, showed as two boxes not dropped off). One with its own label still counts.
+function boxes(orders,manuals){const out=[],trk=new Map();for(const o of orders)trk.set(o.id,clean(o.shipment?.tracking||o.tracking));
  for(const o of orders){if(!live(o))continue;const c=o.customer||{};
+  if(o.box_into&&trk.get(o.box_into)&&trk.get(o.box_into)===trk.get(o.id)){for(const r of o.replacements||[])if(r.tracking&&!r.canceled)out.push({kind:'replacement',id:o.id+'-R'+r.n,order:o,n:r.n,tracking:clean(r.tracking),made:r.created||0,name:c.name||'',where:where(c),out:r.out||null,packed:!!r.packed,scanned:carrierHas({track:r.track}),label_only:labelOnly({track:r.track})});continue}
   if(o.status==='shipped'&&(o.shipment?.tracking||o.tracking))out.push({kind:'order',id:o.id,order:o,tracking:clean(o.shipment?.tracking||o.tracking),made:o.shipment?.label_created_at||0,name:c.name||'',where:where(c),out:o.out||null,packed:!!o.packed,scanned:carrierHas(o),label_only:labelOnly(o),relabel:o.relabel||null});
   for(const r of o.replacements||[])if(r.tracking&&!r.canceled)out.push({kind:'replacement',id:o.id+'-R'+r.n,order:o,n:r.n,tracking:clean(r.tracking),made:r.created||0,name:c.name||'',where:where(c),out:r.out||null,packed:!!r.packed,scanned:carrierHas({track:r.track}),label_only:labelOnly({track:r.track})})}
  for(const m of manuals||[]){if(m.status==='canceled'||!m.tracking)continue;const t=m.to||{};
@@ -162,7 +165,7 @@ async function route(path,body,h,method,{session}){
  if(path==='/admin/packing/out-undo'&&method==='POST')return ok(await undoOut(body.id,who));
  // Drop-off check now (drop-check.cjs): ask UPS about every unchecked box, check off the ones UPS has, return the day.
  if(path==='/admin/packing/drop-check'&&method==='POST'){await require('./drop-check.cjs').run({force:true});return ok(await view())}
- if(path==='/admin/packing/drop-keep'&&method==='POST'){await require('./drop-check.cjs').keep(body.id);return ok(await view())}
+ if(path==='/admin/packing/drop-keep'&&method==='POST'){await require('./drop-check.cjs').keep(body.id,{undo:body.undo===true});return ok(await view())}
  bad('Not found.',404)}
 
 module.exports={route,scanOut,undoOut,day,successRate,closeout,boxes,match,notOut,toPack,carrierHas,get OUT_FROM(){return OUT_FROM},_from:t=>{OUT_FROM=t},_et:et};

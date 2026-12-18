@@ -43,8 +43,16 @@ async function route(s,path,body,method,actor,now=Math.floor(Date.now()/1000)){
  // "Already on the shelf": close a box without adding stock (it was put away before it was checked in here).
  if(path==='/admin/incoming/already-in'&&method==='POST'){const ref=str(body.ref,60);if(!ref)fail('Which box?');const inc=await s.get('integrations','incoming'),sh=inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(!sh)fail('That box is not in the list. Refresh.',404);
   const done=(await s.get('integrations','incoming_received'))||{refs:{}};if(done.refs[ref])fail('This box is already done.',409);const staff=actor&&actor!=='owner'?await s.get('staff',actor):null;
-  done.refs[ref]={at:now,by:actor,by_name:staff&&staff.name||'Owner',already_in:true,supplier_ref:ref,lines:[],extra:[],not_added:[],short:[],over:[],note:'Already on the shelf — nothing added',added:[]};await s.put('integrations','incoming_received',done);
+  done.refs[ref]={at:now,by:actor,by_name:staff&&staff.name||'Owner',already_in:true,supplier_ref:ref,prev_status:sh.status,lines:[],extra:[],not_added:[],short:[],over:[],note:'Already on the shelf — nothing added',added:[]};await s.put('integrations','incoming_received',done);
   sh.status='received';sh.received_at=now;await s.put('integrations','incoming',inc);return{ok:true,ref}}
+ // Reopen a box marked "already on the shelf" by mistake (Jonah, 18 Dec 2026: "when i hit already on the shelf, it said marked
+ // done, nothing was added"). Only a box closed that way can be reopened: nothing was added for it, so nothing is taken back.
+ // It goes back to Here now so it can be checked in and added to stock.
+ if(path==='/admin/incoming/reopen'&&method==='POST'){const ref=str(body.ref,60);if(!ref)fail('Which box?');
+  const done=(await s.get('integrations','incoming_received'))||{refs:{}},r=done.refs[ref];if(!r)fail('That box is not marked done.',404);if(!r.already_in||(r.added||[]).length)fail('That box was checked in and added to stock, so it can\'t be reopened here.',409);
+  delete done.refs[ref];await s.put('integrations','incoming_received',done);
+  const inc=await s.get('integrations','incoming'),sh=inc&&(inc.shipments||[]).find(x=>x.ref===ref);if(sh){sh.status=r.prev_status&&r.prev_status!=='received'?r.prev_status:'delivered';delete sh.received_at;await s.put('integrations','incoming',inc)}
+  return{ok:true,ref,status:sh?sh.status:''}}
  if(path!=='/admin/incoming')return null;
  if(method==='GET')return view(await s.get('integrations','incoming'),await s.get('integrations','incoming_received'));
  if(method==='POST'){const rec=clean(body,await s.list('products'),now);{/* a delivery already added to stock (Received) stays received */const got=((await s.get('integrations','incoming_received'))||{}).refs||{};for(const x of rec.shipments){if(x.ref&&got[x.ref])x.status='received';else if(x.status==='delivered'&&x.delivered_on&&x.delivered_on<RECEIVING_FROM)x.status='received'}}rec.saved_by=actor;await s.put('integrations','incoming',rec);return{ok:true,shipments:rec.shipments.length,lines:rec.shipments.reduce((n,x)=>n+x.lines.length,0),unmatched:rec.shipments.reduce((n,x)=>n+x.lines.filter(l=>l.product_id===null).length,0)}}

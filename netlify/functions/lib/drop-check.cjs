@@ -80,6 +80,8 @@ async function run({limit=10,force=false}={}){
  const r=await sweep();return{...r,asked:answers.length,errors:answers.filter(a=>a.error).length}}
 
 // "Still here": a box the bot thought went in another order's box is put back on the list and never matched again.
-async function keep(id){id=String(id||'').toUpperCase().slice(0,40);await transaction(async s=>{const o=await s.get('orders',id);if(!o)throw Object.assign(new Error('Not found.'),{status:404});
+// undo: take a "Still here" back, so the next sweep may match it again.
+async function keep(id,{undo=false}={}){id=String(id||'').toUpperCase().slice(0,40);await transaction(async s=>{const o=await s.get('orders',id);if(!o)throw Object.assign(new Error('Not found.'),{status:404});
+ if(undo){delete o.ride_no;await s.put('orders',o.id,o);return}
  if(o.out?.via==='same_box')delete o.out;o.ride_no={at:now()};await s.put('orders',o.id,o);const r=await s.get('integrations','drop_check');if(r){r.rode=(r.rode||[]).filter(c=>c.id!==id);await s.put('integrations','drop_check',r)}});return sweep()}
 module.exports={run,sweep,keep,dueOthers,fold,_setTrack:f=>{trackImpl=f}};
