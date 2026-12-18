@@ -154,7 +154,7 @@ async function closeout({at=now(),force=false}={}){
  return{status:'sent',clear,lines:lines.length}}
 
 async function route(path,body,h,method,{session}){
- if(!['/admin/packing/day','/admin/packing/out','/admin/packing/out-undo','/admin/packing/drop-check'].includes(path))return null;
+ if(!['/admin/packing/day','/admin/packing/out','/admin/packing/out-undo','/admin/packing/drop-check','/admin/packing/drop-keep'].includes(path))return null;
  const who=await transaction(async s=>{const sid=await session(s,h);return (await s.get('sessions',sid))?.staff_id||'owner'});
  const ok=b=>({status:200,headers:{'Cache-Control':'no-store'},body:b});
  if(path==='/admin/packing/day'&&method==='GET')return ok(await view());
@@ -162,6 +162,7 @@ async function route(path,body,h,method,{session}){
  if(path==='/admin/packing/out-undo'&&method==='POST')return ok(await undoOut(body.id,who));
  // Drop-off check now (drop-check.cjs): ask UPS about every unchecked box, check off the ones UPS has, return the day.
  if(path==='/admin/packing/drop-check'&&method==='POST'){await require('./drop-check.cjs').run({force:true});return ok(await view())}
+ if(path==='/admin/packing/drop-keep'&&method==='POST'){await require('./drop-check.cjs').keep(body.id);return ok(await view())}
  bad('Not found.',404)}
 
 module.exports={route,scanOut,undoOut,day,successRate,closeout,boxes,match,notOut,toPack,carrierHas,get OUT_FROM(){return OUT_FROM},_from:t=>{OUT_FROM=t},_et:et};

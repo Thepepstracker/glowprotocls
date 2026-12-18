@@ -49,11 +49,27 @@ async function sweep(t=now()){const PD=require('./packing-day.cjs');
    else if(b.kind==='replacement'){const o=await s.get('orders',b.order.id);const r=(o?.replacements||[]).find(x=>x.n===b.n);if(!r||r.out)continue;r.out=rec;await s.put('orders',o.id,o)}
    else{const m=await s.get('manual_shipments',b.id);if(!m||m.out)continue;m.out=rec;await s.put('manual_shipments',m.id,m)}
    if(!cleared.some(c=>c.id===b.id))cleared.push({id:b.id,kind:b.kind,name:first_(b.name),where:b.where,tracking:b.tracking,scanned_at:first||null,at:t})}
-  const left=PD.notOut(PD.boxes(orders,manuals),t).filter(b=>!cleared.some(c=>c.id===b.id));
+  // Went in another order's box (Jonah, 18 Dec 2026: "remember the packages that went out with the orders that ordered
+  // before … like the free shipping thing, but we still printed out the labels"). A repeat buyer's orders go in one box, but a
+  // label was printed for each, and the box went out on just one of them (Tammy E., monica-doser, Melanie D., Kellie P.,
+  // Judy H. and Susan U. on 17 Dec). So an unscanned order counts as gone when the same customer, at the same address, had
+  // another box UPS scanned after this label was made and within a week of it. It is checked off as "Same box as …" and
+  // listed apart. "Still here" puts it back on the list for good (ride_no).
+  let rode=(prev.rode||[]).filter(c=>c.at>t-24*3600);
+  const em=o=>String(o?.customer?.email||'').trim().toLowerCase(),addr=o=>String((o?.customer?.address||o?.customer?.address1||'')+'|'+(o?.customer?.zip||'')).toLowerCase().replace(/[^a-z0-9|]/g,'');
+  const firstScan=b=>b.kind==='order'?b.order.delivery?.first_scan_at||b.order.track?.first_scan_at||null:null;
+  const went=PD.boxes(orders,manuals).filter(b=>b.kind==='order'&&b.scanned&&firstScan(b));
+  for(const b of PD.notOut(PD.boxes(orders,manuals),t)){if(b.kind!=='order'||cleared.some(c=>c.id===b.id)||b.order.ride_no||(b.order.hold?.lines||[]).length)continue;
+   const e=em(b.order);if(!e)continue;
+   const sib=went.filter(x=>x.id!==b.id&&x.tracking!==b.tracking&&em(x.order)===e&&addr(x.order)===addr(b.order)&&firstScan(x)>=b.made-3600&&firstScan(x)<=b.made+7*86400).sort((a,c)=>firstScan(a)-firstScan(c))[0];
+   if(!sib)continue;const o=await s.get('orders',b.id);if(!o||o.out)continue;
+   o.out={at:firstScan(sib),by:'Same box as '+sib.id,via:'same_box',with:sib.id,tracking:sib.tracking};await s.put('orders',o.id,o);
+   if(!rode.some(c=>c.id===b.id))rode.push({id:b.id,kind:'order',name:first_(b.name),where:b.where,tracking:b.tracking,with:sib.id,with_tracking:sib.tracking,scanned_at:firstScan(sib),at:t})}
+  const left=PD.notOut(PD.boxes(orders,manuals),t).filter(b=>!cleared.some(c=>c.id===b.id)&&!rode.some(c=>c.id===b.id));
   const row=b=>({id:b.id,kind:b.kind,name:first_(b.name),where:b.where,tracking:b.tracking,made:b.made,packed:!!b.packed,days:Math.max(0,Math.floor((t-b.made)/86400))});
   const waiting=[],todayRows=[],notDropped=[];
   for(const b of left){if(b.kind==='order'&&(b.order.hold?.lines||[]).length)waiting.push(row(b));else if(etDate(b.made)===today)todayRows.push(row(b));else notDropped.push(row(b))}
-  const rec={id:'drop_check',at:t,cleared:cleared.slice(-60),not_dropped:notDropped,waiting,today:todayRows,counts:{cleared_24h:cleared.length,not_dropped:notDropped.length,waiting:waiting.length,today:todayRows.length}};
+  const rec={id:'drop_check',at:t,cleared:cleared.slice(-60),rode:rode.slice(-60),not_dropped:notDropped,waiting,today:todayRows,counts:{cleared_24h:cleared.length,rode_24h:rode.length,not_dropped:notDropped.length,waiting:waiting.length,today:todayRows.length}};
   await s.put('integrations','drop_check',rec);return rec})}
 const first_=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p.at(-1)[0].toUpperCase()+'.':p[0]||'Customer'};
 
@@ -63,4 +79,7 @@ async function run({limit=10,force=false}={}){
  const answers=await ask(due.slice(0,force?40:limit));await save(answers);
  const r=await sweep();return{...r,asked:answers.length,errors:answers.filter(a=>a.error).length}}
 
-module.exports={run,sweep,dueOthers,fold,_setTrack:f=>{trackImpl=f}};
+// "Still here": a box the bot thought went in another order's box is put back on the list and never matched again.
+async function keep(id){id=String(id||'').toUpperCase().slice(0,40);await transaction(async s=>{const o=await s.get('orders',id);if(!o)throw Object.assign(new Error('Not found.'),{status:404});
+ if(o.out?.via==='same_box')delete o.out;o.ride_no={at:now()};await s.put('orders',o.id,o);const r=await s.get('integrations','drop_check');if(r){r.rode=(r.rode||[]).filter(c=>c.id!==id);await s.put('integrations','drop_check',r)}});return sweep()}
+module.exports={run,sweep,keep,dueOthers,fold,_setTrack:f=>{trackImpl=f}};
