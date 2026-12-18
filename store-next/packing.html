@@ -998,7 +998,7 @@ function logPrint(ids,what,via,at,reason){ids=(ids||[]).filter(Boolean);if(!ids.
 function moveOldPrints(){if(printLogMoved)return;printLogMoved=true;Object.keys(printedIds||{}).forEach(function(id){if(!(printLog[id]&&printLog[id].label)&&orders.some(function(o){return o.id===id}))logPrint([id],'label','earlier',Math.floor(printedIds[id]/1000))})}
 // A label prints once (Jonah, 7 Dec 2026: Debbie Kocsis got her order twice; "if we do reprint it make sure we give a
 // reason"). Printing a label that was already printed asks why, warns that only ONE box goes out, records the reason on
-// the server (print log) and prints a staff "COPY LABEL" note with it, so a second copy is never stuck on a second box.
+// the server (print log) and prints the packing slip right after it (Jonah, 18 Dec: label + slip, no COPY LABEL note).
 // A new label bought after the last print (a void and re-buy) is not a reprint.
 function labelPrinted(id){var r=(printLog[id]||{}).label;if(!r)return false;var o=orders.find(function(x){return x.id===id})||all.find(function(x){return x.id===id});
   var made=o&&o.shipment&&o.shipment.label_created_at||0;return !made||(r.at||0)>=made-60}
@@ -1017,12 +1017,7 @@ function askReprint(cardId,go){var r=(printLog[cardId]||{}).label||{},o=orders.f
   bg.addEventListener('click',function(e){var x=e.target;if(x===bg||x.classList.contains('rpcancel'))return finish(null);if(x.dataset&&x.dataset.rp)return finish(x.dataset.rp);
     if(x.classList.contains('rpgo')){var v=inp.value.trim();if(v.length<3){inp.focus();toast('Tap a reason or type one');return}finish(v)}});
   inp.addEventListener('keydown',function(e){e.stopPropagation();if(e.key==='Escape')finish(null);if(e.key==='Enter'){var v=inp.value.trim();if(v.length>=3)finish(v)}})}
-// The staff note prints with the copy (named like a slip so the Mac helper prints it right after the label).
-function reprintNote(cardId,why){var oid=String(cardId).replace(/-R\d+$/,'').replace(/[^A-Za-z0-9-]/g,''),o=orders.find(function(x){return x.id===cardId})||{},c=o.customer||{};
-  var html='<!doctype html><html><head><meta charset="utf-8"><style>@page{size:4in 6in;margin:.2in}body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}.n{border:6px solid #000;border-radius:10px;padding:16px;height:5.4in;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}h1{font-size:34px;margin:0;line-height:1}p{font-size:17px;font-weight:700;margin:0;line-height:1.3}.b{font-size:20px;font-weight:900;border-top:4px solid #000;padding-top:10px}</style></head><body><div class="n">'
-   +'<h1>COPY LABEL</h1><p>'+esc(cardId)+(c.name?'<br>'+esc(c.name):'')+'</p><p>Reason: '+esc(why)+'</p><p>Printed '+esc(new Date().toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}))+'</p>'
-   +'<p class="b">ONE BOX ONLY for this order. If a box for it is already packed, put this label on that box or throw it away. Never pack a second box.</p></div></body></html>';
-  saveFile('glow-slip-'+oid+'.html',new Blob([html],{type:'text/html'}))}
+// A reprinted label comes out with its packing slip right after it (Jonah, 18 Dec 2026), like a first print.
 // Same address, separate orders (Debbie and David Kocsis, 27 Nov 2026: three orders to one house, one box arrived twice).
 function addrKey(c){c=c||{};var a=String(c.address||'').toLowerCase().replace(/\broad\b/g,'rd').replace(/\bstreet\b/g,'st').replace(/\bavenue\b/g,'ave').replace(/[^a-z0-9]/g,'');var z=String(c.zip||'').replace(/\D/g,'').slice(0,5);return a&&z?a+'|'+z:''}
 function sameAddress(o){if(o.replacement||o.manual)return[];var k=addrKey(o.customer);if(!k)return[];var t=o.created||0;
@@ -1035,7 +1030,7 @@ function printBadges(o){var r=printLog[o.id]||{},t=function(x){return new Date(x
   if(!o.replacement)a.push(r.slip?'<span class="ok" title="Slip '+how(r.slip)+(r.slip.count>1?' · '+r.slip.count+' times':'')+'">🧾 Slip printed · '+t(r.slip)+'</span>':'<span class="no">🧾 Slip not printed</span>');
   return a.length?'<div class="pst">'+a.join('')+'</div>':''}
 document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('a[data-plabel]');if(!a)return;var pid=a.dataset.plabel;
-  if(labelPrinted(pid)){e.preventDefault();e.stopPropagation();var href=a.href;askReprint(pid,function(why){window.open(href,'_blank','noopener');reprintNote(pid,why);logPrint([pid],'label','reprint',null,why)});return}
+  if(labelPrinted(pid)){e.preventDefault();e.stopPropagation();var href=a.href;askReprint(pid,function(why){window.open(href,'_blank','noopener');logPrint([pid],'label','reprint',null,why);if(sendSlip(pid))logPrint([pid],'slip','printer')});return}
   logPrint([pid],'label','opened')},true);
 function printSlips(list){
   list=(list||[]).filter(function(o){return o&&!o.box_into});if(!list.length){toast('Those orders go in another box: print that box’s slip');return}
@@ -1809,7 +1804,7 @@ function sendToPrinter(cardId,b,opts){opts=opts||{};
   return fetch('/api/admin/order/label-pdf',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:id,r:r})})
   .then(function(x){return x.json().catch(function(){return{}}).then(function(d){if(!x.ok||!d.pdf)throw new Error(d.error||d.message||('Could not get the label ('+x.status+')'));return d})})
   .then(function(d){var bin=atob(d.pdf),a8=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)a8[i]=bin.charCodeAt(i);
-    saveFile(d.name,new Blob([a8],{type:'application/pdf'}));markPrinted(id);if(opts.reason)reprintNote(cardId,opts.reason);var slip=!r&&opts.slip!==false&&!opts.reason&&sendSlip(id);logPrint([cardId],'label',opts.reason?'reprint':'printer',null,opts.reason);if(slip||opts.slipHeld)logPrint([cardId],'slip','printer');
+    saveFile(d.name,new Blob([a8],{type:'application/pdf'}));markPrinted(id);var slip=!r&&opts.slip!==false&&sendSlip(id);logPrint([cardId],'label',opts.reason?'reprint':'printer',null,opts.reason);if(slip||opts.slipHeld)logPrint([cardId],'slip','printer');
     toast('🖨️ Sent '+(slip||opts.slipHeld?'label + packing slip':'label')+' for '+id+' — the Mac helper prints in a few seconds');if(b)b.textContent='✓ Sent to printer';return{id:id,label:d.name,slip:!!slip}})
   .catch(function(e){toast((e&&e.message)||'Could not get the label');if(b)b.disabled=false;throw e});
 }
@@ -1892,7 +1887,7 @@ document.addEventListener('keydown',function(e){
   if(e.key==='/'){e.preventDefault();document.getElementById('search').focus();return}
   var k=e.key.toLowerCase();
   if(k==='r'){justDone={};fetchOrders();toast('Refreshing…');return}
-  if(k==='l'){var o=currentOrder();if(o&&hasLabel(o)&&!o.shipment.label_url){sendToPrinter(o.id,null);return}if(o&&hasLabel(o)){if(labelPrinted(o.id)){var lu=o.shipment.label_url;askReprint(o.id,function(why){window.open(lu,'_blank','noopener');reprintNote(o.id,why);logPrint([o.id],'label','reprint',null,why)});return}window.open(o.shipment.label_url,'_blank','noopener');logPrint([o.id],'label','opened')}else toast(o?'This order has no label yet':'Nothing to pack');return}
+  if(k==='l'){var o=currentOrder();if(o&&hasLabel(o)&&!o.shipment.label_url){sendToPrinter(o.id,null);return}if(o&&hasLabel(o)){if(labelPrinted(o.id)){var lu=o.shipment.label_url;askReprint(o.id,function(why){window.open(lu,'_blank','noopener');logPrint([o.id],'label','reprint',null,why);if(sendSlip(o.id))logPrint([o.id],'slip','printer')});return}window.open(o.shipment.label_url,'_blank','noopener');logPrint([o.id],'label','opened')}else toast(o?'This order has no label yet':'Nothing to pack');return}
   if(k==='s'){var c=currentOrder();if(c){skipped[c.id]=Date.now();saveSkip();render();toast('Skipped '+c.id)}return}
   if(k==='b'){toggleBig();return}
   if(k==='p'){var po=currentOrder();if(po&&po.replacement){toast('Replacements have no packing slip');return}if(po)printSlips([po]);else toast('Nothing to pack');return}
