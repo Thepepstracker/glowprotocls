@@ -1,0 +1,50 @@
+'use strict';
+// Drop-off check (Jonah, 17 Dec 2026): a bot asks UPS about every labelled box nobody checked off at the door. UPS has it →
+// checked off for him; UPS has only the label → "not dropped off yet"; waiting-on-stock and today's labels kept apart.
+const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'glow-drop-'));
+Object.assign(process.env,{STORE_LOCAL:'1',STORE_SQLITE_PATH:path.join(tmp,'db.sqlite'),STORE_ADMIN_PASSWORD:'drop-owner-password',STORE_SESSION_SECRET:'drop-check-tests-session-secret-32xx',STORE_ORIGIN:'http://127.0.0.1:8787',STORE_EMAIL_ENABLED:'0'});
+const {transaction}=require('../../netlify/functions/lib/store-db.cjs');
+const pd=require('../../netlify/functions/lib/packing-day.cjs'),dc=require('../../netlify/functions/lib/drop-check.cjs');
+const oldFetch=global.fetch;global.fetch=async u=>{throw new Error('unexpected fetch '+u)};after(()=>{global.fetch=oldFetch;fs.rmSync(tmp,{recursive:true,force:true})});
+const T=Math.floor(Date.now()/1000);pd._from(T-30*86400);
+const UPS={'1ZMANUALINTRANSIT1':'in_transit','1ZMANUALLABELONLY1':'label_created','1ZREPLINTRANSIT001':'in_transit','1ZTODAYLABEL00001':'label_created'};
+const asked=[];dc._setTrack(async n=>{asked.push(n);if(n==='1ZBROKEN000000001')throw new Error('UPS tracking did not answer.');return{state:UPS[n]||'label_created',status_text:'x',checked_at:Math.floor(Date.now()/1000)}});
+const cust=n=>({name:n,email:n.toLowerCase().replace(/\W/g,'')+'@x.test',city:'Ashley',state:'IL'});
+const shipped=(id,name,tr,made,x={})=>({id,is_test:false,brand:'glow',status:'shipped',created:made-600,customer:cust(name),items:[{id:1,name:'P',quantity:1}],tracking:tr,shipment:{tracking:tr,carrier:'ups',label_created_at:made,label_url:'https://x/'+id+'.pdf'},...x});
+const manual=(id,name,tr,made,x={})=>({id,status:'bought',tracking:tr,carrier:'ups',label_created_at:made,created:made,to:{name,city:'Canton',state:'GA'},...x});
+const D2=T-2*86400;
+
+test('setup',async()=>{await transaction(async s=>{
+ for(const o of [
+  shipped('GLP-UPSHASIT01','Ana Scanned','1ZORDERSCANNED001',D2,{delivery:{state:'in_transit',first_scan_at:D2+3600}}),
+  shipped('GLP-NOTDROP001','Bea Left','1ZORDERLABELONLY1',D2,{delivery:{state:'label_created'},packed:{at:D2+600}}),
+  shipped('GLP-WAITING001','Cy Wait','1ZORDERWAITING001',D2,{hold:{lines:[{id:1,name:'AICAR',quantity:1}]}}),
+  shipped('GLP-TODAY00001','Di Today','1ZTODAYLABEL00001',T-600),
+  shipped('GLP-CHECKED001','Ed Out','1ZORDERCHECKED001',D2,{out:{at:D2+7200,by:'Jonah'}}),
+  shipped('GLP-REPLACE001','Flo Repl','1ZORDERREPLBASE01',D2-86400,{delivery:{state:'delivered',first_scan_at:D2-80000,delivered:true},replacements:[{n:1,tracking:'1ZREPLINTRANSIT001',created:D2,label_url:'https://x/r.pdf'}]})])await s.put('orders',o.id,o);
+ for(const m of [manual('SHIP-INTRANSIT1','Kathryn Williamson','1ZMANUALINTRANSIT1',D2),manual('SHIP-LABELONLY1','Gail Here','1ZMANUALLABELONLY1',D2,{packed:{at:D2}}),manual('SHIP-BROKEN0001','Hal Err','1ZBROKEN000000001',D2)])await s.put('manual_shipments',m.id,m)})});
+
+test('UPS-scanned boxes are checked off; label-only boxes are not dropped off; waiting and today are kept apart',async()=>{
+ const r=await dc.run({force:true});
+ assert.deepEqual(asked.sort(),['1ZBROKEN000000001','1ZMANUALINTRANSIT1','1ZMANUALLABELONLY1','1ZREPLINTRANSIT001'],'only boxes sent by hand and replacements are asked about here; orders are followed by the UPS updates task');
+ assert.equal(r.errors,1);
+ assert.deepEqual(r.cleared.map(c=>c.id).sort(),['GLP-REPLACE001','GLP-REPLACE001-R1','GLP-UPSHASIT01','SHIP-INTRANSIT1'],'the first box UPS delivered was never checked off either');
+ assert.deepEqual(r.not_dropped.map(c=>c.id).sort(),['GLP-NOTDROP001','SHIP-BROKEN0001','SHIP-LABELONLY1']);
+ assert.deepEqual(r.waiting.map(c=>c.id),['GLP-WAITING001']);assert.deepEqual(r.today.map(c=>c.id),['GLP-TODAY00001']);
+ assert.equal(r.not_dropped.find(c=>c.id==='GLP-NOTDROP001').days,2);
+ const {o,m,rep}=await transaction(async s=>({o:await s.get('orders','GLP-UPSHASIT01'),m:await s.get('manual_shipments','SHIP-INTRANSIT1'),rep:(await s.get('orders','GLP-REPLACE001')).replacements[0]}));
+ assert.equal(o.out.by,'UPS scan');assert.equal(o.out.at,D2+3600,'checked off at the time UPS first scanned it');
+ assert.equal(m.out.via,'ups');assert.equal(m.track.state,'in_transit');assert.ok(m.track.first_scan_at);assert.equal(m.track.next_check,null,'once UPS has it, it is not asked again');
+ assert.equal(rep.out.by,'UPS scan');
+ const left=await transaction(async s=>(await s.get('manual_shipments','SHIP-LABELONLY1')).track);assert.equal(left.state,'label_created');assert.ok(left.next_check>T,'label-only boxes are asked again later');
+ // Packing Check's own list agrees: the checked-off boxes are gone from "not out".
+ const v=await (async()=>{const x=await transaction(async s=>({orders:await s.list('orders'),manuals:await s.list('manual_shipments'),printLog:[]}));return pd.day(x)})();
+ const ids=v.not_out.map(b=>b.id);for(const id of ['GLP-UPSHASIT01','SHIP-INTRANSIT1','GLP-REPLACE001-R1'])assert.ok(!ids.includes(id),id);
+ assert.ok(ids.includes('GLP-NOTDROP001'))});
+
+test('a normal pass only asks about boxes that are due; already-checked boxes are never touched',async()=>{
+ asked.length=0;const r=await dc.run({limit:10});assert.deepEqual(asked,[],'every box was asked a moment ago (the failed one waits 30 minutes)');
+ assert.ok(!asked.includes('1ZMANUALINTRANSIT1'),'UPS already has it');assert.ok(!asked.includes('1ZMANUALLABELONLY1'),'asked a minute ago, not due yet');
+ const e=await transaction(s=>s.get('orders','GLP-CHECKED001'));assert.equal(e.out.by,'Jonah');
+ assert.ok(r.cleared.length>=3,'the last 24 hours of check-offs are kept')});
