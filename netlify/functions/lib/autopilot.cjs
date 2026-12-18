@@ -66,7 +66,9 @@ async function collect(limit=10,t=now()){
 async function runTask(key){
  // Email retries also retry automatic Stripe invoices that failed to send (up to 5 tries each), which worker.cjs did on Netlify.
  if(key==='email'){const r=await require('./store-email.cjs').dispatchPending(8,20000);try{await require('./auto-invoice.cjs').retryFailed(5)}catch(e){console.error('Invoice retry failed.',{message:String(e&&e.message||e).slice(0,160)})}try{await require('./auto-invoice.cjs').voidPending(10)}catch(e){console.error('Invoice void failed.',{message:String(e&&e.message||e).slice(0,160)})}return r}
- if(key==='tracking')return require('./order-tracking.cjs').refreshDue(12);
+ // Drop-off check (17 Dec 2026): after the UPS updates, ask UPS about unchecked boxes sent by hand and replacement boxes, and
+ // check off every unchecked box UPS has scanned (drop-check.cjs).
+ if(key==='tracking'){const r=await require('./order-tracking.cjs').refreshDue(12);try{r.drop_check=(await require('./drop-check.cjs').run({limit:10})).counts}catch(e){console.error('Drop-off check failed.',{message:String(e&&e.message||e).slice(0,160)})}return r}
  if(key==='labels'){const shippo=require('./shippo.cjs');if(!await shippo.enabled())return{status:'shippo_off'};return shippo.pending(3)}
  if(key==='collect')return collect();
  if(key==='subscriptions')return require('./subscriptions.cjs').run();

@@ -276,7 +276,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // 4 PM label guarantee (Jonah, 3 Dec 2026). See label-deadline.cjs.
  // Phone link (Jonah, 17 Dec 2026): the phone becomes Packing Check's scanner. See packing-link.cjs.
  if(path.startsWith('/admin/packing/link')||path.startsWith('/packing/link/')){const r=await require('./packing-link.cjs').route(path,body,h,method,{session});if(r)return r}
- if(path==='/admin/packing/day'||path==='/admin/packing/out'||path==='/admin/packing/out-undo'){const r=await require('./packing-day.cjs').route(path,body,h,method,{session});if(r)return r}
+ if(path==='/admin/packing/day'||path==='/admin/packing/out'||path==='/admin/packing/out-undo'||path==='/admin/packing/drop-check'){const r=await require('./packing-day.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path==='/admin/packing/questions'||path==='/admin/packing/answer'){const r=await require('./packing-questions.cjs').route(path,body,h,method,{session});if(r)return r}
  if(path==='/admin/label-deadline'){const r=await require('./label-deadline.cjs').route(path,body,h,method,{session});if(r)return r}
  // Pay first, then the order (Jonah, 3 Dec 2026). See pay-first.cjs.

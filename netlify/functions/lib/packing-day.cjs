@@ -137,7 +137,7 @@ function successRate({orders,inbox,t=now()}){
  return{days:30,boxes:n,problems:p,rate:n?Math.round(1000*(n-p)/n)/10:null,list:[...probs.values()].sort((a,b)=>b.at-a.at).slice(0,25).map(x=>{const o=shipped.find(y=>y.id===x.id);return{...x,name:first(o?.customer?.name)}})}}
 
 async function load(){return transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),manuals:await s.list('manual_shipments'),printLog:await s.list('print_log'),inbox:await s.list('inbox_replies').catch(()=>[])}))}
-async function view(){const x=await load();const d=day(x);return{...d,all_clear:allClear(d),success:successRate(x),closeout:await transaction(s=>s.get('integrations','packing_closeout'))}}
+async function view(){const x=await load();const d=day(x);return{...d,all_clear:allClear(d),success:successRate(x),closeout:await transaction(s=>s.get('integrations','packing_closeout')),drop:await transaction(s=>s.get('integrations','drop_check'))}}
 
 // Once a day at 4 PM Eastern (Autopilot pass). Never on weekends: nothing ships.
 async function closeout({at=now(),force=false}={}){
@@ -154,12 +154,14 @@ async function closeout({at=now(),force=false}={}){
  return{status:'sent',clear,lines:lines.length}}
 
 async function route(path,body,h,method,{session}){
- if(!['/admin/packing/day','/admin/packing/out','/admin/packing/out-undo'].includes(path))return null;
+ if(!['/admin/packing/day','/admin/packing/out','/admin/packing/out-undo','/admin/packing/drop-check'].includes(path))return null;
  const who=await transaction(async s=>{const sid=await session(s,h);return (await s.get('sessions',sid))?.staff_id||'owner'});
  const ok=b=>({status:200,headers:{'Cache-Control':'no-store'},body:b});
  if(path==='/admin/packing/day'&&method==='GET')return ok(await view());
  if(path==='/admin/packing/out'&&method==='POST')return ok(await scanOut(body.code,who,body.expect?String(body.expect).slice(0,20):''));
  if(path==='/admin/packing/out-undo'&&method==='POST')return ok(await undoOut(body.id,who));
+ // Drop-off check now (drop-check.cjs): ask UPS about every unchecked box, check off the ones UPS has, return the day.
+ if(path==='/admin/packing/drop-check'&&method==='POST'){await require('./drop-check.cjs').run({force:true});return ok(await view())}
  bad('Not found.',404)}
 
 module.exports={route,scanOut,undoOut,day,successRate,closeout,boxes,match,notOut,toPack,carrierHas,get OUT_FROM(){return OUT_FROM},_from:t=>{OUT_FROM=t},_et:et};
