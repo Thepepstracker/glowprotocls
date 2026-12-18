@@ -146,3 +146,11 @@ test('out the door: the packing slip QR scans the box out and marks it packed (7
  r=await pd.scanOut('https://glowglps.com/store-next/unbox/GLP-ABCDEF0123.AAAAAAAAAAAA');assert.equal(r.bad,'slip','a forged slip code is refused');
  const l=pd.toPack([o],[],T);assert.equal(l.length,0,'packed and out: off the to-pack count');
  await pd.undoOut('GLP-ABCDEF0123');const u=await transaction(s=>s.get('orders','GLP-ABCDEF0123'));assert.equal(u.out,undefined);assert.equal(u.packed,undefined,'undo also takes back the packed mark the scan made')});
+
+test('two orders packed in one box on one label are one box, not two (Tammy Whitehead, 18 Dec 2026)',()=>{
+ const main=shipped('GLP-85B87B6634','Tammy Whitehead','1Z3G52C30200971045',{box_orders:['GLP-58A7DB7C8E']});
+ const kid=shipped('GLP-58A7DB7C8E','Tammy Whitehead','1Z3G52C30200971045',{box_into:'GLP-85B87B6634'});
+ const own=shipped('GLP-OWNLABEL001','Tammy Whitehead','1Z3G52C30200739062',{box_into:'GLP-85B87B6634'});
+ const ids=pd.boxes([main,kid,own],[]).map(b=>b.id);
+ assert.deepEqual(ids,['GLP-85B87B6634','GLP-OWNLABEL001'],'the order riding on the main label is not a second box; one with its own label still is');
+});

@@ -24,4 +24,11 @@ test('a box delivered before Receiving Check started counts as received; Already
  const r=await inc.route(s,'/admin/incoming/already-in',{ref:'WAY'},'POST','owner');assert.equal(r.ok,true);await assert.rejects(inc.route(s,'/admin/incoming/already-in',{ref:'WAY'},'POST','owner'),/already done/);await assert.rejects(inc.route(s,'/admin/incoming/already-in',{ref:'NOPE'},'POST','owner'),/not in the list/);
  const done=await s.get('integrations','incoming_received');assert.equal(done.refs.WAY.already_in,true);assert.deepEqual(done.refs.WAY.added,[]);
  await inc.route(s,'/admin/incoming',{shipments:[{ref:'WAY',status:'delivered',delivered_on:'2026-12-01',lines:[{name:'KLOW',qty:20,product_id:8}]}]},'POST','owner');g=await inc.route(s,'/admin/incoming',{},'GET','owner');assert.equal(g.shipments[0].status,'received','stays done on the next supplier check');
+ // Reopen (Jonah, 18 Dec 2026: "when i hit already on the shelf, it said marked done, nothing was added"): back to Here now.
+ const ro=await inc.route(s,'/admin/incoming/reopen',{ref:'WAY'},'POST','owner');assert.equal(ro.ok,true);assert.equal(ro.status,'shipped','back to what it was before');
+ assert.equal((await s.get('integrations','incoming_received')).refs.WAY,undefined);g=await inc.route(s,'/admin/incoming',{},'GET','owner');assert.equal(g.shipments[0].status,'shipped','offered for check-in again');
+ await inc.route(s,'/admin/incoming',{shipments:[{ref:'WAY',status:'delivered',delivered_on:'2026-12-01',lines:[{name:'KLOW',qty:20,product_id:8}]}]},'POST','owner');g=await inc.route(s,'/admin/incoming',{},'GET','owner');assert.equal(g.shipments[0].status,'delivered','the next supplier check leaves it open');
+ await assert.rejects(inc.route(s,'/admin/incoming/reopen',{ref:'WAY'},'POST','owner'),/not marked done/);
+ const d2=await s.get('integrations','incoming_received');d2.refs.CHK={at:1,added:[{name:'KLOW',qty:20}],lines:[]};await s.put('integrations','incoming_received',d2);
+ await assert.rejects(inc.route(s,'/admin/incoming/reopen',{ref:'CHK'},'POST','owner'),/added to stock/);
 });

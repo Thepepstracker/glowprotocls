@@ -18,11 +18,12 @@ test('a label counts as printed only after it was printed, and a newer re-bought
  assert.equal(run("labelPrinted('GLP-NEWLABEL01')"),false,'the old label was voided and a new one bought since: first print of the new one');
 });
 test('every print path that could make a second copy goes through the reason question',()=>{
- const sp=grab('sendToPrinter');assert.match(sp,/if\(!opts\.reason&&labelPrinted\(cardId\)\)return new Promise/);assert.match(sp,/reprintNote\(cardId,opts\.reason\)/);assert.match(sp,/'reprint':'printer'/);
+ const sp=grab('sendToPrinter');assert.match(sp,/if\(!opts\.reason&&labelPrinted\(cardId\)\)return new Promise/);assert.match(sp,/var slip=!r&&opts\.slip!==false&&sendSlip\(id\)/,'a reprint sends the packing slip too');assert.ok(!html.includes('reprintNote'),'no COPY LABEL note any more');assert.match(sp,/'reprint':'printer'/);
  assert.ok(html.includes("if(labelPrinted(pid)){e.preventDefault()"),'the Print label link asks too');
  assert.ok(html.includes("if(labelPrinted(o.id)){var lu=o.shipment.label_url;askReprint("),'the L key asks too');
  const ask=grab('askReprint');for(const s of ['Only ONE box goes out for this order','Why print it again?','already PACKED','rpother'])assert.ok(ask.includes(s),s);
- const note=grab('reprintNote');for(const s of ['COPY LABEL','ONE BOX ONLY',"'glow-slip-'+oid+'.html'"])assert.ok(note.includes(s),s);
+ assert.ok(html.includes("logPrint([pid],'label','reprint',null,why);if(sendSlip(pid))"),'Print label link: label + slip');
+ assert.ok(html.includes("logPrint([o.id],'label','reprint',null,why);if(sendSlip(o.id))"),'L key: label + slip');
 });
 test('separate orders to the same house are flagged on each card (Debbie + David Kocsis)',()=>{
  const deb={id:'GLP-D4A7227854',is_test:false,status:'paid',created:now,customer:{name:'Debbie Kocsis',address:'8370 Maltby Road',zip:'34609'}};

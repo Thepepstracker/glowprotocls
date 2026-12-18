@@ -61,4 +61,5 @@ test('a repeat buyer’s extra label: the box went out on their other order, so 
  assert.ok(!r.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'));
  const o=await transaction(s=>s.get('orders','GLP-TAMMYMAIN1'));assert.equal(o.out.via,'same_box');assert.equal(o.out.with,'GLP-TAMMYUSED1');
  const k=await dc.keep('GLP-TAMMYMAIN1');assert.ok(k.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'Still here puts it back');assert.ok(!k.rode.some(x=>x.id==='GLP-TAMMYMAIN1'));
- const again=await dc.sweep();assert.ok(again.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'and the bot never matches it again')});
+ const again=await dc.sweep();assert.ok(again.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'and the bot never matches it again');
+ const u=await dc.keep('GLP-TAMMYMAIN1',{undo:true});assert.ok(u.rode.some(x=>x.id==='GLP-TAMMYMAIN1'),'undo lets the bot match it again')});
