@@ -183,7 +183,7 @@ button:focus-visible,input:focus-visible{outline:3px solid rgba(184,138,46,.6);o
 <header>
   <div class="row">
     <h1><a href="/store-next/admin" id="backApp" hidden style="text-decoration:none;margin-right:10px;font-weight:600;padding:12px 6px">‹ App</a>Serum Station</h1>
-    <div class="hs"><span id="count"></span><span class="pill hide-sm" id="today"></span><button type="button" id="wakeBtn" data-wake="1" hidden>🔆 Screen on</button><button type="button" data-log="1">Batch log</button><a href="/store-next/packing.html">Packing Check</a></div>
+    <div class="hs"><span id="count"></span><span class="pill hide-sm" id="today"></span><button type="button" id="wakeBtn" data-wake="1" hidden>🔆 Screen on</button><button type="button" data-blview="1">🏷 Batch labels</button><button type="button" data-log="1">Batch log</button><a href="/store-next/packing.html">Packing Check</a></div>
   </div>
 </header>
 <main>
@@ -247,27 +247,27 @@ var RECIPES=[
   ing:[{id:'water',n:'Distilled water',s:'10 mL = 10 g (water)',g:10,u:'mL'},{id:'pdo',n:'Propanediol 1,3',g:11.75},{id:'panth',n:'DL-Panthenol',g:4.7},{id:'ha',n:'Premade HA base',s:'your 1% HA',g:201.5},{id:'gly',n:'Vegetable glycerin',g:4.7},{id:'ghk',n:'GHK-Cu',g:0.94},{id:'germ',n:'Liquid Germall Plus',g:1.175}],
   steps:P01_STEPS,note:'Protocol 02 = Protocol 01 without the SNAP-8 (same 0.40% GHK-Cu). No separate batch sheet was saved.',
   src:'ChatGPT › Glow Protocols › “GHK-cu Serum Recipe”: Heather asked for “a serum with JUST ghk-cu” and named it Protocol 02; later “Protocol 02 also contains 0.40% GHK-Cu, but without SNAP-8.”'},
- {key:'cu-hair-01',code:'H01',name:'Cu-Hair 01',sub:'GHK-Cu scalp serum',ref:450,
+ {key:'cu-hair-01',code:'C01',name:'Cu-Hair 01',sub:'GHK-Cu scalp serum',ref:450,
   yields:[{sku:'cu-hair-01-30-ml',ml:30,def:15,label:'30 mL'}],
   ing:[{id:'water',n:'Distilled water',g:253.575},{id:'ha',n:'Premade 1% HA',g:90},{id:'aloe',n:'Aloe vera juice',g:67.5},{id:'pdo',n:'Propanediol',g:13.5},{id:'nia',n:'Niacinamide',g:13.5},{id:'panth',n:'Panthenol',g:9},{id:'cu',n:'GHK-Cu',g:0.675},{id:'germ',n:'Liquid Germall Plus',g:2.25}],
   steps:HAIR_STEPS('GHK-Cu'),
   src:'ChatGPT › Glow Protocols › “GHK-Cu Hair Growth Potential” (May 21, 2026): Revised CU-Hair 01, 15 bottles = 450 g, 0.15% GHK-Cu.'},
- {key:'cu-hair-02',code:'H02',name:'Cu-Hair 02',sub:'AHK-Cu scalp serum',ref:450,
+ {key:'cu-hair-02',code:'C02',name:'Cu-Hair 02',sub:'AHK-Cu scalp serum',ref:450,
   yields:[{sku:'cu-hair-02-30-ml',ml:30,def:15,label:'30 mL'},{sku:'bf-mini-cu-hair-02',ml:1,def:0,label:'1 mL mini'}],
   ing:[{id:'water',n:'Distilled water',g:253.575},{id:'ha',n:'Premade 1% HA',g:90},{id:'aloe',n:'Aloe vera juice',g:67.5},{id:'pdo',n:'Propanediol',g:13.5},{id:'nia',n:'Niacinamide',g:13.5},{id:'panth',n:'Panthenol',g:9},{id:'cu',n:'AHK-Cu',g:0.675},{id:'germ',n:'Liquid Germall Plus',g:2.25}],
   steps:HAIR_STEPS('AHK-Cu'),note:'The November listing also says caffeine, betaine and biotin. None of the saved recipes have them. Check before you make it.',
   src:'Cu-Hair 01’s base with AHK-Cu at the same 0.15% (“AHK-Cu Formula Revision”).'},
- {key:'glow-eyes',code:'GE',name:'Glow Eyes',sub:'Protocol 01 + 1% caffeine',ref:50,
+ {key:'glow-eyes',code:'GL',name:'Glow Eyes',sub:'Protocol 01 + 1% caffeine',ref:50,
   yields:[{sku:'glow-eyes-0-34-fl-oz-10-ml',ml:10,def:5,label:'10 mL roller'},{sku:'bf-mini-glow-eyes',ml:1,def:0,label:'1 mL mini'}],
   ing:[{id:'p01',n:'Protocol 01 serum',s:'finished',g:50,u:'mL'},{id:'caff',n:'Caffeine powder',s:'cosmetic grade',g:0.5}],
   steps:EYE_STEPS(false),
   src:'ChatGPT › Glow Protocols › “Adding Caffeine to Serum” (Sep 15, 2026, the newest): Protocol 01 + 1% caffeine (0.5 g per 50 mL).'},
- {key:'glow-eyes-luxe',code:'GEL',name:'Glow Eyes Luxe',sub:'Glow Eyes + KPV',ref:50,
+ {key:'glow-eyes-luxe',code:'GLL',name:'Glow Eyes Luxe',sub:'Glow Eyes + KPV',ref:50,
   yields:[{sku:'glow-eyes-luxe-kpv-0-34-fl-oz-10-ml',ml:10,def:5,label:'10 mL roller'}],
   ing:[{id:'p01',n:'Protocol 01 serum',s:'finished',g:50,u:'mL'},{id:'caff',n:'Caffeine powder',s:'cosmetic grade',g:0.5},{id:'kpv',n:'KPV',s:'10 mg per bottle',bottle:0.010}],
   steps:EYE_STEPS(true),
   src:'Glow Eyes + 10 mg KPV in each 10 mL roller (“Under-Eye Product Advice”: “I will add KPV 10mg”).'},
- {key:'rose-mist',code:'RM',name:'Rose Mist',sub:'Rose Recovery Mist',ref:100,
+ {key:'rose-mist',code:'RRM',name:'Rose Mist',sub:'Rose Recovery Mist',ref:100,
   yields:[{sku:'rose-recovery-mist-60-ml',ml:60,def:7,label:'60 mL spray'},{sku:'bf-mini-rose-recovery-mist',ml:1,def:0,label:'1 mL mini'}],
   ing:[{id:'aloe',n:'Aloe vera juice',g:3,u:'mL'},{id:'panth',n:'Panthenol',g:1},{id:'rose',n:'Rose hydrosol',g:95.5,u:'mL'},{id:'germ',n:'Liquid Germall Plus',g:0.5,u:'mL'}],
   steps:[{t:'Set up',d:'Gloves on. Sanitize the beakers and spray bottles.',min:3,est:true},
@@ -340,7 +340,7 @@ function beakerSvg(s,o,i){var r=s&&rec(s.recipe),c=r?COLOR[r.key]:'#000',steps=r
   '<line class="tick" x1="22" y1="40" x2="30" y2="40"/><line class="tick" x1="22" y1="58" x2="30" y2="58"/><line class="tick" x1="22" y1="76" x2="30" y2="76"/>'+
   '<rect class="plate" x="10" y="100" width="80" height="16" rx="4"/><circle class="led'+(o.hot?' hot':spin?' on':'')+'" cx="78" cy="108" r="3"/><circle cx="24" cy="108" r="4" fill="#555"/></svg>'}
 // ---- render ------------------------------------------------------------------------------------------------------
-function render(){save();renderBench();renderHead();var o=$('out');o.innerHTML=view==='log'?logHtml():st?batchHtml():pickHtml();ensureTick()}
+function render(){save();renderBench();renderHead();var o=$('out');o.innerHTML=view==='log'?logHtml():view==='labels'?blHtml():st?batchHtml():pickHtml();ensureTick()}
 function renderBench(){var h='',needs=[];for(var i=0;i<N;i++){var s=bench.slots[i],o=status(s),r=s&&rec(s.recipe);
   if(s&&(o.k==='need'||o.k==='up'))needs.push(i);
   h+='<button type="button" class="bk '+o.k+(i===bench.sel&&view!=='log'?' sel':'')+'" data-bk="'+i+'" id="bk'+i+'"><span class="no">BEAKER '+(i+1)+'</span>'+beakerSvg(s,o,i)+'<span class="nm">'+(r?esc(r.name):'—')+'</span><span class="big">'+esc(o.big||'')+'</span><span class="stp">'+esc(o.stp||'')+'</span><span class="tag">'+esc(o.tag)+'</span></button>'}
@@ -387,11 +387,63 @@ function finishHtml(r){var who=st.who!=null?st.who:ls(WHO_K,''),miss=r.yields.fi
   '<div class="row" style="justify-content:space-between;margin-top:14px">'+(r.prep?'<span class="small">HA base isn’t sold, so it only goes in the log.</span>':'<label class="chk"><input type="checkbox" id="addstock" '+(st.addStock===false?'':'checked')+'> Add to the site’s stock</label>')+'<button type="button" class="go" data-finish="1"'+(authed?'':' disabled')+'>'+finishLabel(r)+'</button></div></div>'}
 function finishLabel(r){if(r.prep||st.addStock===false)return '✓ Log batch';var n=0;r.yields.forEach(function(y,i){var v=st.filled&&st.filled[i]!=null?st.filled[i]:st.counts[i];if(bySku[y.sku])n+=Number(v)||0});return '✓ Finish · add '+n+' to stock'}
 function doneHtml(r){var b=st.result,added=(b.yields||[]).filter(function(y){return y.added}).map(function(y){return '<div style="font-size:17px;margin:4px 0"><b>+'+y.added+'</b> '+esc(y.name)+' <span class="small">('+y.stock_before+' → '+y.stock_after+')</span></div>'}).join('');
- return '<div class="card" style="border-color:var(--ok);background:var(--okbg)"><div class="small">Beaker '+(bench.sel+1)+' · write this on the bottles</div><div class="lot">'+esc(b.lot)+'</div>'+(added||'<div class="small">Logged. Stock not changed.</div>')+'<div class="row" style="margin-top:14px"><button type="button" class="go" data-again="1">Another '+esc(r.name)+' here</button><button type="button" data-clear="1">Empty this beaker</button></div></div>'}
+ return '<div class="card" style="border-color:var(--ok);background:var(--okbg)"><div class="small">Beaker '+(bench.sel+1)+(b.batch_no?' · batch':' · write this on the bottles')+'</div><div class="lot">'+esc(b.lot)+'</div>'+(added||'<div class="small">Logged. Stock not changed.</div>')+blPrintHtml(b)+'<div class="row" style="margin-top:14px"><button type="button" class="go" data-again="1">Another '+esc(r.name)+' here</button><button type="button" data-clear="1">Empty this beaker</button></div></div>'}
 function logHtml(){if(!authed)return '<div class="msg" style="margin-top:14px">Sign in to see the batch log.</div>';if(!batches.length)return '<div class="msg" style="margin-top:14px">No batches yet.</div>';
  return '<div class="tscroll"><table><thead><tr><th>Lot</th><th>When</th><th>Made</th><th>pH</th><th>By</th><th></th></tr></thead><tbody>'+batches.map(function(b){
   var made=(b.yields||[]).filter(function(y){return y.quantity}).map(function(y){return y.quantity+' × '+esc(y.name)}).join('<br>')||esc(b.name+(b.batch_g?' · '+b.batch_g+' g':''));
-  return '<tr class="'+(b.voided_at?'void':'')+'"><td class="b">'+esc(b.lot)+'</td><td>'+esc(new Date(b.created*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</td><td>'+made+(b.added_to_stock?'':'<br><span class="small">not added to stock</span>')+(b.notes?'<br><span class="small">'+esc(b.notes)+'</span>':'')+'</td><td>'+esc(b.ph||'—')+'</td><td>'+esc(b.made_by)+'</td><td class="act">'+(b.voided_at?'<span class="small">undone</span>':'<button type="button" data-void="'+esc(b.id)+'" style="padding:5px 10px;font-size:14px">'+(voidArm===b.id?'Tap again':'Undo')+'</button>')+'</td></tr>'}).join('')+'</tbody></table></div><p class="small">Undo takes that batch’s bottles back off stock (not if they already sold).</p>'}
+  return '<tr class="'+(b.voided_at?'void':'')+'"><td class="b">'+esc(b.lot)+'</td><td>'+esc(new Date(b.created*1000).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</td><td>'+made+(b.added_to_stock?'':'<br><span class="small">not added to stock</span>')+(b.notes?'<br><span class="small">'+esc(b.notes)+'</span>':'')+'</td><td>'+esc(b.ph||'—')+'</td><td>'+esc(b.made_by)+'</td><td class="act">'+(b.voided_at?'<span class="small">undone</span>':(blCan(b)?'<button type="button" data-blprint="'+esc(b.id)+'" style="padding:5px 10px;font-size:14px;margin-right:6px">🖨 Labels</button>':'')+'<button type="button" data-void="'+esc(b.id)+'" style="padding:5px 10px;font-size:14px">'+(voidArm===b.id?'Tap again':'Undo')+'</button>')+'</td></tr>'}).join('')+'</tbody></table></div><p class="small">Undo takes that batch’s bottles back off stock (not if they already sold).</p>'}
+// ---- batch labels (Jonah, 18 Dec 2026) ---------------------------------------------------------------------------
+// Every bottle gets its own serum label with its batch number and expiration date printed on it:
+// 1218-01-07-P01 = made Dec 18, batch 01 of the day, bottle 07, Protocol 01. EXP = made date + 12 months.
+// The server builds the sheet from the label hub's proven art and positions (labels.cjs + serum-labels.cjs); the page saves
+// it as glow-vialsheet-….pdf so the Mac helper prints it on the HP, one sheet per file. Open PDF = look first.
+var BL_SERUMS=[['P01','Protocol 01',[['serum-protocol-01-15-ml','15 mL'],['serum-protocol-01-50-ml','50 mL']]],['P02','Protocol 02',[['serum-protocol-02-15-ml','15 mL'],['serum-protocol-02-30-ml','30 mL']]],
+ ['C01','Cu-Hair 01',[['serum-cu-hair-01-30-ml','30 mL']]],['C02','Cu-Hair 02',[['serum-cu-hair-02-30-ml','30 mL']]],['GL','Glow Eyes',[['serum-glow-eyes','10 mL roller']]],['GLL','Glow Eyes Luxe',[['serum-glow-eyes-luxe-kpv','10 mL roller']]],
+ ['PLP','Plump Protocol',[['serumbox-plump-protocol-7-ml','7 mL lip balm']]],['RRM','Rose Recovery Mist',[['big-nasal-rose-recovery-mist-60-ml','60 mL spray']]],['CPR','Glow CPR',[]]];
+var BL_SHEET={serum:'OL875 · 2⅝ × 1 in · 30 per sheet',big:'OL875 · 2⅝ × 1 in · 30 per sheet',serumbox:'PLS-591CG clear · 2 × 4 in · 10 per sheet'};
+var bl={code:'P01',label:'serum-protocol-01-15-ml',n:15,start:1,busy:false};
+function blCan(b){return !!(b&&b.batch_no&&!b.voided_at&&b.code!=='CPR')}
+function blKind(label){return /^serumbox-/.test(label)?'serumbox':/^big-/.test(label)?'big':'serum'}
+function blExp(b){var d=b.exp_day||'';return d?d.slice(4,6)+'/'+d.slice(6,8)+'/'+d.slice(0,4):''}
+function blCount(b){var n=0;if(b.bottles)b.bottles.forEach(function(x){n+=x.quantity});else (b.yields||[]).forEach(function(y){var p=byId[y.id];if(p&&!/^bf-mini-/.test(p.sku||''))n+=y.quantity||0});return n}
+function blRange(b){var n=blCount(b),w=n>99?3:2,pad=function(k){k=String(k);while(k.length<w)k='0'+k;return k};return b.batch_no+'-'+pad(1)+'-'+b.code+(n>1?' → '+b.batch_no+'-'+pad(n)+'-'+b.code:'')}
+function blPrintHtml(b){if(!b.batch_no)return '';if(b.code==='CPR')return '<div class="note" style="margin-top:10px">Glow CPR has no label art in the label hub yet, so its batch labels can’t print. Write <b>'+esc(b.lot)+'</b> on the bottles for now.</div>';
+ var n=blCount(b);if(!n)return '';
+ return '<div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:#fff;border:1px solid var(--line)"><div class="small">'+n+' bottle label'+(n===1?'':'s')+' · each with its own number</div><div style="font:700 17px/1.35 ui-monospace,Menlo,monospace;margin:4px 0">'+esc(blRange(b))+'</div><div class="small">EXP <b>'+esc(blExp(b))+'</b> · made '+esc(b.day.slice(4,6)+'/'+b.day.slice(6,8)+'/'+b.day.slice(0,4))+'</div>'+
+  '<div class="row" style="margin-top:10px;align-items:flex-end"><label class="fld"><span>Start at sticker</span><input class="txt" id="bl-start-'+esc(b.id)+'" style="width:86px" inputmode="numeric" value="1"></label><button type="button" class="go" data-blprint="'+esc(b.id)+'">🖨 Print '+n+' label'+(n===1?'':'s')+'</button><button type="button" data-blopen="'+esc(b.id)+'">Open PDF</button></div></div>'}
+function blHtml(){if(!authed)return '<div class="msg" style="margin-top:14px">Sign in to print batch labels.</div>';
+ var cur=null;BL_SERUMS.forEach(function(x){if(x[0]===bl.code)cur=x});var sizes=cur[2];if(sizes.length&&!sizes.some(function(z){return z[0]===bl.label}))bl.label=sizes[0][0];
+ var recent=batches.filter(blCan).slice(0,8);
+ return '<div class="card"><div class="top"><div class="nm">Batch labels<small>Each bottle’s own label, with its batch number and EXP date</small></div></div>'+
+  '<p class="small" style="margin:8px 0 0">Made it in a beaker here? Tap <b>🖨 Print</b> on the Finish card, or on the batch below. Made it another way (Plump Protocol, Glow CPR…)? Log it here for its batch number. This doesn’t change stock.</p>'+
+  '<div class="row" style="margin-top:12px;flex-wrap:wrap;align-items:flex-end"><label class="fld"><span>Serum</span><select class="txt" id="bl-code">'+BL_SERUMS.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===bl.code?' selected':'')+'>'+esc(x[1])+' · '+x[0]+(x[2].length?'':' (no label art yet)')+'</option>'}).join('')+'</select></label>'+
+  (sizes.length?'<label class="fld"><span>Size</span><select class="txt" id="bl-label">'+sizes.map(function(z){return '<option value="'+z[0]+'"'+(z[0]===bl.label?' selected':'')+'>'+esc(z[1])+'</option>'}).join('')+'</select></label>':'')+
+  '<label class="fld"><span>Bottles</span><input class="txt" id="bl-n" style="width:86px" inputmode="numeric" value="'+bl.n+'"></label><label class="fld" style="flex:1;min-width:150px"><span>Made by</span><input class="txt" id="bl-who" placeholder="Your name" value="'+esc(ls(WHO_K,''))+'"></label></div>'+
+  (sizes.length?'<div class="small" style="margin-top:8px">Load: '+esc(BL_SHEET[blKind(bl.label)])+'</div><div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="go" data-bllog="1"'+(bl.busy?' disabled':'')+'>✓ Log batch + print labels</button></div>':'<div class="note" style="margin-top:12px">'+esc(cur[1])+' has no label art in the label hub yet. Add its label first, then its batches can print.</div>')+'</div>'+
+  (recent.length?'<div class="card" style="margin-top:14px"><div class="top"><div class="nm">Recent batches</div></div>'+recent.map(function(b){return '<div class="row" style="justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding-top:10px;margin-top:10px"><div><b>'+esc(b.name)+'</b> <span style="font-family:ui-monospace,Menlo,monospace">'+esc(b.lot)+'</span><div class="small">'+blCount(b)+' bottles · EXP '+esc(blExp(b))+'</div></div><div><button type="button" data-blprint="'+esc(b.id)+'">🖨 Print</button> <button type="button" data-blopen="'+esc(b.id)+'">Open PDF</button></div></div>'}).join('')+'</div>':'')}
+function blFetch(id,start,page){return fetch('/api/admin/labels/batch',{method:'POST',headers:{'Content-Type':'application/json','X-Store-Request':'1'},credentials:'same-origin',body:JSON.stringify({id:id,start:start,page:page})})
+ .then(function(r){if(!r.ok)return r.json().catch(function(){return{}}).then(function(d){throw new Error(d.error||d.message||('Error '+r.status))});return r.blob().then(function(blob){return{blob:blob,pages:+(r.headers.get('X-Label-Pages')||1),bottles:+(r.headers.get('X-Label-Bottles')||0)}})})}
+function blSave(name,blob){var u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},60000)}
+function blStamp(){var d=new Date(),p=function(n){return String(n).padStart(2,'0')};return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+p(d.getSeconds())}
+function blStart(id){var x=$('bl-start-'+id);return x?Math.max(1,parseInt(x.value,10)||1):1}
+function blPrint(id,btn){var b=null;batches.forEach(function(x){if(x.id===id)b=x});if(!b&&st&&st.result&&st.result.id===id)b=st.result;var start=blStart(id),ts=blStamp(),lot=b?b.lot:id;
+ if(btn){btn.disabled=true;btn.textContent='Sending…'}
+ // One sheet per file (multi-page files printed twice on the HP, 30 Nov 2026).
+ return blFetch(id,start,1).then(function(first){var jobs=[first];var chain=Promise.resolve();for(var p=2;p<=first.pages;p++)(function(p){chain=chain.then(function(){return blFetch(id,start,p).then(function(x){jobs.push(x)})})})(p);
+  return chain.then(function(){jobs.forEach(function(j,i){blSave('glow-vialsheet-batch-'+lot+'-'+ts+(jobs.length>1?'-sheet'+(i+1):'')+'-p1.pdf',j.blob)});toast('Sent to the printer: '+first.bottles+' '+(b?b.name:'')+' label'+(first.bottles===1?'':'s')+' · '+jobs.length+' sheet'+(jobs.length===1?'':'s')+(b?' · load '+BL_SHEET[blKind(b.bottles&&b.bottles[0]?b.bottles[0].label:'serum')]:''))})})
+ .catch(function(e){toast(e.message)}).then(function(){if(btn){btn.disabled=false;btn.textContent='🖨 Print again'}})}
+function blOpen(id){var w=window.open('','_blank');blFetch(id,blStart(id)).then(function(x){var u=URL.createObjectURL(x.blob);if(w)w.location=u;else blSave('batch-labels-'+id+'.pdf',x.blob)}).catch(function(e){if(w)w.close();toast(e.message)})}
+function blLog(btn){var code=$('bl-code').value,label=$('bl-label')?$('bl-label').value:'',n=parseInt($('bl-n').value,10)||0,who=($('bl-who').value||'').trim();bl.code=code;bl.label=label;bl.n=n;
+ if(!label){toast('That serum has no label art yet.');return}if(n<1){toast('Enter how many bottles.');$('bl-n').focus();return}if(!who){toast('Add who made it.');$('bl-who').focus();return}lsSet(WHO_K,who);
+ bl.busy=true;btn.disabled=true;btn.textContent='Saving…';var key='bl-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+ api('serums/batch',{key:key,labels_only:true,code:code,made_by:who,bottles:[{label:label,quantity:n}]}).then(function(d){batches.unshift(d.batch);toast('Logged '+d.batch.lot);return blPrint(d.batch.id)}).then(function(){return reload()})
+ .catch(function(e){toast(e.message)}).then(function(){bl.busy=false;render()})}
+document.addEventListener('click',function(ev){var t=ev.target.closest('button');if(!t)return;
+ if(t.dataset.blview){readInputs&&readInputs();save();view=view==='labels'?'bench':'labels';render();return}
+ if(t.dataset.blprint){blPrint(t.dataset.blprint,t);return}
+ if(t.dataset.blopen){blOpen(t.dataset.blopen);return}
+ if(t.dataset.bllog){blLog(t);return}});
+document.addEventListener('change',function(ev){if(view!=='labels')return;if(ev.target.id==='bl-code'){bl.code=ev.target.value;bl.label='';render()}else if(ev.target.id==='bl-label')bl.label=ev.target.value;else if(ev.target.id==='bl-n')bl.n=parseInt(ev.target.value,10)||0});
 // ---- clock: every beaker's countdown, chime when one ends ----------------------------------------------------------
 function chime(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();[0,.25,.5].forEach(function(d){var o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,actx.currentTime+d);g.gain.exponentialRampToValueAtTime(.25,actx.currentTime+d+.02);g.gain.exponentialRampToValueAtTime(.0001,actx.currentTime+d+.2);o.connect(g).connect(actx.destination);o.start(actx.currentTime+d);o.stop(actx.currentTime+d+.22)})}catch(e){}}
 function ensureTick(){if(tick)return;tick=setInterval(function(){var rang=false;for(var i=0;i<N;i++){var s=bench.slots[i];if(!s||s.result)continue;var tm=s.timer[s.cur];if(tm&&!tm.rang&&tm.end<=Date.now()){tm.rang=true;rang=true;var x=stepsOf(rec(s.recipe))[s.cur];toast('⏱ Beaker '+(i+1)+': '+(x?x.t:'step')+' is done');}}
