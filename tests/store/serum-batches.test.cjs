@@ -17,10 +17,10 @@ test('signed-out people cannot log batches',async()=>{await assert.rejects(call(
 test('a finished batch adds its bottles to stock once and gets a lot number',async()=>{
  const b={key:'click-1',recipe:'protocol-01',code:'P01',name:'Protocol 01',made_by:'Jonah',ph:'5.4',batch_g:235,ingredients:[{name:'GHK-Cu',amount:0.94,unit:'g'}],yields:[{id:P.id,quantity:15},{id:M.id,quantity:10}]};
  const r=await call('/admin/serums/batch',b,owner);assert.equal(r.status,200);assert.equal(r.body.ok,true);
- assert.match(r.body.batch.lot,/^P01-\d{8}-01$/);assert.equal(await stock(P.id),20);assert.equal(await stock(M.id),12);
+ assert.match(r.body.batch.lot,/^\d{4}-01-P01$/);assert.equal(r.body.batch.batch_no,r.body.batch.day.slice(4)+'-01');assert.equal(r.body.batch.exp_day,String(+r.body.batch.day.slice(0,4)+1)+r.body.batch.day.slice(4));assert.equal(await stock(P.id),20);assert.equal(await stock(M.id),12);
  assert.deepEqual(r.body.batch.yields.map(y=>[y.stock_before,y.stock_after]),[[5,20],[2,12]]);
  const again=await call('/admin/serums/batch',b,owner);assert.equal(again.body.already,true);assert.equal(await stock(P.id),20);
- const second=await call('/admin/serums/batch',{...b,key:'click-2',yields:[{id:P.id,quantity:1}]},owner);assert.match(second.body.batch.lot,/-02$/);
+ const second=await call('/admin/serums/batch',{...b,key:'click-2',yields:[{id:P.id,quantity:1}]},owner);assert.match(second.body.batch.lot,/-02-P01$/);
  const log=await call('/admin/serums/batches',null,owner);assert.equal(log.body.batches.length,2);assert.equal(log.body.batches[0].lot,second.body.batch.lot)});
 
 test('log only, without touching stock',async()=>{const before=await stock(P.id);
@@ -28,7 +28,7 @@ test('log only, without touching stock',async()=>{const before=await stock(P.id)
  assert.equal(r.body.batch.added_to_stock,false);assert.equal(await stock(P.id),before)});
 
 test('void takes the bottles back off, and refuses when they already sold',async()=>{
- const log=(await call('/admin/serums/batches',null,owner)).body.batches;const first=log.find(b=>b.lot.endsWith('-01')&&b.code==='P01');
+ const log=(await call('/admin/serums/batches',null,owner)).body.batches;const first=log.find(b=>/-01-P01$/.test(b.lot)&&b.code==='P01');
  await transaction(async s=>{const p=await s.get('products',M.id);p.stock=3;await s.put('products',p.id,p)});
  await assert.rejects(call('/admin/serums/batch/void',{id:first.id},owner),e=>e.status===409&&/cannot be taken back/.test(e.message));
  await transaction(async s=>{const p=await s.get('products',M.id);p.stock=12;await s.put('products',p.id,p)});
