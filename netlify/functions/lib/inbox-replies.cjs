@@ -148,7 +148,10 @@ async function enrich(s,orders){const manuals=(await s.list('manual_shipments'))
   const reps=(o.replacements||[]).filter(r=>!r.canceled).map(r=>{const n=String(r.tracking||'').replace(/\s+/g,'').toUpperCase(),x={box:'Replacement box '+r.n,sent_on:etDay(r.created||0),for:String(r.note||(r.items||[]).map(i=>i.quantity+' × '+i.name).join(', ')).slice(0,140),tracking:n,tracking_link:n?linkFor(carrierOfNum(n),n):'',packed:r.packed?'yes':'not yet',left_our_shop:r.out?etWhen(r.out.at):'not scanned out yet'};if(n)checks.push({x,n,made:r.created});return x});
   if(reps.length)v.replacement_boxes=reps;
   if(o.status==='shipped'||o.status==='paid'){const c=o.customer||{},sh=o.shipment||{};const shop={};
-   if(sh.label_created_at)shop.label_made=etWhen(sh.label_created_at);shop.packed=o.packed?etWhen(o.packed.at):'not marked packed';shop.left_our_shop=o.out?'scanned out the door '+etWhen(o.out.at):'not scanned out the door';
+   if(sh.label_created_at)shop.label_made=etWhen(sh.label_created_at);shop.packed=o.packed?etWhen(o.packed.at):'not marked packed';shop.left_our_shop=o.out?(o.out.via==='same_box'?'went out in the same box as their order '+o.out.with+' ('+etWhen(o.out.at)+')':o.out.via==='ups'?'UPS scanned it '+etWhen(o.out.at):'scanned out the door '+etWhen(o.out.at)):'not scanned out the door';
+   // Two orders, one box (18 Dec 2026): the box went out on the other order's label; this one was never used.
+   const sameAs=o.out?.via==='same_box'?o.out.with:sh.same_box_as||o.box_into||'';if(sameAs)shop.went_in_the_box_with=sameAs+' (their other order; that order\'s tracking is the one that moves, this order\'s own label was not used)';
+   if(o.ship_together)shop.ship_together_chosen='At checkout they chose to ship everything together when the pre-order item arrives.';
    const held=(o.hold?.lines||[]).map(l=>(l.quantity||1)+' × '+(l.name||''));if(held.length)shop.not_in_the_box_yet=held;
    shop.ship_to=[c.city,c.state].filter(Boolean).join(', ')+(c.address2?' · second address line: '+String(c.address2).slice(0,40):'');shop.address_has_apartment_or_unit=hasUnit(c);v.our_shop=shop;
    const n=String(v.tracking_number||'').replace(/\s+/g,'').toUpperCase();if(n&&carrierOfNum(n))checks.unshift({x:v,n,made:sh.label_created_at,main:true})}
@@ -347,7 +350,7 @@ async function write({thread,customerName,orders,settings,email,facts,note,accou
  const cb=require('./chatbot.cjs');const t=now();let serums='';try{serums=await cb.serumFacts()}catch(e){serums='GLOW SERUMS: (could not be read right now; for serum questions say I will check)'}
  let pre='';try{pre=await preorderFacts()}catch{}
  const sys=[{type:'text',text:VOICE+'\n\nTHE SITE\'S FAQ\n'+faqOnce(),cache_control:{type:'ephemeral'}},
-  {type:'text',text:cb.facts(settings,t)+'\n- It is now '+etHour(t)+':00 Eastern.\n\nTHIS CUSTOMER\n- Email: '+email+(customerName?'\n- Name on their orders: '+customerName:'')+'\n- Their orders, newest first (real store data, with a live carrier check of every box, done just now, and what our shop did with each box):\n'+JSON.stringify(facts||orders.slice(0,8).map(orderFacts),null,1)
+  {type:'text',text:cb.facts(settings,t)+'\n- It is now '+etHour(t)+':00 Eastern.\n\n'+require('./glow-brain.cjs').knowledge(settings)+'\n\nTHIS CUSTOMER\n- Email: '+email+(customerName?'\n- Name on their orders: '+customerName:'')+'\n- Their orders, newest first (real store data, with a live carrier check of every box, done just now, and what our shop did with each box):\n'+JSON.stringify(facts||orders.slice(0,8).map(orderFacts),null,1)
    +'\n\nTHEIR GLOW ACCOUNT (points and level)\n'+JSON.stringify(account||{note:'Not looked up.'},null,1)
    +'\n\n'+serums+pre
    +'\n\nJONAH\'S PRODUCT FACTS (true; you may use them)\n'+HOUSE_FACTS+'\n'+((note&&note.facts)||'')+'\n\nPROMISES YOU MAY MAKE (only these, exactly as written; whenever you make one, also set needs_jonah true with a reason saying exactly what Jonah must do, for example "Ship a replacement: GHK-Cu 50 mg for GLP-…")\n'+((note&&note.promises)||'(none)')}];
@@ -367,6 +370,50 @@ async function write({thread,customerName,orders,settings,email,facts,note,accou
   const results=[];for(const u of uses){let out;try{out=u.name==='find_products'?await cb.runTool('find_products',u.input,ctx).then(r=>{lookups.push({searched:String(u.input&&u.input.query||'').slice(0,80),found:r});return r}):ACTION_TOOLS.some(t=>t.name===u.name)?await runAction(u.name,u.input,{email,dry,done}):{error:'Not available.'}}catch(e){out={error:String(e.message).slice(0,120)}}results.push({type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out).slice(0,6000)})}
   messages.push({role:'user',content:results})}
  throw new Error('Claude did not finish the reply.')}
+// ---------- the senior check (Jonah, 18 Dec 2026: "if its like really important, i need you to look at it and if you can
+// solve it, then solve it, but if not it comes to me") ----------
+// An important email (it needs Jonah now, the final check held it, or it is about a chargeback, a lawyer, a reaction, a
+// refund or a box that never came) gets a second, deeper look before anything goes out: the strongest model, thinking it
+// through, with every fact we have and the same fix tools. It either solves it (the reply that solves it goes out, nothing
+// reaches Jonah), or writes the best honest reply for now plus a brief for Jonah: what happened, what was checked, the one
+// decision he needs to make, a recommendation, and a ready follow-up saved as a Gmail draft in the thread.
+const IMPORTANT=/\b(charge ?back|dispute|lawyer|attorney|sue|suing|legal action|better business|bbb|scam|fraud|stole|stolen|report (you|this)|reaction|rash|hives|swelling|hospital|er visit|allerg|burn(ed|ing)?|refund|money back|never (got|received|came|arrived)|cancel)\b/i;
+function important(draft,check,question){return !!(draft&&!draft.no_reply&&((draft.needs_jonah&&draft.urgency==='now')||check?.action==='hold'||IMPORTANT.test(String(question||''))))}
+const SENIOR=`You are the most senior person on Jonah's customer care team at Glow Lab Protocols, taking a second, careful look at one important customer email before anything is sent. The first writer's draft and the final check's notes are below, with every fact we have.
+Your job, in this order:
+1. Work out exactly what happened, from the facts (orders, live carrier checks, what our shop did with each box, same-box orders, replacements, earlier replies, photos), not only from the customer's words.
+2. SOLVE IT if it can be solved right now: the facts answer it, or a tool fixes it (ship_replacement for a missing, broken or wrong item; add_to_order). Examples: an order "never came" but the facts show it went in the box with their other order, which UPS delivered: explain that, solved. A box UPS shows delivered to the right address but they don't have it: that needs Jonah (a refund or re-ship is a money decision).
+3. If it truly needs Jonah (refunds, cancellations, chargebacks, legal, a health reaction, a money decision, anything the facts can't settle), do NOT pretend: write the best honest reply for right now (warm, specific about what is being looked into, when they will hear back), and a brief for Jonah that lets him decide in ten seconds.
+The reply follows every rule in the writer's instructions above (Jonah's voice, first person, the research-use rule, NEVER SAY, only true facts). You are not a different person: the customer must not notice a second look happened.
+Finish by calling resolve exactly once.`;
+const RESOLVE=[{name:'resolve',description:'Your decision. Call once, last.',input_schema:{type:'object',properties:{
+ solved:{type:'boolean',description:'true only if the reply fully settles it (answered from the facts or fixed with a tool) and Jonah has nothing to do.'},
+ reply:{type:'string',description:'The full email to send now (greeting, answer, one warm closing line; no sign-off or name).'},
+ what_happened:{type:'string',description:'For Jonah, one or two plain lines.'},
+ checked:{type:'string',description:'For Jonah: the facts you checked (order numbers, tracking, carrier status, what our shop did).'},
+ decision:{type:'string',description:'If not solved: the one thing Jonah must decide or do.'},
+ recommend:{type:'string',description:'If not solved: what you would do and why.'},
+ follow_up:{type:'string',description:'If not solved: the follow-up email Jonah can send once he decides your recommendation (greeting, body, closing line; no sign-off).'}},required:['solved','reply']}}];
+const seniorModel=()=>String(process.env.INBOX_SENIOR_MODEL||model()).trim();
+async function senior(draft,check,{email,dry=false}={}){
+ const sys=[draft.sys[0],{type:'text',text:draft.sys[1].text+'\n\n=====\n'+SENIOR}];
+ const brief='THE CONVERSATION (oldest first):\n\n'+draft.convo+'\n\n=====\nTHE FIRST WRITER\'S READ: '+(draft.situation||'')+' (kind: '+(draft.kind||'')+'; needs Jonah: '+!!draft.needs_jonah+(draft.urgency?', urgency '+draft.urgency:'')+(draft.reason?'; reason: '+draft.reason:'')+')'
+  +'\n\n=====\nACTIONS ALREADY DONE (real results):\n'+(draft.actions&&draft.actions.length?JSON.stringify(draft.actions,null,1):'(none)')
+  +'\n\n=====\nTHE FIRST DRAFT:\n'+draft.body+'\n\n=====\nTHE FINAL CHECK SAID: '+(check?.action||'')+(check?.problems?.length?' · problems: '+check.problems.join(' | '):'')+(check?.reason?' · '+check.reason:'')
+  +'\n\n=====\nTake your careful second look, then call resolve.';
+ const messages=[{role:'user',content:photoContent(brief,draft.photos)}],done=[...(draft.actions||[])],cb=require('./chatbot.cjs'),ctx={seen:[],show:[],ip:'inbox'},tools=[TOOLS[0],...ACTION_TOOLS,...RESOLVE];
+ const call=async(extra)=>{try{return await claudeOnce(seniorModel(),sys,messages,tools,extra)}catch(e){if(e.api===400&&/thinking|budget/i.test(String(e.message)))return claudeOnce(seniorModel(),sys,messages,tools,{max_tokens:4000});if(e.modelProblem)return claude(sys,messages,tools,{max_tokens:4000});throw e}};
+ for(let round=0;round<6;round++){const j=await call({max_tokens:12000,thinking:{type:'enabled',budget_tokens:6000}});
+  const uses=(j.content||[]).filter(c=>c.type==='tool_use'),fin=uses.find(u=>u.name==='resolve');
+  if(fin){const x=fin.input||{},body=cleanBody(x.reply);if(body.length<20)throw new Error('The senior check wrote an empty reply.');
+   const clip=(v,n)=>String(v||'').replace(/\s+/g,' ').trim().slice(0,n);
+   const refused=done.slice((draft.actions||[]).length).some(d=>!d.result?.ok);
+   return{solved:x.solved===true&&!refused,body:body.slice(0,4000),what_happened:clip(x.what_happened,400),checked:clip(x.checked,600),decision:clip(x.decision,300),recommend:clip(x.recommend,400),follow_up:cleanBody(x.follow_up).slice(0,3000),actions:done}}
+  if(!uses.length){messages.push({role:'assistant',content:j.content&&j.content.length?j.content:[{type:'text',text:'.'}]},{role:'user',content:'Please finish by calling resolve.'});continue}
+  messages.push({role:'assistant',content:j.content});const results=[];
+  for(const u of uses){let out;try{out=u.name==='find_products'?await cb.runTool('find_products',u.input,ctx):ACTION_TOOLS.some(t=>t.name===u.name)?await runAction(u.name,u.input,{email,dry,done}):{error:'Not available.'}}catch(e){out={error:String(e.message).slice(0,120)}}results.push({type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out).slice(0,6000)})}
+  messages.push({role:'user',content:results})}
+ throw new Error('The senior check did not finish.')}
 const VERDICT=[{name:'verdict',description:'Your decision on the draft.',input_schema:{type:'object',properties:{ok:{type:'boolean'},problems:{type:'array',items:{type:'string'}},fixed_body:{type:'string',description:'If ok is false: the full corrected email body (no sign-off or name).'},hold:{type:'boolean',description:'true only if it cannot be sent safely without Jonah.'},hold_reason:{type:'string'}},required:['ok']}}];
 async function review(draft){const facts=draft.sys[1].text;
  // No forced tool_choice: some models refuse it (live 3 Dec: "tool_choice: type tool and any are not supported"). Ask again once instead.
@@ -418,7 +465,8 @@ async function summary({t=now(),force=false}={}){const h=etHour(t),day=etDay(t);
  const reps=acts.filter(a=>a.kind==='replacement'&&a.ok),adds=acts.filter(a=>a.kind==='addon'&&a.ok&&a.status!=='removed'),notDone=acts.filter(a=>!a.ok);
  if(!log.length&&!acts.length&&!chats.length&&!older.length)return{status:'nothing_today'};
  const nm=r=>(r.name||r.to||r.email||'').split(' ')[0]||'Someone';
- const lines=['Today: '+sent.length+' buyer email'+(sent.length===1?'':'s')+' answered'+(quiet.length?', '+quiet.length+' only said thanks (no reply needed)':'')+(held.length?', '+held.length+' held as Gmail drafts':'')+'.'];
+ const solved=sent.filter(r=>r.senior&&r.senior.solved).length;
+ const lines=['Today: '+sent.length+' buyer email'+(sent.length===1?'':'s')+' answered'+(solved?' ('+solved+' important one'+(solved===1?'':'s')+' solved by the second look)':'')+(quiet.length?', '+quiet.length+' only said thanks (no reply needed)':'')+(held.length?', '+held.length+' held as Gmail drafts':'')+'.'];
  if(reps.length)lines.push('','Replacement boxes sent by themselves:',...reps.map(a=>'• '+a.order_id+' ('+(a.source==='chat'?'chat':'email')+'): '+(a.items||[]).join(', ')+' · '+(a.tracking||'')+(a.note?' · '+a.note:'')));
  if(adds.length)lines.push('','Added to orders:',...adds.map(a=>'• '+a.order_id+': '+(a.items||[]).join(', ')+(a.status==='paid'?' · paid':a.status==='waiting'?' · waiting for payment':'')));
  const needs=[...need.map(r=>'• '+nm(r)+' ('+r.to+'): '+(r.reason||'needs a look')),...notDone.map(a=>'• '+a.email+' · '+a.order_id+': not done by itself: '+a.why),...chats.filter(c=>c.status==='open').map(c=>'• Website chat, '+c.name+' ('+c.email+'): '+String(c.question).slice(0,140))];
@@ -431,7 +479,11 @@ async function summary({t=now(),force=false}={}){const h=etHour(t),day=etDay(t);
 async function seen(id,rec){await transaction(s=>s.put(SEEN,id,{id,at:now(),...rec}))}
 async function alertJonah(rows){if(!rows.length)return;rows=[...rows].sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0));const hot=rows.filter(r=>r.urgent).length;
  await push((hot?'URGENT: ':'')+'Buyer emails need you ('+rows.length+')',rows.map(r=>(r.urgent?'URGENT ':'')+(r.name||r.to).split(' ')[0]+': '+(r.reason||'needs a look')).join(' · '));try{const emails=require('./store-email.cjs');if(!emails.configuration().ready)return;
- const lines=['These buyers got an automatic reply, and each one needs you to do something:',...rows.map(r=>'• '+(r.urgent?'URGENT · ':'')+(r.name||r.to)+' ('+r.to+'): '+(r.reason||'needs a look')+' · "'+r.subject+'"'),'Open Gmail and look for the "'+LABEL+'" label to see each reply.'];
+ const lines=['These buyers got a reply already, and each one needs you to do something:'];
+ for(const r of rows){lines.push('• '+(r.urgent?'URGENT · ':'')+(r.name||r.to)+' ('+r.to+'): '+(r.reason||'needs a look')+' · "'+r.subject+'"');
+  // The senior check's brief (18 Dec 2026): decide in ten seconds; the follow-up is waiting as a Gmail draft in the thread.
+  const b=r.senior;if(b)lines.push(...['   What happened: '+b.what_happened,'   Checked: '+b.checked,'   You decide: '+(b.decision||'—'),'   I would: '+(b.recommend||'—'),b.follow_up_draft?'   A follow-up is saved as a Gmail draft in their thread: open it, change anything, and send.':''].filter(Boolean))}
+ lines.push('Open Gmail and look for the "'+LABEL+'" label to see each reply.');
  const jobs=await transaction(async s=>{const out=[];for(const to of emails.alertRecipients()){const id=await emails.enqueue(s,{id:'inbox-alert-'+sha(to+rows.map(r=>r.id).join(',')).slice(0,32),kind:'staff_alert',to,subject:(hot?'URGENT · ':'')+'Buyer emails need you: '+rows.map(r=>(r.name||r.to).split(' ')[0]).join(', '),content:emails.template('Buyer emails that need you',lines,origin()+'/store-next/admin','Open Management')});if(id)out.push(id)}return out});
  for(const j of jobs)await emails.safeDispatch(j)}catch(e){console.error('Inbox alert failed.',{message:String(e&&e.message||e).slice(0,160)})}}
 
@@ -482,7 +534,11 @@ async function run({limit=6,t=now()}={}){
   let photos=[];try{photos=await customerPhotos(conn,theirs,when)}catch(e){console.error('Inbox photos failed.',{message:String(e.message).slice(0,120)})}
   const question=g.map(c=>said(c.m)).filter(Boolean).join(' / ').slice(0,600);
   let draft,check;try{const {facts,note,account}=await transaction(async s=>({facts:await enrich(s,orders),note:await notes(s),account:await accountOf(s,from)}));await liveUps(facts);
-   draft=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,extra,told,photos,waiting});if(!draft.no_reply)check=await review(draft)}catch(e){
+   draft=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,extra,told,photos,waiting});if(!draft.no_reply)check=await review(draft);
+   if(important(draft,check,g.map(c=>said(c.m)).join(' / '))){try{const sr=await senior(draft,check,{email:from});draft.senior=sr;draft.actions=sr.actions;
+     const d2={...draft,body:sr.body,needs_jonah:!sr.solved,reason:sr.solved?'':(sr.decision||draft.reason)};const c2=await review(d2);
+     if(c2.action!=='hold'||check.action==='hold'){check=c2;draft.body=sr.body;draft.needs_jonah=!sr.solved;draft.reason=d2.reason;if(sr.solved)draft.urgency=''}}
+    catch(e){console.error('Inbox senior check failed.',{message:String(e&&e.message||e).slice(0,160)})}}}catch(e){
    const tries=await transaction(async s=>{const k='inbox_fail_'+id,r=(await s.get('integrations',k))||{id:k,n:0};r.n++;await s.put('integrations',k,r);return r.n});
    if(tries>=3){await seenAll({skip:'could not write',from});flagged.push({id,to:from,name:customerName,subject:hdr(m,'Subject'),reason:'The automatic reply could not be written ('+String(e.message).slice(0,80)+'). Please answer yourself.'})}continue}
   const subject=/^re:/i.test(hdr(m,'Subject'))?hdr(m,'Subject'):'Re: '+(hdr(m,'Subject')||'Your Glow Lab order');
@@ -504,9 +560,11 @@ async function run({limit=6,t=now()}={}){
   const out=await gmail(conn,'/messages/send',{method:'POST',body:{threadId:m.threadId,raw}});
   sent++;
   try{label=label||await labelId(conn);for(const x of allIds)await gmail(conn,'/messages/'+x+'/modify',{method:'POST',body:{addLabelIds:[label]}})}catch(e){console.error('Inbox label failed.',{message:String(e.message).slice(0,120)})}
-  const rec={...base,...read,id:out.id||id,status:'sent',reply:check.body,needs_jonah:draft.needs_jonah,reason:draft.reason,fixed_by_check:!!check.fixed,problems:check.problems,actions:actionsOf(draft)};
+  const sr=draft.senior||null;let fdraft='';
+  if(sr&&!sr.solved&&sr.follow_up){try{const fr=mime({from:me,to:from,subject:subject.replace(/[\r\n]/g,' ').slice(0,200),inReplyTo:msgId,references:refs.slice(-900),text:sr.follow_up+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''),html:bodyHtml(sr.follow_up,sig)});const dd=await gmail(conn,'/drafts',{method:'POST',body:{message:{threadId:m.threadId,raw:fr}}});fdraft=dd.id||''}catch(e){console.error('Inbox follow-up draft failed.',{message:String(e.message).slice(0,120)})}}
+  const rec={...base,...read,id:out.id||id,status:'sent',reply:check.body,needs_jonah:draft.needs_jonah,reason:draft.reason,fixed_by_check:!!check.fixed,problems:check.problems,actions:actionsOf(draft),...(sr?{senior:{solved:sr.solved,what_happened:sr.what_happened,checked:sr.checked,decision:sr.decision,recommend:sr.recommend,follow_up:sr.follow_up,follow_up_draft:fdraft}}:{})};
   await transaction(async s=>{await s.put(LOG,rec.id,rec)});await seenAll({replied:rec.id,from});
-  if(draft.needs_jonah)flagged.push({id,to:from,name:customerName,subject:rec.subject,urgent,reason:(again?'ASKED AGAIN (still waiting on you from an earlier email). ':'')+(draft.reason||'Needs your follow-up.')})}
+  if(draft.needs_jonah)flagged.push({id,to:from,name:customerName,subject:rec.subject,urgent:urgent||!!sr,senior:sr&&!sr.solved?rec.senior:null,reason:(again?'ASKED AGAIN (still waiting on you from an earlier email). ':'')+(draft.reason||'Needs your follow-up.')})}
  await alertJonah(flagged);
  await prune(t);
  return{status:'ok',sent}}
@@ -524,8 +582,9 @@ async function preview({skip=0,count=2}={}){const conn=await transaction(s=>s.ge
   const customerName=String(orders[0].customer?.name||nameOf(hdr(m,'From'))||'').slice(0,80);
   let photos=[];try{photos=await customerPhotos(conn,msgs.slice(-6).filter(x=>!((x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me)),x=>new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}catch{}
   try{const {facts,note,account}=await transaction(async s=>({facts:await enrich(s,orders),note:await notes(s),account:await accountOf(s,from)}));await liveUps(facts);
-   const d=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,dry:true,photos});const c=d.no_reply?null:await review(d);
-   out.push({name:customerName,subject:hdr(m,'Subject').slice(0,200),question:said(m).slice(0,600),photos:photos.filter(p=>p.data).length,result:d.no_reply?'no_reply':c.action,first_draft:d.body,actions:(d.actions||[]).map(a=>({tool:a.tool,input:a.input,result:a.result})),final:c?c.body+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''):'',fixed_by_check:!!c?.fixed,problems:c?.problems||[],needs_jonah:d.needs_jonah,situation:d.situation||'',kind:d.kind||'',urgency:d.urgency||'',reply_type:d.reply_type||'',reason:c?.action==='hold'?c.reason:d.reason})}
+   const d=await write({thread,customerName,orders,settings,email:from,facts:facts.map(x=>x.v),note,account,dry:true,photos});let c=d.no_reply?null:await review(d);let sr=null;
+   if(important(d,c,said(m))){try{sr=await senior(d,c,{email:from,dry:true});const c2=await review({...d,body:sr.body,actions:sr.actions,needs_jonah:!sr.solved});if(c2.action!=='hold'||c.action==='hold'){c=c2;d.needs_jonah=!sr.solved}}catch(e){sr={error:String(e.message).slice(0,160)}}}
+   out.push({name:customerName,subject:hdr(m,'Subject').slice(0,200),question:said(m).slice(0,600),photos:photos.filter(p=>p.data).length,result:d.no_reply?'no_reply':c.action,first_draft:d.body,actions:(d.actions||[]).map(a=>({tool:a.tool,input:a.input,result:a.result})),final:c?c.body+'\n\n'+SIGN_TEXT+(sig.text?'\n--\n'+sig.text:''):'',fixed_by_check:!!c?.fixed,problems:c?.problems||[],needs_jonah:d.needs_jonah,situation:d.situation||'',kind:d.kind||'',urgency:d.urgency||'',reply_type:d.reply_type||'',reason:c?.action==='hold'?c.reason:d.reason,...(sr?{senior:sr.error?{error:sr.error}:{solved:sr.solved,what_happened:sr.what_happened,checked:sr.checked,decision:sr.decision,recommend:sr.recommend,follow_up:sr.follow_up}}:{})})}
   catch(e){out.push({name:customerName,subject:hdr(m,'Subject').slice(0,200),error:String(e.message).slice(0,200)})}}
  return{previews:out,next_skip:skip+out.length,model:modelOff===etDay(t)?fallbackModel():model()}}
 // Try a question (Jonah, 11 Dec 2026): the owner types a customer question and sees the reply the emailer would send,
@@ -568,4 +627,4 @@ async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/i
  if(path==='/admin/inbox/preview')return ok(await preview({skip:Math.max(0,Math.min(40,Number(body.skip)||0)),count:Number(body.count)||2}));
  bad('Not found.',404)}
 
-module.exports={tryQuestion,_said:said,REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}},preorderFacts};
+module.exports={important,senior,SENIOR,tryQuestion,_said:said,REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}},preorderFacts};
