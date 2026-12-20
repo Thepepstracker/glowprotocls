@@ -10,7 +10,7 @@
 const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
 const TASKS={
- email:{name:'Email retries',every:60,help:'Re-sends customer emails that failed the first time, retries automatic Stripe invoices that failed to send, and voids the Stripe invoice of any canceled or expired order.'},
+ email:{name:'Email retries',every:60,help:'Re-sends customer emails that failed the first time, retries automatic Stripe invoices that failed to send, and voids the Stripe invoice of any canceled or expired order. It also sends influencer sales to GoAffPro again when GoAffPro refused them once (about once an hour).'},
  tracking:{name:'UPS delivery updates',every:300,help:'Checks UPS for each shipped package. Customers get the out-for-delivery and delivered emails.'},
  labels:{name:'Automatic labels',every:60,help:'Buys the UPS label for each paid order through Shippo. The $15 price check, the daily limit and Shippo’s own ON switch still apply.'},
  collect:{name:'Payment reminders',every:3600,help:'Emails invoiced, unpaid customers on day 1, day 3 and day 6. The store releases the order on day 7.'},
@@ -65,7 +65,7 @@ async function collect(limit=10,t=now()){
 }
 async function runTask(key){
  // Email retries also retry automatic Stripe invoices that failed to send (up to 5 tries each), which worker.cjs did on Netlify.
- if(key==='email'){const r=await require('./store-email.cjs').dispatchPending(8,20000);try{await require('./auto-invoice.cjs').retryFailed(5)}catch(e){console.error('Invoice retry failed.',{message:String(e&&e.message||e).slice(0,160)})}try{await require('./auto-invoice.cjs').voidPending(10)}catch(e){console.error('Invoice void failed.',{message:String(e&&e.message||e).slice(0,160)})}return r}
+ if(key==='email'){const r=await require('./store-email.cjs').dispatchPending(8,20000);try{await require('./auto-invoice.cjs').retryFailed(5)}catch(e){console.error('Invoice retry failed.',{message:String(e&&e.message||e).slice(0,160)})}try{await require('./auto-invoice.cjs').voidPending(10)}catch(e){console.error('Invoice void failed.',{message:String(e&&e.message||e).slice(0,160)})}try{await require('./goaffpro-orders.cjs').retryFailed(3)}catch(e){console.error('GoAffPro retry failed.',{message:String(e&&e.message||e).slice(0,160)})}return r}
  // Drop-off check (17 Dec 2026): after the UPS updates, ask UPS about unchecked boxes sent by hand and replacement boxes, and
  // check off every unchecked box UPS has scanned (drop-check.cjs).
  if(key==='tracking'){const r=await require('./order-tracking.cjs').refreshDue(12);try{r.drop_check=(await require('./drop-check.cjs').run({limit:10})).counts}catch(e){console.error('Drop-off check failed.',{message:String(e&&e.message||e).slice(0,160)})}return r}

@@ -51,6 +51,15 @@ async function report(id){
  await transaction(async s=>{const current=await s.get('outbox',key);if(current?.claim_id!==claim_id)return;Object.assign(current,outcome,{checked_at:now(),lease_until:0});delete current.claim_id;await s.put('outbox',key,current);const stored=await s.get('orders',id);if(stored){stored.goaffpro_status=outcome.status;stored.goaffpro_message=outcome.message||'';await s.put('orders',id,stored)}});
  return outcome;
 }
-module.exports={report,payload,eligible};
+// Try failed sales again (Jonah, 19 Dec 2026: "make sure people are getting commission for their sales"). A sale that
+// GoAffPro refused once (a key permission, GoAffPro down) used to stay "failed" for good, so the influencer never got the
+// commission: Natasha Decker's GLP-E4CACE439C on 17 Dec. Now each one is tried again about once an hour, for 60 days.
+// Self-purchases are left alone (they never earn). report() itself never sends a sale twice.
+async function retryFailed(limit=3,t=now()){
+ const ids=await transaction(async s=>{const out=[];for(const o of (s.listLite?await s.listLite('orders'):await s.list('orders'))){if(out.length>=limit)break;
+  if(o.goaffpro_status!=='failed'||/^Self-purchase/.test(String(o.goaffpro_message||''))||!eligible(o)||o.commission_provider==='native'||(o.paid||0)<t-60*86400)continue;
+  const q=await s.get('outbox','goaffpro-'+o.id);if(q&&(q.checked_at||0)>t-3600)continue;out.push(o.id)}return out});
+ const done=[];for(const id of ids){try{const r=await report(id);done.push({id,status:r.status})}catch(e){done.push({id,status:'failed'})}}return done}
+module.exports={report,payload,eligible,retryFailed};
 
 
