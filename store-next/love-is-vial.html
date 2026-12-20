@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Love is Vial · Glow Lab</title><meta name="description" content="Be a character in Love is Vial, the Glow Lab video series. Send us your photo and say yes to being in an episode."><link rel="icon" href="/favicon.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/store-next/styles.css"><script src="/store-next/language.js" defer></script>
+<style>
+.liv{max-width:640px;margin:0 auto;padding:26px 16px 50px}
+.liv-hero{text-align:center;padding:30px 18px 26px;border-radius:22px;background:linear-gradient(160deg,#1b1b1b 0%,#2b2418 100%);color:#fff;position:relative;overflow:hidden}
+.liv-hero:after{content:"";position:absolute;inset:auto -40px -60px auto;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(201,162,75,.35),transparent 70%)}
+.liv-kick{font-size:12px;letter-spacing:3px;font-weight:700;color:#c9a24b;text-transform:uppercase}
+.liv-hero h1{font-family:'Cormorant Garamond',Georgia,serif;font-size:46px;line-height:1.05;margin:8px 0 10px;color:#fff}
+.liv-hero h1 span{color:#c9a24b}
+.liv-hero p{margin:0 auto;max-width:440px;color:#e8e0cf;font-size:17px;line-height:1.5}
+.liv-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 6px}
+.liv-steps div{background:#fff;border:1px solid #ece4d4;border-radius:14px;padding:12px 10px;text-align:center;font-size:14px;line-height:1.35}
+.liv-steps b{display:block;font-size:22px;margin-bottom:2px}
+.liv-card{background:#fff;border-radius:18px;padding:22px 20px;margin-top:16px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05)}
+.liv-card h2{font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;margin:0 0 4px}
+.liv-card label.f{display:block;font-weight:600;margin:14px 0 6px}
+.liv-card input[type=text],.liv-card input[type=email],.liv-card input[type=tel]{width:100%;padding:13px 14px;border:1px solid #d8ccb2;border-radius:12px;font:inherit;font-size:17px;background:#fff}
+.liv-photo{display:flex;align-items:center;gap:14px;margin-top:6px}
+.liv-photo .pv{width:96px;height:96px;border-radius:50%;background:#f4efe6 center/cover no-repeat;border:2px dashed #d8ccb2;flex:none;display:flex;align-items:center;justify-content:center;font-size:30px}
+.liv-photo .pv.has{border:3px solid #c9a24b;font-size:0}
+.liv-pick{display:inline-block;border:2px solid #1b1b1b;border-radius:999px;padding:11px 18px;font-weight:700;cursor:pointer;background:#fff}
+.liv-pick input{display:none}
+.liv-yes{display:flex;gap:12px;align-items:flex-start;margin-top:18px;padding:14px;border-radius:14px;background:#fbf8f2;border:1px solid #ece4d4;font-size:15px;line-height:1.45;cursor:pointer}
+.liv-yes input{width:26px;height:26px;flex:none;accent-color:#1b1b1b;margin-top:1px}
+.liv-go{display:block;width:100%;margin-top:18px;padding:16px;border:0;border-radius:999px;background:#1b1b1b;color:#fff;font-size:18px;font-weight:700;cursor:pointer}
+.liv-go[disabled]{opacity:.55}
+.liv-err{color:#a3271c;font-weight:600;margin:12px 0 0;min-height:1em}
+.liv-done{text-align:center;padding:10px 4px}.liv-done .big{font-size:54px}.liv-done h2{margin:6px 0}
+.muted{color:#6f6a61}
+@media(max-width:520px){.liv-hero h1{font-size:38px}.liv-steps{grid-template-columns:1fr}}
+</style></head><body><header><a class="brand" href="/store-next/"><img src="/img/glp-mark-23731985.png" alt="" width="105" height="91"><span class="brand-wordmark">GLOW LAB<small>PROTOCOLS</small></span></a><nav><a href="/store-next/">Store</a><a href="/store-next/merch.html">Glow Merch</a><a href="/affiliate.html#apply">Become an Affiliate</a><a href="/store-next/love-is-vial.html" aria-current="page">Love is Vial</a><a href="/store-next/account">My account</a></nav></header><main class="liv">
+<section class="liv-hero"><div class="liv-kick">A Glow Lab video series</div><h1>Love is <span>Vial</span></h1><p>Want to be in an episode? Send us a photo of yourself and say yes to being a character. We pick new faces for every episode.</p></section>
+<div class="liv-steps"><div><b>📸</b>Add a photo of you</div><div><b>💛</b>Say yes to being a character</div><div><b>🎬</b>If you’re picked, we email you</div></div>
+<section class="liv-card" id="form"><h2>Apply to join the series</h2><p class="muted" style="margin:0">It takes about a minute.</p>
+<label class="f" for="nm">Your name</label><input type="text" id="nm" autocomplete="name" maxlength="80">
+<label class="f" for="em">Email</label><input type="email" id="em" autocomplete="email" maxlength="120">
+<label class="f" for="ph">Phone <span class="muted" style="font-weight:400">(optional)</span></label><input type="tel" id="ph" autocomplete="tel" maxlength="30">
+<label class="f">A photo of you</label><div class="liv-photo"><div class="pv" id="pv">🙂</div><div><label class="liv-pick"><span id="pickTxt">📷 Choose a photo</span><input type="file" accept="image/*" id="file"></label><div class="muted" style="font-size:14px;margin-top:6px">A clear photo of your face works best.</div></div></div>
+<label class="liv-yes"><input type="checkbox" id="yes"><span id="consentTxt">I want to be a character in Glow Lab’s Love is Vial series. I agree that Glow Lab may use my photo, my name and my likeness in the series and in the posts that share it. I am 18 or older.</span></label>
+<button class="liv-go" id="go" type="button">Send my application</button><p class="liv-err" id="err" role="alert"></p>
+</section>
+</main><footer class="site-footer"><div class="foot-grid"><div class="foot-brand"><img src="/img/glp-mark-23731985.png" alt="" width="105" height="91" loading="lazy"><p class="foot-name">GLOW LAB<small>PROTOCOLS</small></p><p>Third-party tested research peptides, shipped from Georgia.</p><p class="foot-support"><a href="mailto:support@glowglps.com">support@glowglps.com</a><br><a href="tel:+18444569522">(844) GLOWLAB · (844) 456-9522</a><br>Mon–Fri, 9 AM–5 PM ET</p></div><nav aria-label="Shop"><h2>Shop</h2><a href="/store-next/">Store</a><a href="/store-next/merch.html">Glow Merch</a><a href="/glow-loyalty.html">Glow Points</a><a href="/store-next/account">My account</a></nav><nav aria-label="Help"><h2>Help</h2><a href="/faq.html">FAQ</a><a href="/contact.html">Contact</a><a href="/coa.html">Certificates of Analysis</a><a href="/peptide-storage-and-handling.html">Storage &amp; handling</a><a href="/bpc-157-research-guide.html">BPC-157 guide</a></nav><nav aria-label="Company"><h2>Company</h2><a href="/about.html">About</a><a href="/affiliate.html">Affiliates</a><a href="/terms.html">Terms</a><a href="/privacy.html">Privacy</a></nav></div><div class="foot-base"><p id="research-notice">Research materials are not for human or animal use.</p><p>© 2026 Glow Lab Protocols</p></div></footer>
+
+
+<script>
+(function(){
+var photo=null,$=function(id){return document.getElementById(id)};
+function shrink(file){return new Promise(function(res,rej){var img=new Image(),u=URL.createObjectURL(file);img.onload=function(){var s=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res({mime:'image/jpeg',file:c.toDataURL('image/jpeg',0.85).split(',')[1]})};img.onerror=function(){URL.revokeObjectURL(u);rej(new Error('That photo could not be opened. Try a different one.'))};img.src=u})}
+$('file').addEventListener('change',function(){var f=this.files&&this.files[0];if(!f)return;$('err').textContent='';shrink(f).then(function(p){photo=p;var pv=$('pv');pv.style.backgroundImage='url(data:'+p.mime+';base64,'+p.file+')';pv.classList.add('has');$('pickTxt').textContent='📷 Change photo'}).catch(function(e){$('err').textContent=e.message})});
+$('go').addEventListener('click',function(){var b=this,err=$('err'),name=$('nm').value.trim(),email=$('em').value.trim(),phone=$('ph').value.trim();err.textContent='';
+ if(name.length<2){err.textContent='Please type your name.';$('nm').focus();return}
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){err.textContent='Please type a good email address so we can reach you.';$('em').focus();return}
+ if(!photo){err.textContent='Please add a photo of yourself.';return}
+ if(!$('yes').checked){err.textContent='Please tick the box to say yes to being a character in the series.';return}
+ b.disabled=true;b.textContent='Sending…';
+ fetch('/api/love-is-vial/apply',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({name:name,email:email,phone:phone,consent:true,photo:photo})})
+ .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(j.error||j.message||'Something went wrong. Please try again.');return j})})
+ .then(function(j){$('form').innerHTML='<div class="liv-done"><div class="big">💛</div><h2>You’re in the running!</h2><p class="muted">'+String(j.message||'Thank you! We got your application.').replace(/[&<>]/g,'')+'</p><p><a href="/store-next/">Back to the store</a></p></div>';window.scrollTo({top:0,behavior:'smooth'})})
+ .catch(function(e){b.disabled=false;b.textContent='Send my application';err.textContent=e.message})});
+})();
+</script></body></html>

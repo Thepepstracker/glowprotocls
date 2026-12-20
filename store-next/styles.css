@@ -2135,3 +2135,6 @@ small.ships-later{font-size:12px}
 @media(prefers-reduced-motion:reduce){.ap-confetti{display:none}}
 .ap-hero[data-hit] .ap-ring{background:conic-gradient(#2fbf62 100%,transparent 0)}
 .ap-hero[data-hit] .ap-ring b::after{content:"✓";display:block;font-size:11px;line-height:1;text-align:center;color:#2fbf62}
+
+/* Love is Vial applications (19 Dec 2026) */
+.liv-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}.liv-row{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid #ece4d4;border-radius:14px;background:#fff}.liv-ph img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}.liv-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;word-break:break-word}.liv-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
