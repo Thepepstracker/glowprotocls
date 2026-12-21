@@ -2138,3 +2138,7 @@ small.ships-later{font-size:12px}
 
 /* Love is Vial applications (19 Dec 2026) */
 .liv-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:10px}.liv-row{display:flex;gap:12px;align-items:flex-start;padding:10px;border:1px solid #ece4d4;border-radius:14px;background:#fff}.liv-ph img{width:84px;height:84px;object-fit:cover;border-radius:12px;display:block}.liv-who{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;word-break:break-word}.liv-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+/* "Not shopping with …? Shop Glow Lab" under a storefront heading (21 Dec 2026) */
+.aff-leave{margin:.4rem 0 0}
+.aff-leave .linklike{background:none;border:0;padding:6px 0;min-height:32px;color:inherit;text-decoration:underline;font:inherit;font-size:.95rem;opacity:.75;cursor:pointer}
+.aff-leave .linklike:hover{opacity:1}
