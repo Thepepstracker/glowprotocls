@@ -624,13 +624,14 @@ async function handleInner({path,method='GET',headers={},body={}}){
   if(publicPhoto&&method==='GET'){const a=await s.get('affiliates',publicPhoto[1]),image=await s.get('affiliate_photos',publicPhoto[1]);if(!a?.active||!image||nativeAffiliates.brandOf(a)!==reqBrand.id)fail('Photo not found.',404);return{_binary:image.data,_type:'image/jpeg'}}
   const profile=path.match(/^\/affiliate-profile\/([a-z0-9-]+)$/);
   if(profile&&method==='GET'){const a=await photos.authorize(s,profile[1],h['x-profile-token']);return{slug:a.slug,name:a.name,photo_url:await s.get('affiliate_photos',a.slug)?photoUrl(a.slug):null}}
-  if(path==='/quote'&&method==='POST'){if(body.order_for_customer===true){await session(s,h);if(body.points_redeemed)fail('Customer rewards cannot be redeemed from a staff login.');return quote(s,body,{},reqBrand)}return quote(s,body,h)}
+  if(path==='/quote'&&method==='POST'){if(body.order_for_customer===true){await session(s,h);if(body.points_redeemed)fail('Customer rewards cannot be redeemed from a staff login.');return quote(s,{...body,affiliate:''},{},reqBrand)}return quote(s,body,h)}
   if(path==='/account'&&method==='GET')return accounts.accountData(s,await accounts.session(s,h,true),reqBrand.id);
   if(path==='/account/logout'&&method==='POST'){const token=(h.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('glow_next_customer='))?.slice(19);if(token)await s.remove('customer_sessions',accounts.hash(token));setCookie=accounts.cookie('',0);return{ok:true}}
   if(path==='/orders'&&method==='POST'){if(reqBrand.waitlist)fail(reqBrand.name+' is taking waitlist sign-ups only right now.',503);
    if(settings.demo!==true&&!(settings.demo===false&&settings.checkout_enabled===true&&settings.tax_mode==='none'))fail('Live checkout is disabled. Enable it in dashboard Settings after saving inventory and payment recipients.',503);
    const key=text(body.idempotency_key||'',100);if(await s.get('idempotency',key))fail('This order was already submitted. Use your saved confirmation.',409);
    const assisted=body.order_for_customer===true,staffSession=assisted?await session(s,h):null;if(assisted&&body.points_redeemed)fail('Customer rewards cannot be redeemed from a staff login.');
+   if(assisted)body={...body,affiliate:''}; // an order the shop places never credits a remembered storefront; an affiliate's coupon typed in still does (21 Dec 2026)
    const gift=body.registry&&!assisted?await gifts.prepare(s,body,body.items):null; // gift list order: ships to the list owner
    const a=assisted?null:await accounts.session(s,h),q=await quote(s,body,assisted?{}:h,reqBrand),customer=checkoutCustomer(body.customer);
    if(!assisted&&body.staff_price)fail('Only the team can set a staff price.',403);const sp=assisted?require('./staff-price.cjs').parse(body.staff_price):null;if(sp)require('./staff-price.cjs').apply(q,sp);
