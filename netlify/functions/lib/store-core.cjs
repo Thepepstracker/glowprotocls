@@ -259,6 +259,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  {const gcr=await giftCards.route(path,body,h,method,{transaction,accounts});if(gcr)return gcr}
  {const dr=await require('./damage-reports.cjs').route(path,body,h,method);if(dr)return dr} // "Arrived broken or damaged?" report from the delivered email
  {const lv=await require('./love-is-vial.cjs').route(path,body,h,method);if(lv)return lv} // Love is Vial applications (19 Dec 2026)
+ {const wt=await require('./widget-today.cjs').route(path,body,h,method);if(wt)return wt} // iPhone widget: counts only, no sign-in (21 Dec 2026)
  if(path==='/account/giveaway/seen'){const gr=await require('./giveaway.cjs').route(path,body,h,method);if(gr)return gr}
  // Website features (Jonah, 16 Nov 2026): goes-well-with, back-in-stock alerts. See shop-extras.cjs.
  const extrasRoute=await require('./shop-extras.cjs').route(path,body,h,method,{session});if(extrasRoute)return extrasRoute;
