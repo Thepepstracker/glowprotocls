@@ -40,3 +40,9 @@ test('shipping only, and a later item edit keeps the staff discount',async()=>{
  const e=(await call('/admin/order/items',{id:o.id,expected_revision:o.revision||0,reason:'two vials',items:[{id:122,quantity:2,price:3499}],coupon_discount:o.coupon_discount,shipping:o.shipping,tax:0},owner)).body;
  const x=await transaction(s=>s.get('orders',o.id));assert.deepEqual([x.subtotal,x.discount,x.shipping,x.total],[6998,350,0,6648]);assert.ok(e);
 });
+
+test('an order the shop places never credits a remembered storefront (Jonah, 21 Dec 2026: Alicia Gentle)',async()=>{
+ await transaction(async s=>{await s.put('affiliates','alicia-test',{slug:'alicia-test',name:'Alicia Test',active:true,status:'approved',email:'alicia.test@example.test',brand:'glow'})});
+ const q=(await call('/quote',{items:[{id:122,quantity:1}],affiliate:'alicia-test',order_for_customer:true},owner)).body;assert.ok(!q.affiliate,'quote has no affiliate');
+ const r=(await order({affiliate:'alicia-test'},owner)).body;const o=await transaction(s=>s.get('orders',r.order.id));assert.ok(!o.affiliate,'order has no affiliate');
+});
