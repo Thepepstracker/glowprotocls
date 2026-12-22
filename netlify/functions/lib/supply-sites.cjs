@@ -108,7 +108,7 @@ async function order(site,b,h){const st=await transaction(s=>settings(s));if(!st
  return{ok:true,id,token,checkout:String(inv.checkoutLink||'')}}
 async function status(site,b){const m=String(b.id||'').match(/^[A-Z0-9]{3}-[A-F0-9]{10}$/);const o=m&&await transaction(s=>s.get(COL,m[0]));if(!o||o.site!==site.id||!eq(hash(String(b.token||'')),o.token_hash))fail('Order not found.',404);
  if(o.status==='awaiting_payment'||o.status==='confirming')await refreshInvoice(o.id).catch(()=>{});const x=await transaction(s=>s.get(COL,o.id));
- return{id:x.id,status:x.status,created:x.created,total_cents:x.total_cents,shipping_cents:x.shipping_cents,region:catalog.REGIONS[x.region].name,lines:x.lines.map(l=>({key:l.key,name:l.name,spec:l.spec,qty:l.qty,unit_cents:l.unit_cents})),tracking:x.tracking||null,checkout:x.status==='awaiting_payment'&&x.btcpay?x.btcpay.checkout:''}}
+ return{id:x.id,status:x.status,created:x.created,total_cents:x.total_cents,shipping_cents:x.shipping_cents,region:catalog.REGIONS[x.region].name,lines:x.lines.map(l=>({key:l.key,name:l.name,spec:l.spec,qty:l.qty,unit_cents:l.unit_cents})),tracking:x.tracking||null,packages:[...new Map(Object.values(x.trackings||{}).map(p=>[p.number,p])).values()],checkout:x.status==='awaiting_payment'&&x.btcpay?x.btcpay.checkout:''}}
 
 // ---- payment ----
 async function setPaid(id,state,why){const r=await transaction(async s=>{const o=await s.get(COL,id);if(!o)return null;const before=o.status;
@@ -117,7 +117,7 @@ async function setPaid(id,state,why){const r=await transaction(async s=>{const o
  else if(state==='expired'&&['awaiting_payment'].includes(o.status)){o.status='expired';o.expired=now()}
  else if(state==='invalid'&&['awaiting_payment','confirming'].includes(o.status)){o.status='invalid';o.invalid=now()}
  else return{o,changed:false};await s.put(COL,id,o);return{o,changed:before!==o.status}});
- if(r&&r.changed&&r.o.status==='paid'){await tell(r.o,'paid');try{await require('./web-push.cjs').sendAll({kind:'orders',title:'₿ '+SITES[r.o.site].name+': '+money(r.o.total_cents)+' paid',body:r.o.lines.length+' item'+(r.o.lines.length>1?'s':'')+' · goes on tomorrow’s supplier list',url:'/store-next/supply-admin.html',tag:'supply-'+r.o.id,total:r.o.total_cents})}catch{}}
+ if(r&&r.changed&&r.o.status==='paid'){await tell(r.o,'paid');try{await require('./web-push.cjs').sendAll({kind:'orders',title:'₿ '+SITES[r.o.site].name+': '+money(r.o.total_cents)+' paid',body:r.o.lines.length+' item'+(r.o.lines.length>1?'s':'')+' · ready to buy',url:'/store-next/admin?view=supplier-sites',tag:'supply-'+r.o.id,total:r.o.total_cents})}catch{}}
  return r}
 // The webhook (verified) and the backup poll both end here; BTCPay's own invoice is always checked before an order counts as paid.
 async function refreshInvoice(id){const o=await transaction(s=>s.get(COL,id));if(!o||!o.btcpay||!o.btcpay.invoice_id)return null;const st=await transaction(s=>settings(s));if(!btcReady(st))return null;
@@ -134,14 +134,27 @@ async function webhook(raw,headers){const st=await transaction(s=>settings(s));c
 function mail(site,title,lines,link,label){const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  const text=[title,...lines,...(link?[label+': '+link]:[]),site.name].join('\n\n');
  const html=`<div style="background:${site.bg};padding:24px 12px;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:${site.ink}"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #e7e3dc"><div style="background:${site.ink};color:#fff;padding:18px 24px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;border-bottom:3px solid ${site.accent}">${esc(site.name)}</div><div style="padding:24px"><h1 style="font-size:22px;margin:0 0 14px">${esc(title)}</h1>${lines.map(l=>`<p style="margin:0 0 12px;line-height:1.55;white-space:pre-line">${esc(l)}</p>`).join('')}${link?`<p style="margin:20px 0 0"><a href="${esc(link)}" style="display:inline-block;background:${site.accent};color:#fff;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:999px">${esc(label)}</a></p>`:''}<p style="margin:22px 0 0;font-size:12px;color:#8a857d">For research use only. Not for human or animal use.</p></div></div></div>`;return{text,html}}
-async function tell(o,kind){const site=SITES[o.site];if(!site||!emails.configuration().ready)return;const items=o.lines.map(l=>l.qty+' × '+l.name+' '+l.spec+' (kit of '+l.count+')').join('\n');
+// sup: only that supplier's package shipped (an order from two suppliers comes in two packages, one email each).
+async function tell(o,kind,sup=''){const site=SITES[o.site];if(!site||!emails.configuration().ready)return;const items=o.lines.filter(l=>!sup||l.supplier===sup).map(l=>l.qty+' × '+l.name+' '+l.spec+' (kit of '+l.count+')').join('\n');
  const c=kind==='paid'?mail(site,'Payment received. Thank you!',['Hi '+o.name.split(' ')[0]+',','We received your Bitcoin payment for order '+o.id+'. Your kits ship from our '+catalog.REGIONS[o.region].name+' warehouse; '+catalog.REGIONS[o.region].days+' after they ship.',items,'Total paid: '+money(o.total_cents)+' (shipping '+money(o.shipping_cents)+')','We email your tracking number the moment it ships.'],null,null)
-  :mail(site,'Your order is on its way',['Hi '+o.name.split(' ')[0]+',','Order '+o.id+' has shipped.','Tracking: '+o.tracking.number+(o.tracking.carrier?' ('+o.tracking.carrier+')':''),items],o.tracking.url||null,'Track your package');
- const job=await transaction(s=>emails.enqueue(s,{id:'supply-'+kind+'-'+o.id,kind:'supply_'+kind,to:o.email,related_id:o.id,subject:kind==='paid'?site.name+': payment received ('+o.id+')':site.name+': your order shipped ('+o.id+')',content:c,sender:sender(site),expires:now()+3*DAY}));
+  :mail(site,sup?'A package is on its way':'Your order is on its way',['Hi '+o.name.split(' ')[0]+',',sup?'Your order '+o.id+' comes in '+suppliersOf(o).length+' packages. This one has shipped; each package gets its own email.':'Order '+o.id+' has shipped.','Tracking: '+o.tracking.number+(o.tracking.carrier?' ('+o.tracking.carrier+')':''),items],o.tracking.url||null,'Track your package');
+ const job=await transaction(s=>emails.enqueue(s,{id:'supply-'+kind+'-'+o.id+(sup?'-p'+(suppliersOf(o).indexOf(sup)+1):''),kind:'supply_'+kind,to:o.email,related_id:o.id,subject:kind==='paid'?site.name+': payment received ('+o.id+')':site.name+': your order shipped ('+o.id+')',content:c,sender:sender(site),expires:now()+3*DAY}));
  if(job)await emails.safeDispatch(job)}
 
+// Glow's sales totals count these sites too (Jonah, 22 Dec 2026: "the amount sold is added to the total sales today in the glow
+// dashboard"). Shaped like a paid store order, dated by when the Bitcoin payment settled. Money only: no buyer, never packed.
+const PAID=['paid','placed','shipped'];
+async function salesRows(s){return(await s.list(COL)).filter(o=>PAID.includes(o.status)&&o.paid).map(o=>({id:o.id,created:o.paid,status:'paid',is_test:false,total:o.total_cents,supply:true,site:o.site}))}
+
 // ---- the daily supplier list ----
-function batch(orders){const out={};for(const o of orders.filter(o=>o.status==='paid'))for(const l of o.lines){const k=l.supplier+' · '+l.warehouse_name;(out[k]=out[k]||{supplier:l.supplier,warehouse:l.warehouse,warehouse_name:l.warehouse_name,orders:{},cost_cents:0,kits:0});const g=out[k];
+// One order can hold kits from both suppliers (22 Dec 2026): each supplier is bought, and tracked, on its own. The order is
+// "placed" once every supplier is bought and "shipped" once every supplier's package has a tracking number.
+const suppliersOf=o=>[...new Set(o.lines.map(l=>l.supplier))];
+const bought=(o,sup)=>!!((o.supplier_orders||{})[sup]||(o.trackings||{})[sup])||(['placed','shipped'].includes(o.status)&&!Object.keys(o.supplier_orders||{}).length);
+const toBuy=o=>['paid','placed'].includes(o.status)?suppliersOf(o).filter(x=>!bought(o,x)):[];
+function settle(o){if(toBuy(o).length)o.status='paid';else{o.status='placed';o.placed=o.placed||now()}
+ if(o.trackings&&suppliersOf(o).every(x=>o.trackings[x])){o.status='shipped';o.shipped=now()}}
+function batch(orders){const out={};for(const o of orders)for(const l of o.lines.filter(l=>toBuy(o).includes(l.supplier))){const k=l.supplier+' · '+l.warehouse_name;(out[k]=out[k]||{supplier:l.supplier,warehouse:l.warehouse,warehouse_name:l.warehouse_name,orders:{},cost_cents:0,kits:0});const g=out[k];
  const x=g.orders[o.id]=g.orders[o.id]||{id:o.id,site:SITES[o.site].name,paid:o.paid,name:o.name,phone:o.phone,company:o.company,address:o.address,lines:[]};x.lines.push({name:l.name,spec:l.spec,qty:l.qty,supplier_code:l.supplier_code,supplier_sku:l.supplier_sku,cost_cents:l.cost_cents});g.cost_cents+=l.cost_cents*l.qty;g.kits+=l.qty}
  return Object.values(out).map(g=>({...g,orders:Object.values(g.orders)}))}
 async function adminView(){const [st,c,orders]=await transaction(async s=>[await settings(s),await s.get('integrations',catalog.KEY),await s.list(COL)]);const t=now();
@@ -163,9 +176,17 @@ async function adminRoute(path,body,method,who,isOwner){
   st.by=who;st.at=now();await s.put('settings',SET,st);return{ok:true}})}
  if(path==='/admin/supply/connect'){if(!isOwner)fail('Only the owner can connect BTCPay.',403);return connectStart(body,who)}
  const ids=(Array.isArray(body.ids)?body.ids:[body.id]).map(x=>line(x,20)).filter(x=>/^[A-Z0-9]{3}-[A-F0-9]{10}$/.test(x)).slice(0,100);if(!ids.length)fail('Which order?');
- if(path==='/admin/supply/placed'){const ref=line(body.supplier_order,60),sup=['ERP','JKL'].includes(body.supplier)?body.supplier:'';return transaction(async s=>{for(const id of ids){const o=await s.get(COL,id);if(!o||!['paid','placed'].includes(o.status))fail(id+' is not waiting to be placed.',409);o.status='placed';o.placed=o.placed||now();o.placed_by=who;o.supplier_orders=o.supplier_orders||{};if(sup)o.supplier_orders[sup]=ref||'placed';await s.put(COL,id,o)}return{ok:true,placed:ids.length}})}
- if(path==='/admin/supply/tracking'){const n=line(body.number,40).replace(/\s/g,''),carrier=['UPS','USPS','FedEx','DHL','Canada Post','Other'].includes(body.carrier)?body.carrier:'';if(!/^[A-Za-z0-9]{8,40}$/.test(n))fail('Enter the tracking number.');if(ids.length!==1)fail('One order at a time.');
-  const o=await transaction(async s=>{const o=await s.get(COL,ids[0]);if(!o||!['paid','placed','shipped'].includes(o.status))fail('That order is not paid.',409);o.status='shipped';o.shipped=now();o.tracking={number:n,carrier,url:CARRIER_URL[carrier]?CARRIER_URL[carrier](encodeURIComponent(n)):''};await s.put(COL,o.id,o);return o});await tell(o,'shipped');return{ok:true}}
+ if(path==='/admin/supply/placed'){let paid=null;if(body.paid!==undefined&&body.paid!==''&&body.paid!==null){paid=Math.round(Number(String(body.paid).replace(/[$,\s]/g,''))*100);if(!(paid>=0&&paid<=5000000))fail('Enter what you paid in dollars, like 353.20.')}const ref=line(body.supplier_order,60),sup=['ERP','JKL'].includes(body.supplier)?body.supplier:'';return transaction(async s=>{for(const id of ids){const o=await s.get(COL,id);if(!o||!['paid','placed'].includes(o.status))fail(id+' is not waiting to be placed.',409);
+   // "I bought it all from ERP": the kits listed under the other supplier came from this one too, so it is one package.
+   if(body.everything===true){if(!sup)fail('Which supplier?');if(Object.keys(o.trackings||{}).length)fail('That order already has a tracking number.',409);for(const l of o.lines)if(l.supplier!==sup){l.planned_supplier=l.planned_supplier||l.supplier;l.supplier=sup}
+    const had=(o.supplier_orders||{})[sup];o.supplier_orders={[sup]:ref||had||'placed'};delete o.supplier_paid}
+   const all=suppliersOf(o);if(sup&&!all.includes(sup))fail(id+' has nothing from '+sup+'.',409);
+   if(body.undo===true){if(!sup)fail('Which supplier?');if((o.trackings||{})[sup])fail('That package already has a tracking number.',409);if(!Object.keys(o.supplier_orders||{}).length)o.supplier_orders=Object.fromEntries(all.map(x=>[x,'placed']));delete o.supplier_orders[sup];if(o.supplier_paid)delete o.supplier_paid[sup];o.status='paid';if(!Object.keys(o.supplier_orders).length)delete o.placed;await s.put(COL,id,o);continue}
+   o.placed_by=who;o.supplier_orders=o.supplier_orders||{};for(const x of sup?[sup]:all)o.supplier_orders[x]=ref||o.supplier_orders[x]||'placed';if(paid!=null&&(sup||all.length===1)){o.supplier_paid=o.supplier_paid||{};o.supplier_paid[sup||all[0]]=paid}settle(o);await s.put(COL,id,o)}return{ok:true,placed:ids.length}})}
+ if(path==='/admin/supply/tracking'){const n=line(body.number,40).replace(/\s/g,''),carrier=['UPS','USPS','FedEx','DHL','Canada Post','Other'].includes(body.carrier)?body.carrier:'';if(!/^[A-Za-z0-9]{8,40}$/.test(n))fail('Enter the tracking number.');if(ids.length!==1)fail('One order at a time.');const sup=['ERP','JKL'].includes(body.supplier)?body.supplier:'';
+  const o=await transaction(async s=>{const o=await s.get(COL,ids[0]);if(!o||!['paid','placed','shipped'].includes(o.status))fail('That order is not paid.',409);const all=suppliersOf(o);if(sup&&!all.includes(sup))fail('That order has nothing from '+sup+'.',409);
+   if(o.status==='shipped'&&!o.trackings&&o.tracking)o.trackings=Object.fromEntries(all.map(x=>[x,o.tracking]));
+   o.tracking={number:n,carrier,url:CARRIER_URL[carrier]?CARRIER_URL[carrier](encodeURIComponent(n)):''};o.trackings=o.trackings||{};for(const x of sup?[sup]:all)o.trackings[x]=o.tracking;settle(o);await s.put(COL,o.id,o);return o});await tell(o,'shipped',sup&&suppliersOf(o).length>1?sup:'');return{ok:true,status:o.status}}
  if(path==='/admin/supply/cancel'){if(!isOwner)fail('Only the owner can cancel a paid order.',403);return transaction(async s=>{const o=await s.get(COL,ids[0]);if(!o)fail('Not found.',404);o.status='canceled';o.canceled=now();o.canceled_by=who;o.cancel_note=line(body.note,200);await s.put(COL,o.id,o);return{ok:true}})}
  fail('Endpoint not found.',404)}
 
@@ -184,10 +205,10 @@ async function tick(t=now()){try{await catalog.sync()}catch(e){console.error('Su
   try{await require('./store-core.cjs').btcpayPoll(t)}catch(e){console.error('Store Bitcoin check failed.',{message:String(e.message).slice(0,160)})}}
  const e=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',hourCycle:'h23',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(t*1000)).reduce((m,p)=>(m[p.type]=p.value,m),{});const day=e.year+'-'+e.month+'-'+e.day;
  if(Number(e.hour)>=9){const sent=await transaction(s=>s.get('integrations','supply_morning'));if(!sent||sent.day!==day){const orders=await transaction(s=>s.list(COL));const b=batch(orders);await transaction(s=>s.put('integrations','supply_morning',{id:'supply_morning',day,at:now(),groups:b.length}));try{await require('./supply-dashboard.cjs').cleanup(t)}catch{}
-  if(b.length){try{await require('./web-push.cjs').sendAll({kind:'orders',title:'₿ Supplier list: '+b.reduce((n,g)=>n+g.orders.length,0)+' orders to place',body:b.map(g=>g.supplier+' '+g.warehouse_name+': '+g.kits+' kits · '+money(g.cost_cents)).join(' · ').slice(0,180),url:'/store-next/supply-admin.html',tag:'supply-morning-'+day})}catch{}}}}}
+  if(b.length){try{await require('./web-push.cjs').sendAll({kind:'orders',title:'₿ Supplier list: '+b.reduce((n,g)=>n+g.orders.length,0)+' orders to place',body:b.map(g=>g.supplier+' '+g.warehouse_name+': '+g.kits+' kits · '+money(g.cost_cents)).join(' · ').slice(0,180),url:'/store-next/admin?view=supplier-sites',tag:'supply-morning-'+day})}catch{}}}}}
 
 // The main store (glowglps.com) takes Bitcoin through the same BTCPay connection (Jonah, 8 Dec 2026: "lets add bitcoin
 // payments to glowglps.com"). One BTCPay store, one webhook: invoices carry metadata.source so each side picks its own.
 async function connection(s){const st=s?await settings(s):await transaction(x=>settings(x));return btcReady(st)?st:null}
 async function btcApi(st,method,path,body){return btc(st,method,path,body)}
-module.exports={_sender:sender,connection,btcApi,SITES,siteFor,siteView,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};
+module.exports={salesRows,_sender:sender,connection,btcApi,SITES,siteFor,siteView,allHosts,publicRoute,adminRoute,adminView,webhook,authorized,refreshInvoice,setPaid,tick,batch,verifySig,seal,unseal,connectStart,_setFetch:f=>{fetchHook=f}};

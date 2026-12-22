@@ -48,8 +48,11 @@ const PERIODS=[['today','Today',0],['d7','7 days',7],['d30','30 days',30],['d90'
 // a period starts at midnight Eastern: "7 days" is today and the 6 days before it
 function periodStart(days,t){if(days==null)return 0;const k=etDay(t-(Math.max(days,1)-1)*DAY);return k}
 
-async function view(SITES,t=now()){const [orders,stats,carts]=await transaction(async s=>[await s.list(ORDERS),await s.list(STATS),await s.list(CARTS)]);
- const siteIds=Object.keys(SITES),cost=o=>o.lines.reduce((n,l)=>n+(l.cost_cents||0)*l.qty,0),kits=o=>o.lines.reduce((n,l)=>n+l.qty,0);
+async function view(SITES,t=now()){const [orders,stats,carts,cat]=await transaction(async s=>[await s.list(ORDERS),await s.list(STATS),await s.list(CARTS),await s.get('integrations',require('./supply-catalog.cjs').KEY)]);
+ // The same kit at the other supplier, so an order can be bought all in one place (22 Dec 2026).
+ const byKey=new Map((cat&&cat.items||[]).map(i=>[i.key,i])),swaps=(o,l)=>{if(!['paid','placed'].includes(o.status))return{};const out={};for(const a of (byKey.get(l.key)||{}).alts||[])if(a.supplier!==l.supplier&&a.in_stock&&!out[a.supplier])out[a.supplier]={sku:a.supplier_sku,code:a.supplier_code||a.supplier_sku,warehouse:a.warehouse,cost_cents:a.cost_cents};return out};
+ const siteIds=Object.keys(SITES),// What the owner typed as really paid to a supplier (kits + its shipping) beats the kit list price (22 Dec 2026).
+  real=(o,x)=>o.supplier_paid&&o.supplier_paid[x]!=null,cost=o=>[...new Set(o.lines.map(l=>l.supplier))].reduce((n,x)=>n+(real(o,x)?o.supplier_paid[x]:o.lines.filter(l=>l.supplier===x).reduce((m,l)=>m+(l.cost_cents||0)*l.qty,0)),0),kits=o=>o.lines.reduce((n,l)=>n+l.qty,0);
  const isPaid=o=>PAID.includes(o.status)&&o.paid;
  // one rollup per site per Eastern day: what the chart and the period totals are made of
  const days={};const slot=(site,day)=>{const k=site+'|'+day;return days[k]=days[k]||{site,day,views:0,visitors:0,cart_visitors:0,checkouts:0,paid:0,sales_cents:0,cost_cents:0,shipping_cents:0,kits:0}};
@@ -62,9 +65,9 @@ async function view(SITES,t=now()){const [orders,stats,carts]=await transaction(
   const os=orders.filter(o=>(sid==='all'||o.site===sid)&&etDay(o.created)>=(from||'')&&(n!==0||etDay(o.created)===etDay(t)));
   funnel[sid][p]={visitors:V.size,views,cart_visitors:Cv.size,checkouts:os.length,paid:os.filter(o=>PAID.includes(o.status)).length,pages,refs:Object.entries(refs).sort((a,b)=>b[1]-a[1]).slice(0,12)}}}
  const slim=o=>({id:o.id,site:o.site,status:o.status,created:o.created,paid:o.paid||0,placed:o.placed||0,shipped:o.shipped||0,name:o.name,email:o.email,phone:o.phone||'',company:o.company||'',address:o.address,region:o.region,
-  lines:o.lines.map(l=>({key:l.key,name:l.name,spec:l.spec,count:l.count,qty:l.qty,unit_cents:l.unit_cents,cost_cents:l.cost_cents||0,supplier:l.supplier,warehouse_name:l.warehouse_name})),
-  subtotal_cents:o.subtotal_cents,shipping_cents:o.shipping_cents||0,total_cents:o.total_cents,cost_cents:cost(o),profit_cents:PAID.includes(o.status)?o.total_cents-cost(o):0,kits:kits(o),
-  tracking:o.tracking||null,supplier_orders:o.supplier_orders||{},checkout:o.status==='awaiting_payment'&&o.btcpay&&o.btcpay.checkout||''});
+  lines:o.lines.map(l=>({key:l.key,name:l.name,spec:l.spec,count:l.count,qty:l.qty,unit_cents:l.unit_cents,cost_cents:l.cost_cents||0,supplier:l.supplier,warehouse:l.warehouse,warehouse_name:l.warehouse_name,supplier_code:l.supplier_code||l.supplier_sku||'',supplier_sku:String(l.supplier_sku||''),swap:swaps(o,l)})),
+  subtotal_cents:o.subtotal_cents,shipping_cents:o.shipping_cents||0,total_cents:o.total_cents,cost_cents:cost(o),cost_real:o.lines.every(l=>real(o,l.supplier)),profit_cents:PAID.includes(o.status)?o.total_cents-cost(o):0,kits:kits(o),
+  tracking:o.tracking||null,trackings:o.trackings||{},supplier_orders:o.supplier_orders||{},checkout:o.status==='awaiting_payment'&&o.btcpay&&o.btcpay.checkout||''});
  const openCarts=carts.filter(c=>c.updated>t-14*DAY&&(c.items||[]).length).sort((a,b)=>b.updated-a.updated).slice(0,300).map(c=>({id:c.id,site:c.site,created:c.created,updated:c.updated,items:c.items,value_cents:c.value_cents,kits:c.kits,order:c.order||'',ordered:c.ordered||0}));
  return{at:t,today:etDay(t),periods:PERIODS.map(([id,label,n])=>({id,label,from:periodStart(n,t)})),
   sites:siteIds.map(id=>({id,name:SITES[id].name,url:'https://'+SITES[id].hosts[0],accent:SITES[id].accent})),

@@ -97,7 +97,7 @@ async function smart({t=now()}={}){return transaction(async s=>{
  const [products,orders,inc,goals]=await Promise.all([s.list('products'),s.listLite?s.listLite('orders'):s.list('orders'),s.get('integrations','incoming'),s.get('integrations','goals')]);
  let sources=null;try{sources=await require('./inventory.cjs').sourcesOf(s)}catch{}
  const r=restock({products,orders,shipments:(inc&&inc.shipments)||[],sources,t});
- const f=forecast({orders,goal_cents:Number(goals?.months?.[etDay(t).slice(0,7)])||0,t});
+ const f=forecast({orders:orders.concat(await require('./supply-sites.cjs').salesRows(s)),goal_cents:Number(goals?.months?.[etDay(t).slice(0,7)])||0,t});
  return{at:t,restock:r,forecast:f,notes:notes({r,f,products,orders,t})}})}
 
 module.exports={smart,restock,forecast,notes,leadTimes};
