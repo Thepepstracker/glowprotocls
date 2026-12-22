@@ -1094,7 +1094,9 @@ function setTargets(){WEEK_TARGET=targetFor(0);TIERS=tiersFor(WEEK_TARGET);DAY_T
 // Orders brought over from the old site were already counted on the old site: they never count toward today or the week.
 function paidOrder(o){return o&&o.is_test===false&&!o.legacy_import&&!o.comped&&(o.status==='paid'||o.status==='shipped')} // comped = free order, not a sale (13 Nov 2026)
 function weekKeys(offset){var today=etDay(nowS()),d=new Date(today+'T12:00:00Z'),dow=(d.getUTCDay()+6)%7;d.setUTCDate(d.getUTCDate()-dow-7*(offset||0));var k=[];for(var i=0;i<7;i++){k.push(d.toISOString().slice(0,10));d.setUTCDate(d.getUTCDate()+1)}return{keys:k,dow:dow}}
-function weekSum(keys){var n=0,c=0;all.forEach(function(o){if(paidOrder(o)&&keys.indexOf(etDay(o.created||0))>=0){n+=o.total||0;c++}});return{cents:n,count:c}}
+// Beijing, Shanghai and B2B money counts in the week and day bars, like Management (22 Dec 2026). They are never packed here, so not in the order count.
+var supplySales=[];
+function weekSum(keys){var n=0,c=0;all.concat(supplySales).forEach(function(o){if(paidOrder(o)&&keys.indexOf(etDay(o.created||0))>=0){n+=o.total||0;if(!o.supply)c++}});return{cents:n,count:c}}
 function tierOf(cents,finished,lastWeekCents){
   for(var i=0;i<TIERS.length;i++)if(cents>=TIERS[i].at)return TIERS[i];
   if(!finished){var lw=lastWeekCents||0;if(lw>=targetFor(1))return{k:'green',dot:'🟢',name:'GREEN',say:'New week — last week beat the week before'};return{k:'yellow',dot:'🟡',name:'YELLOW',say:'New week — last week fell short'}}
@@ -1136,9 +1138,9 @@ function dayTiersFor(t){return GlowPace.tiersFor(t,'day')}
 var DAY_TARGET=Math.round(WEEK_TARGET/7),DAY_TIERS=dayTiersFor(DAY_TARGET);
 var ET_HM=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function etHM(t){var p=ET_HM.formatToParts(new Date(t*1000)),h=0,m=0;p.forEach(function(x){if(x.type==='hour')h=Number(x.value)%24;if(x.type==='minute')m=Number(x.value)});return{h:h,m:m}}
-function daySum(key){var n=0,c=0;all.forEach(function(o){if(paidOrder(o)&&etDay(o.created||0)===key){n+=o.total||0;c++}});return{cents:n,count:c}}
+function daySum(key){var n=0,c=0;all.concat(supplySales).forEach(function(o){if(paidOrder(o)&&etDay(o.created||0)===key){n+=o.total||0;if(!o.supply)c++}});return{cents:n,count:c}}
 function dayShare(){var now=nowS(),today=etDay(now),bins=[],tot=0,n=0,i;for(i=0;i<24;i++)bins.push(0);
-  all.forEach(function(o){if(paidOrder(o)&&o.created>=now-28*86400&&etDay(o.created)!==today){bins[etHM(o.created).h]+=o.total||0;tot+=o.total||0;n++}});
+  all.concat(supplySales).forEach(function(o){if(paidOrder(o)&&o.created>=now-28*86400&&etDay(o.created)!==today){bins[etHM(o.created).h]+=o.total||0;tot+=o.total||0;n++}});
   var hm=etHM(now),f=0;if(n<20||!tot)return (hm.h*60+hm.m)/1440;for(i=0;i<hm.h;i++)f+=bins[i]/tot;return f+bins[hm.h]/tot*hm.m/60}
 function dayFinalTier(c){for(var i=0;i<DAY_TIERS.length;i++)if(c>=DAY_TIERS[i].at)return DAY_TIERS[i];if(c>=DAY_TARGET*.75)return{k:'yellow',dot:'🟡',name:'YELLOW',say:'Just missed'};return{k:'red',dot:'🔴',name:'RED',say:'Missed'}}
 function dayLiveTier(c,share,yHit){for(var i=0;i<DAY_TIERS.length;i++)if(c>=DAY_TIERS[i].at)return DAY_TIERS[i];
@@ -1530,7 +1532,7 @@ function fetchOrders(quiet){
     return r.json();
   }).then(function(d){
     var before={};orders.forEach(function(o){before[o.id]=1});var hadData=lastLoad>0;
-    fetchGiveaway();all=d.orders||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
+    fetchGiveaway();all=d.orders||[];supplySales=d.supply_sales||[];all.forEach(function(o){if(!o.track&&trackCache[o.id])o.track=trackCache[o.id]});products=d.products||[];byId={};products.forEach(function(p){byId[p.id]=p});
     zaderLive=d.zader_app_live===true;manuals=d.manual_shipments||[];var firstCfg=!shippoCfg.parcel;shippoCfg=d.shippo||{};if(firstCfg&&!sn.boxEdited)snBox(true);stuckList=all.filter(isStuck);setTimeout(noScanRefresh,1500);buildOrders();setTimeout(repTrackRefresh,2500);
     var keep={};orders.forEach(function(o){if(saved[o.id])keep[o.id]=saved[o.id]});saved=keep;save(saved);var ks={};orders.forEach(function(o){if(skipped[o.id])ks[o.id]=skipped[o.id]});skipped=ks;saveSkip();
     var fresh=hadData?orders.filter(function(o){return !before[o.id]}):[];
