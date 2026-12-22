@@ -87,6 +87,25 @@ test('the daily supplier list, placed & paid, tracking email; buyers never see s
  await assert.rejects(call('/admin/supply/tracking',{id:orderId,number:'x'},owner),e=>e.status===400);await call('/admin/supply/tracking',{id:orderId,number:'1Z999AA10123456784',carrier:'UPS'},owner);
  const m=mails.find(x=>/shipped/.test(x.subject));assert.match(m.text,/1Z999AA10123456784/);const st=(await call('/supply/status',{id:orderId,token},null,SH)).body;assert.equal(st.status,'shipped');assert.ok(!JSON.stringify(st).match(/JKL|ERP|2026120700001/))});
 
+test('an order with kits from both suppliers: each is bought and tracked on its own, nothing drops off the list, the buyer gets one email per package',async()=>{
+ const id='SHP-ABCDEF0123',{transaction:T}=require('../../netlify/functions/lib/store-db.cjs'),src=await T(s=>s.get('supply_orders',orderId)),get=()=>T(s=>s.get('supply_orders',id)),l=src.lines[0];
+ const fresh={...src,id,email:'two@example.test',status:'paid',lines:[{...l,supplier:'JKL'},{...l,name:'Other',supplier:'ERP'}]};for(const k of ['placed','shipped','supplier_orders','tracking','trackings'])delete fresh[k];await T(s=>s.put('supply_orders',id,fresh));
+ const list=async()=>(await call('/admin/supply',null,owner)).body.batch.filter(g=>g.orders.some(o=>o.id===id)).map(g=>g.supplier).sort();assert.deepEqual(await list(),['ERP','JKL']);
+ await call('/admin/supply/placed',{id,supplier:'JKL',supplier_order:'77'},owner);assert.equal((await get()).status,'paid');assert.deepEqual(await list(),['ERP'],'the other supplier stays on the list');
+ await call('/admin/supply/placed',{id,supplier:'JKL',undo:true},owner);assert.deepEqual(await list(),['ERP','JKL'],'a wrong tap can be put back');await call('/admin/supply/placed',{id,supplier:'JKL',supplier_order:'77'},owner);
+ await call('/admin/supply/tracking',{id,supplier:'JKL',number:'1Z999AA10123450001',carrier:'UPS'},owner);assert.equal((await get()).status,'paid','ERP is still to buy');assert.deepEqual(await list(),['ERP']);
+ await assert.rejects(call('/admin/supply/placed',{id,supplier:'JKL',undo:true},owner),e=>e.status===409);
+ await call('/admin/supply/placed',{id,supplier:'ERP'},owner);assert.equal((await get()).status,'placed');assert.deepEqual(await list(),[]);
+ await call('/admin/supply/tracking',{id,supplier:'ERP',number:'1Z999AA10123450002',carrier:'UPS'},owner);assert.equal((await get()).status,'shipped');
+ const m=mails.filter(x=>/shipped/.test(x.subject)&&x.subject.includes(id));assert.equal(m.length,2);assert.match(m[0].text,/comes in 2 packages/);assert.match(m[0].text,/0001/);assert.ok(!m[0].text.includes('Other'));assert.match(m[1].text,/0002/);assert.ok(!/JKL|ERP/.test(JSON.stringify(m)),'the buyer never sees suppliers');
+ const st=(await call('/supply/status',{id,token},null,SH)).body;assert.equal(st.packages.length,2);assert.ok(!/JKL|ERP/.test(JSON.stringify(st)));
+ // Jonah, 22 Dec 2026: "we went with erp for everything": one supplier, one package, one normal shipped email
+ const one='SHP-ABCDEF0124';await T(s=>s.put('supply_orders',one,{...JSON.parse(JSON.stringify(fresh)),id:one}));await call('/admin/supply/placed',{id:one,supplier:'ERP',everything:true,supplier_order:'88',paid:'$100.50'},owner);await assert.rejects(call('/admin/supply/placed',{id:one,supplier:'ERP',paid:'abc'},owner),e=>e.status===400);
+ const dv=(await call('/admin/supply/dashboard',null,owner)).body.orders.find(q=>q.id===one);assert.equal(dv.cost_cents,10050,'what was really paid is the cost');assert.equal(dv.cost_real,true);assert.equal(typeof dv.lines[0].supplier_sku,'string');assert.ok(dv.lines[0].swap&&typeof dv.lines[0].swap==='object','the other supplier’s number for the same kit comes along');assert.equal(dv.profit_cents,dv.total_cents-10050);
+ let x=await T(s=>s.get('supply_orders',one));assert.equal(x.status,'placed');assert.deepEqual(x.supplier_orders,{ERP:'88'});assert.ok(x.lines.every(l=>l.supplier==='ERP'));
+ await call('/admin/supply/tracking',{id:one,supplier:'ERP',number:'1Z999AA10123450003',carrier:'UPS'},owner);x=await T(s=>s.get('supply_orders',one));assert.equal(x.status,'shipped');const om=mails.filter(q=>/shipped/.test(q.subject)&&q.subject.includes(one));assert.equal(om.length,1);assert.ok(!/packages/.test(om[0].text));
+ await T(s=>s.put('supply_orders',one,{...x,status:'canceled'}));await T(s=>s.put('supply_orders',id,{...fresh,status:'canceled'}))});
+
 test('backup poll: an invoice settled without a webhook is still picked up; expired invoices close',async()=>{
  const r=(await call('/supply/order',{name:'Bo',email:'bo@example.test',address:{line1:'2 St',city:'Leeds',zip:'LS1',country:'GB'},region:'CN',items:[{key:'tirzepatide-10mg-10-cn',qty:1}],adult:true,research:true},null,SH)).body;
  B.invoices.INV2.status='Expired';await S.tick();assert.equal((await transaction(s=>s.get('supply_orders',r.id))).status,'expired')});
@@ -192,7 +211,14 @@ test('dashboard: page views and carts are counted per site without keeping an IP
  for(let i=0;i<30;i++)await ev({kind:'cart',vid:'floodflood'+i,cid:'floodcart'+String(i).padStart(3,'0'),items:[{key:it.key,qty:1}]},'192.0.2.50');
  assert.ok((await call('/admin/supply/dashboard',null,owner)).body.carts.length<=2+1+25)});
 
+test('Glow sales totals: a paid supplier-site order counts on the day its payment settled; unpaid and canceled ones never, Zader never, and no buyer comes along',async()=>{
+ const sup=await transaction(s=>S.salesRows(s)),d=(await call('/admin/data',null,owner)).body;assert.ok(sup.length>=1&&sup.some(x=>x.id===orderId));assert.deepEqual(d.supply_sales,sup);
+ assert.ok(sup.every(x=>x.status==='paid'&&x.supply&&x.created>0&&!x.customer&&!x.email&&!x.name));const all=await transaction(s=>s.list('supply_orders'));assert.equal(sup.length,all.filter(o=>['paid','placed','shipped'].includes(o.status)&&o.paid).length);
+ assert.deepEqual((await handle({path:'/admin/data',method:'GET',headers:{...H,cookie:owner,'x-admin-brand':'zader'},body:{}})).body.supply_sales,[]);
+ const P=require('../../netlify/functions/lib/pulse.cjs').pulse,t=1766430000,glow=[{id:'GLP-1',created:t-60,status:'paid',is_test:false,total:1000}];
+ const p=P({orders:glow,supply:[{created:t-30,total:43125,supply:true},{created:t-86400-30,total:500,supply:true}],t});assert.equal(p.sales_cents,44125);assert.equal(p.orders,2);assert.equal(p.yday_cents,500);assert.equal(p.to_pack,1,'nothing extra to pack');assert.equal(P({orders:glow,t}).sales_cents,1000)});
+
 test('dashboard front end: the supplier sites send page views and carts, the order carries its cart id, Management has the view',()=>{
  const js=fs.readFileSync(path.join(__dirname,'../../store-next/supply.js'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../../store-next/app.js'),'utf8');
  assert.match(js,/\/api\/supply\/event/);assert.match(js,/kind:'view'/);assert.match(js,/kind:'cart'/);assert.match(js,/cid:cid\(\)\}\)/);assert.ok(!/userAgent|navigator\.language/.test(js),'nothing about the device is sent');
- assert.match(app,/view'\)==='supplier-sites'/);assert.match(app,/view=supplier-sites">Supplier sites dashboard/);for(const t of ['Sales &amp; profit','Every order','Top kits &amp; buyers','Visitors &amp; carts'].map(x=>x.replace(/&amp;/g,'&')))assert.ok(app.includes("'"+t+"'"),t)});
+ assert.match(app,/view'\)==='supplier-sites'/);assert.match(app,/view=supplier-sites">Supplier orders/);assert.match(app,/packing\.html">Packing Check<\/a>\$\{BR\(\)\.id==='glow'\?`<a class="button" href="\/store-next\/admin\?view=supplier-sites">Supplier orders/,'one tap from the top of Management, next to Packing Check');assert.match(app,/data-so-open=/);assert.ok(!/#glow=[^`]*(name|address|email)/.test(app.match(/#glow='\+[^`]{0,120}/)[0].replace('l.sku','')),'the link never carries the buyer');for(const t of ['Sales &amp; profit','Every order','Top kits &amp; buyers','Visitors &amp; carts'].map(x=>x.replace(/&amp;/g,'&')))assert.ok(app.includes("'"+t+"'"),t)});
