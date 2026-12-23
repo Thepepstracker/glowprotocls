@@ -238,6 +238,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Skool member perks (Jonah, 5 Nov 2026): the account's member section, choosing perks, and "Link" (own email only).
  // Management: staff can look; only the owner can switch it on, change settings or change the list. See skool-members.cjs.
  const memberRoute=await members.customerRoute(path,body,h,method);if(memberRoute)return memberRoute;
+ if(path==='/account/year-in-glow'&&method==='GET')return require('./year-in-glow.cjs').readRecap(h,{transaction,accounts,brands});
  // Free VIP peptide in every subscription box (Jonah, 13 Nov 2026). See vip-gift.cjs.
  const vipGiftRoute=await require('./vip-gift.cjs').route(path,method,h,body,{transaction,accounts,staffSession:session});if(vipGiftRoute)return vipGiftRoute;
  // "Ship my free peptide by itself" (10 Dec 2026): one tap makes this month's $0 VIP order to the address on her most recent
@@ -865,6 +866,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
     for(const id of BACKUP_MIGRATIONS){if(!await s.get('migrations',id)){await s.put('migrations',id,{applied:clock(),from_backup:true});n.migrations++}}
     await audit(s,'backup_imported');return{ok:true,imported:n}}
    if(path==='/admin/rewards/import'&&method==='POST'){const r=await accounts.importBatch(s,text(body.batch_id||'',100));await audit(s,'customer_rewards_imported');return r}
+   if(path==='/admin/year-in-glow/history'&&method==='POST'){if(!owner)fail('Only the owner can bring in older orders.',403);const r=await require('./year-in-glow.cjs').historyRoute(s,body);if(!r.preview)await audit(s,body.action==='remove'?'recap_history_removed':'recap_history_imported',String(body.source||''));return r}
    if(path==='/admin/rewards/adjust'&&method==='POST'){const id=text(body.customer_id||'',64),a=await s.get('customers',id);if(!a?.verified)fail('Choose a verified customer.');if(!Number.isSafeInteger(body.points)||!body.points||Math.abs(body.points)>1000000)fail('Enter a nonzero whole-point adjustment.');const key=text(body.idempotency_key||'',100),note=text(body.note||'',500);
     // Level only (13 Dec 2026): changes the points that count toward a Glow level; what they can spend stays the same.
     if(body.level_only===true){if(key.length<8)fail('Missing idempotency key.');const eid=id+':level:'+key;if(!await s.get('rewards_ledger',eid))await s.put('rewards_ledger',eid,{id:eid,customer_id:id,kind:'level_adjustment',points:0,level_points:body.points,reserved_delta:0,order_id:null,note,created:Math.floor(Date.now()/1000)});await audit(s,'rewards_level_adjusted');return{ok:true,level:await require('./glow-levels.cjs').levelOf(s,id)}}

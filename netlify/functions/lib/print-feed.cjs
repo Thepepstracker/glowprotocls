@@ -28,20 +28,23 @@ async function add(s,{card,order_id,label_url,source,why}){if(!card||!label_url)
 // label only once it is 5 minutes old and the helper has not taken it.
 const ORDER_AFTER=60,ORDER_WINDOW=36*3600;let FEED_FROM=1796590800; // 6 Dec 2026 4 PM ET: older labels are never printed by surprise
 const labelOf=o=>o?.shipment?.label_url||o?.shippo_label_url||'';
+// A print only counts if it is of THIS label. Nikki M., 23 Dec 2026: her UPS label was printed, voided and bought again as USPS,
+// and the old print kept the new label from ever printing. Same rule as labelPrinted() on Packing Check.
+const printedThis=(pl,made)=>!!(pl&&pl.label)&&(!made||(pl.label.at||0)>=made-60);
 function wantsPrint(o,pl,t=now()){const made=o?.shipment?.label_created_at||0;
- return o?.is_test===false&&!o.legacy_import&&o.status==='shipped'&&!!labelOf(o)&&made>=FEED_FROM&&made>=t-ORDER_WINDOW&&made<=t-ORDER_AFTER&&!(pl&&pl.label)}
+ return o?.is_test===false&&!o.legacy_import&&o.status==='shipped'&&!!labelOf(o)&&made>=FEED_FROM&&made>=t-ORDER_WINDOW&&made<=t-ORDER_AFTER&&!printedThis(pl,made)}
 async function addOrders(s,t){const pls=new Map((await s.list('print_log')).map(r=>[r.id,r]));
  for(const o of await (s.listLite?s.listLite('orders'):s.list('orders'))){if(!wantsPrint(o,pls.get(o.id),t))continue;const old=await s.get(COL,o.id);
   // A label bought again (voided, new one) is a new job.
   if(old&&old.label_url===labelOf(o))continue;
-  await s.put(COL,o.id,{id:o.id,kind:'order',order_id:o.id,label_url:labelOf(o),source:'store label',why:'',created:t,status:'waiting',tries:0})}}
+  await s.put(COL,o.id,{id:o.id,kind:'order',order_id:o.id,label_url:labelOf(o),source:'store label',why:'',made:o.shipment.label_created_at||0,created:t,status:'waiting',tries:0})}}
 
 async function jobs(limit=3){
  const due=await transaction(async s=>{const out=[];const t=now();await addOrders(s,t);
   for(const j of (await s.list(COL)).sort((a,b)=>a.created-b.created)){
    if(j.status==='printed'||j.status==='gave_up')continue;
    if(j.created<t-KEEP){j.status='gave_up';j.why_stopped='Too old';await s.put(COL,j.id,j);continue}
-   const pl=await s.get('print_log',j.id);if(pl&&pl.label){j.status='printed';j.printed_at=pl.label.at;j.by='packing page';await s.put(COL,j.id,j);continue}
+   const pl=await s.get('print_log',j.id);if(printedThis(pl,j.made)){j.status='printed';j.printed_at=pl.label.at;j.by='packing page';await s.put(COL,j.id,j);continue}
    if(j.status==='sent'&&(j.sent_at||0)>t-RESEND)continue;
    if((j.tries||0)>=MAX_TRIES){j.status='gave_up';j.why_stopped=j.last_error||'Did not print';await s.put(COL,j.id,j);await alert(j);continue}
    if(j.kind==='order'){const o=await s.get('orders',j.order_id);if(!o||o.status!=='shipped'||labelOf(o)!==j.label_url){j.status='gave_up';j.why_stopped='Label changed or voided';await s.put(COL,j.id,j);continue}

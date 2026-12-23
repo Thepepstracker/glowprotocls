@@ -29,6 +29,8 @@ async function transaction(work){
 const LITE_SQL="SELECT CASE WHEN length(payload::jsonb->>'receipt')>0 THEN ((payload::jsonb - 'receipt') || '{\"receipt\":true}'::jsonb)::text ELSE payload END AS payload FROM glow_store_records WHERE kind=$1 ORDER BY key";
 function liteRecord(o){if(o&&typeof o==='object'&&o.receipt)o.receipt=true;return o}
 function localStore(db){return{
+ // Read only the signed-in customer's orders. Never write these projections back.
+ recapOrders:async id=>db.prepare("SELECT json_remove(payload, '$.receipt') AS payload FROM glow_store_records WHERE kind='orders' AND json_extract(payload, '$.customer_id')=?").all(id).map(r=>JSON.parse(r.payload)),
  get:async(kind,key)=>{const r=db.prepare('SELECT payload FROM glow_store_records WHERE kind=? AND key=?').get(kind,String(key));return r?JSON.parse(r.payload):null},
  list:async kind=>db.prepare('SELECT payload FROM glow_store_records WHERE kind=? ORDER BY key').all(kind).map(r=>JSON.parse(r.payload)),
  listLite:async kind=>db.prepare('SELECT payload FROM glow_store_records WHERE kind=? ORDER BY key').all(kind).map(r=>liteRecord(JSON.parse(r.payload))),
@@ -36,6 +38,9 @@ function localStore(db){return{
  remove:async(kind,key)=>db.prepare('DELETE FROM glow_store_records WHERE kind=? AND key=?').run(kind,String(key))
 }}
 function remoteStore(c){return{
+ // Parameterized, account-scoped read. Strip payment images before transport. The plain text check runs first, so only
+ // this customer's orders are parsed (parsing every order means unpacking every payment screenshot).
+ recapOrders:async id=>(await c.query("SELECT (payload::jsonb - 'receipt')::text AS payload FROM glow_store_records WHERE kind='orders' AND CASE WHEN strpos(payload,$1)>0 THEN payload::jsonb->>'customer_id'=$1 ELSE false END",[id])).rows.map(r=>JSON.parse(r.payload)),
  get:async(kind,key)=>{const r=await c.query('SELECT payload FROM glow_store_records WHERE kind=$1 AND key=$2',[kind,String(key)]);return r.rows.length?JSON.parse(r.rows[0].payload):null},
  list:async kind=>(await c.query('SELECT payload FROM glow_store_records WHERE kind=$1 ORDER BY key',[kind])).rows.map(r=>JSON.parse(r.payload)),
  listLite:async kind=>(await c.query(LITE_SQL,[kind])).rows.map(r=>JSON.parse(r.payload)),
