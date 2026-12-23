@@ -67,8 +67,17 @@ async function sweep(t=now()){const PD=require('./packing-day.cjs');
    if(!rode.some(c=>c.id===b.id))rode.push({id:b.id,kind:'order',name:first_(b.name),where:b.where,tracking:b.tracking,with:sib.id,with_tracking:sib.tracking,scanned_at:firstScan(sib),at:t})}
   const left=PD.notOut(PD.boxes(orders,manuals),t).filter(b=>!cleared.some(c=>c.id===b.id)&&!rode.some(c=>c.id===b.id));
   const row=b=>({id:b.id,kind:b.kind,name:first_(b.name),where:b.where,tracking:b.tracking,made:b.made,packed:!!b.packed,days:Math.max(0,Math.floor((t-b.made)/86400))});
-  const waiting=[],todayRows=[],notDropped=[];
-  for(const b of left){if(b.kind==='order'&&(b.order.hold?.lines||[]).length)waiting.push(row(b));else if(etDate(b.made)===today)todayRows.push(row(b));else notDropped.push(row(b))}
+  // A box somebody marked out by hand that UPS still doesn't have three days later never left: it goes back on the packing list.
+  // (22 Dec 2026: this replaces the "Labels not moving" board; USPS often doesn't scan, so UPS labels only.)
+  const back=[];for(const b of PD.boxes(orders,manuals)){const o0=b.out;if(!o0||['ups','same_box'].includes(o0.via)||b.scanned||!b.label_only||!/^1Z/.test(b.tracking)||o0.at>t-3*86400||b.made<t-14*86400)continue;
+   if(b.kind==='manual'){const m=await s.get('manual_shipments',b.id);if(!m?.out)continue;delete m.out;delete m.packed;m.came_back=t;await s.put('manual_shipments',m.id,m)}
+   else{const o=await s.get('orders',b.order.id),x=b.kind==='replacement'?(o?.replacements||[]).find(r=>r.n===b.n):o;if(!x?.out)continue;delete x.out;delete x.packed;x.came_back=t;await s.put('orders',o.id,o)}
+   back.push(row(b))}
+  // Waiting on stock: something is on hold, or every item of a box sent by hand or a replacement is a pre-order (AICAR, 22 Dec 2026).
+  const pre=new Set((await s.list('products')).filter(p=>p.preorder===true).map(p=>p.id)),its=b=>b.kind==='manual'?b.manual.items||[]:(b.order.replacements||[]).find(r=>r.n===b.n)?.items||[];
+  const stock=b=>b.kind==='order'?(b.order.hold?.lines||[]).length>0:its(b).length>0&&its(b).every(i=>pre.has(i.id));
+  const waiting=[],todayRows=[],notDropped=back;
+  for(const b of left){if(stock(b))waiting.push(row(b));else if(etDate(b.made)===today)todayRows.push(row(b));else notDropped.push(row(b))}
   const rec={id:'drop_check',at:t,cleared:cleared.slice(-60),rode:rode.slice(-60),not_dropped:notDropped,waiting,today:todayRows,counts:{cleared_24h:cleared.length,rode_24h:rode.length,not_dropped:notDropped.length,waiting:waiting.length,today:todayRows.length}};
   await s.put('integrations','drop_check',rec);return rec})}
 const first_=n=>{const p=String(n||'').trim().split(/\s+/);return p.length>1?p[0]+' '+p.at(-1)[0].toUpperCase()+'.':p[0]||'Customer'};

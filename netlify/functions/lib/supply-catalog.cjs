@@ -15,7 +15,10 @@ const MARKUP=1.25,SYNC_EVERY=6*3600,KEY='supply_catalog';
 // the inventory of JKL and ERP"): China, USA West and USA East. Both suppliers number their warehouses the same way
 // (2 China, 3 U.S. West, 4 U.S. East, 5 Canada), so each area is exactly what the two suppliers hold in that warehouse.
 // V marks the shape of the saved catalog: a catalog saved under an older shape is rebuilt on the next tick.
-const V=2,REGION_IDS=['CN','USW','USE','CA'];
+// ERP only (Jonah, 22 Dec 2026: "we only use ERP from now on … in terms of how you calculate the costs of everything").
+// JKL stays in this file so an old order still reads, but nothing is read from JKL and no new kit is bought there.
+const ONLY='ERP';
+const V=3,REGION_IDS=['CN','USW','USE','CA'];
 const SUPPLIERS={
  ERP:{origin:'https://emmy.erppeptide.shop',warehouses:{2:'CN',3:'USW',4:'USE',5:'CA'},names:{2:'China',3:'USA (Portland)',4:'USA (Delaware)',5:'Canada'}},
  JKL:{origin:'https://mia.jklchemtech.com',warehouses:{2:'CN',3:'USW',4:'USE',5:'CA'},names:{2:'China',3:'USA (West)',4:'USA (East)',5:'Canada'}}};
@@ -64,12 +67,13 @@ function parseJklProduct(html,wh,name,url){const at=html.indexOf('source: {');if
 // ---- one sync ----
 async function pull({concurrency=4}={}){const offers=[],errors=[];
  for(const wh of Object.keys(SUPPLIERS.ERP.warehouses)){try{offers.push(...parseErp(await get(SUPPLIERS.ERP.origin+'/warehouses/'+wh),wh))}catch(e){errors.push('ERP '+SUPPLIERS.ERP.names[wh]+': '+String(e.message).slice(0,120))}}
+ if(ONLY==='ERP')return{offers,errors};
  for(const wh of Object.keys(SUPPLIERS.JKL.warehouses)){let links=[];try{links=jklLinks(await get(SUPPLIERS.JKL.origin+'/warehouses/'+wh))}catch(e){errors.push('JKL '+SUPPLIERS.JKL.names[wh]+': '+String(e.message).slice(0,120));continue}
   for(let i=0;i<links.length;i+=concurrency)await Promise.all(links.slice(i,i+concurrency).map(async l=>{try{offers.push(...parseJklProduct(await get(l.url),wh,l.name,l.url))}catch(e){errors.push('JKL '+l.name+': '+String(e.message).slice(0,80))}}))}
  return{offers,errors}}
 // Group offers into what the sites sell.
 function build(offers){const groups=new Map();
- for(const o of offers){const region=SUPPLIERS[o.supplier].warehouses[o.warehouse];if(!region||!o.cost_cents)continue;const key=(canon(o.name)+'-'+o.spec.key+'-'+o.spec.count+'-'+region.toLowerCase()).replace(/[^a-z0-9+.-]/g,'');
+ for(const o of offers){if(ONLY&&o.supplier!==ONLY)continue;const region=SUPPLIERS[o.supplier].warehouses[o.warehouse];if(!region||!o.cost_cents)continue;const key=(canon(o.name)+'-'+o.spec.key+'-'+o.spec.count+'-'+region.toLowerCase()).replace(/[^a-z0-9+.-]/g,'');
   const g=groups.get(key)||{key,name:niceName(o.name),spec:o.spec.label,count:o.spec.count,region,offers:[]};g.offers.push({supplier:o.supplier,warehouse:o.warehouse,warehouse_name:SUPPLIERS[o.supplier].names[o.warehouse],supplier_sku:o.supplier_sku,supplier_code:o.supplier_code,supplier_pid:o.pid,cost_cents:o.cost_cents,in_stock:o.in_stock,promo:!!o.spec.promo,img:o.img,...(o.url?{url:o.url}:{}),...(o.supplier==='ERP'?{stock:o.stock}:{})});groups.set(key,g)}
  const items=[];for(const g of groups.values()){const ok=g.offers.filter(o=>o.in_stock).sort((a,b)=>a.cost_cents-b.cost_cents);const best=ok[0]||g.offers.slice().sort((a,b)=>a.cost_cents-b.cost_cents)[0];
   items.push({key:g.key,name:g.name,spec:g.spec,count:g.count,region:g.region,in_stock:!!ok.length,promo:!!best.promo,price_cents:sell(best.cost_cents),best:{supplier:best.supplier,warehouse:best.warehouse,warehouse_name:best.warehouse_name,supplier_sku:best.supplier_sku,supplier_code:best.supplier_code,cost_cents:best.cost_cents},offers:g.offers.length,img:best.img||'',
@@ -97,7 +101,8 @@ async function freshOffer(alt,memo){
  if(!alt.url)return null;const k='JKL'+alt.url;if(!memo.has(k))memo.set(k,getFast(alt.url).then(h=>parseJklProduct(h,alt.warehouse,'',alt.url)));const o=(await memo.get(k)).find(x=>x.supplier_sku===alt.supplier_sku);return o?{in_stock:o.in_stock,cost_cents:o.cost_cents}:{in_stock:false,cost_cents:alt.cost_cents}}
 // items: catalog items in the cart. Returns {offers: Map(key → offer to order from), live, switched, problems}.
 async function verify(items){const memo=new Map(),offers=new Map(),switched=[],problems=[],fixes=[];let live=true;
- for(const it of items){const alts=(it.alts&&it.alts.length?it.alts:[{...it.best,in_stock:it.in_stock}]);let chosen=null,reached=false,cheapestSeen=null;
+ for(const it of items){const alts=(it.alts&&it.alts.length?it.alts:[{...it.best,in_stock:it.in_stock}]).filter(a=>!ONLY||a.supplier===ONLY);
+  if(!alts.length){problems.push({key:it.key,kind:'out',message:it.name+' '+it.spec+' is no longer available. Remove it from your cart.'});continue}let chosen=null,reached=false,cheapestSeen=null;
   for(const a of alts){let f=null;try{f=await freshOffer(a,memo)}catch{f=null}
    if(f===null){live=false;if(a.in_stock&&!chosen&&!reached){chosen={...a,checked:false};break}continue}
    reached=true;if(f.in_stock){chosen={...a,cost_cents:f.cost_cents,in_stock:true,checked:true};break}cheapestSeen=cheapestSeen||a}
@@ -112,4 +117,4 @@ async function verify(items){const memo=new Map(),offers=new Map(),switched=[],p
  if(fixes.length)await transaction(async s=>{const c=await s.get('integrations',KEY);if(!c||!Array.isArray(c.items))return;for(const fx of fixes){const i=c.items.find(x=>x.key===fx.key);if(!i)continue;i.in_stock=fx.in_stock;if(fx.best){i.best={supplier:fx.best.supplier,warehouse:fx.best.warehouse,warehouse_name:fx.best.warehouse_name,supplier_sku:fx.best.supplier_sku,supplier_code:fx.best.supplier_code,cost_cents:fx.best.cost_cents};i.price_cents=fx.price_cents}i.live_fix=now()}await s.put('integrations',KEY,c)});
  return{offers,live,switched,problems}}
 
-module.exports={verify,V,REGION_IDS,sync,current,build,parseErp,parseJklProduct,jklLinks,parseSpec,niceName,canon,sell,MARKUP,SUPPLIERS,REGIONS,KEY,_setFetch:f=>{fetchHook=f}};
+module.exports={ONLY,verify,V,REGION_IDS,sync,current,build,parseErp,parseJklProduct,jklLinks,parseSpec,niceName,canon,sell,MARKUP,SUPPLIERS,REGIONS,KEY,_setFetch:f=>{fetchHook=f}};

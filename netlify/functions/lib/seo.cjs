@@ -100,26 +100,100 @@ const PRIVATE=/^\/store-next\/(admin|account|account-setup|staff-reset|affiliate
 const isPrivate=p=>PRIVATE.test(p);
 function noindex(html){return setHead(html,{robots:'noindex, nofollow',type:null})}
 
-// ---- supplier sites ----
+// ---- supplier sites: Beijing, Shanghai, B2B (SEO + AI search, 22 Dec 2026) ----
+// Jonah: "get the SEO, GEO and whatever the AI stuff uses for Beijing, Shanghai and B2B fully maxed".
+// Three sites sell one catalog, so each needs its own words or search engines treat two of them as copies. Every kit now has
+// its own page (/kit/<key>) with Product and Offer data, every page carries breadcrumbs, the home pages carry a FAQ, and
+// robots.txt names the AI crawlers. Facts only: strength, vials per kit, warehouse, price, shipping. No dosing, no claims.
 const HUBS={CN:{name:'China',slug:'china'},USW:{name:'USA West',slug:'usa-west'},USE:{name:'USA East',slug:'usa-east'},CA:{name:'Canada',slug:'canada'}};
+const COPY={
+ shanghai:{what:'Shanghai Peptides sells research peptides by the kit of 10 vials, paid in Bitcoin.',
+  lead:'Every kit is sold by the box, not the single vial, and ships from the warehouse you pick. Prices are in U.S. dollars and paid in Bitcoin.',
+  who:'Researchers and labs buying by the kit.'},
+ beijing:{what:'Beijing Peptides sells lab-grade research peptides by the kit, shipped from the warehouse you choose.',
+  lead:'Pick the warehouse closest to you, order by the kit, and pay in Bitcoin. U.S. warehouses ship inside the U.S.; the China warehouse ships worldwide.',
+  who:'Researchers who want a choice of warehouse and a short delivery time.'},
+ b2b:{what:'B2B Peptides sells research peptides by the case for labs and resellers.',
+  lead:'Order by the case, paid in Bitcoin, shipped straight from the warehouse. Every line shows the price per kit so a case is easy to work out.',
+  who:'Labs, clinics and resellers buying in quantity.'}};
+const supplyCopy=S=>COPY[S.id]||COPY.beijing;
+const kitWord=S=>S.b2b?'case':'kit';
+// One page per kit, keyed by the catalog's own key (tirzepatide-10mg-10-cn).
+const kitUrl=(origin,i)=>origin+'/kit/'+i.key;
 function supplyGroups(items,region){const by=new Map();for(const i of items){if(region&&i.region!==region)continue;const g=by.get(i.name)||{name:i.name,specs:new Map()};const k=i.spec+'×'+i.count;const cur=g.specs.get(k);if(!cur||i.price_cents<cur.price_cents)g.specs.set(k,i);by.set(i.name,g)}return [...by.values()].sort((a,b)=>a.name.localeCompare(b.name))}
-function supplyPage(html,{view,host,path}){const S=view.site,origin='https://'+host,m=path.match(/^\/warehouse\/([a-z-]+)\/?$/),regionId=m&&Object.keys(HUBS).find(k=>HUBS[k].slug===m[1]&&view.regions.some(r=>r.id===k));
- const isHome=path==='/'||path==='',known=isHome||regionId,priv=/^\/(cart|order)/.test(path);
- const region=regionId&&view.regions.find(r=>r.id===regionId),groups=supplyGroups(view.items||[],regionId),kit=S.b2b?'case':'kit';
- const title=isHome?`${S.name} · Research Peptides by the ${S.b2b?'Case':'Kit'} · Pay in Bitcoin`:region?`${S.name} · ${HUBS[regionId].name} Warehouse · Research Peptide ${S.b2b?'Cases':'Kits'}`:S.name;
- const description=isHome?`${S.tagline} ${groups.length} research peptides from warehouses in ${view.regions.map(r=>r.name).join(', ')}. Pay in Bitcoin. For research use only.`:region?`${groups.length} research peptides in ${S.name}'s ${region.name} warehouse. ${region.ships}, ${region.days}. Pay in Bitcoin. For research use only.`:S.tagline;
- let h=setHead(html,{title,description,canonical:known?origin+(isHome?'/':'/warehouse/'+HUBS[regionId].slug):null,robots:known?'index, follow':'noindex, follow',image:null,siteName:S.name,
-  blocks:isHome?[{'@context':'https://schema.org','@type':'Organization','@id':origin+'/#org',name:S.name,url:origin+'/'},{'@context':'https://schema.org','@type':'WebSite',name:S.name,url:origin+'/'}]:[]});
- if(priv||!known)return h;
- const row=g=>`<li>${esc(g.name)} · ${[...g.specs.values()].map(i=>`${esc(i.spec)} × ${i.count} ${money(i.price_cents)}`).join(' / ')}</li>`;
- const hubs=view.regions.map(r=>`<li><a href="/warehouse/${HUBS[r.id].slug}">${esc(r.name)} warehouse</a> · ${esc(r.ships)} · ${esc(r.days)}</li>`).join('');
- const body=`<div class="ssr" style="max-width:1100px;margin:0 auto;padding:16px"><h1>${esc(isHome?S.name+': research peptides by the '+kit:S.name+' '+region.name+' warehouse')}</h1><p>${esc(S.tagline)}${/bitcoin/i.test(S.tagline)?'':' Paid in Bitcoin.'} For laboratory research use only; not for human consumption.</p>`+
-  (isHome?`<h2>Warehouses</h2><ul>${hubs}</ul>`:'')+`<h2>${isHome?'Products':'In this warehouse'}</h2><ul>${groups.map(row).join('')}</ul></div>`;
+const supplyKits=view=>(view.items||[]).filter(i=>HUBS[i.region]&&view.regions.some(r=>r.id===i.region));
+const kitOf=(view,key)=>supplyKits(view).find(i=>i.key===key)||null;
+// Which addresses exist on a supplier site. The server answers 404 for anything else, so a crawler never indexes an empty page.
+function supplyKnown(view,path){const p=String(path||'/').replace(/\/+$/,'')||'/';
+ if(p==='/')return{kind:'home'};if(/^\/(cart|order)/.test(p))return{kind:'private'};
+ const w=p.match(/^\/warehouse\/([a-z-]+)$/);if(w){const id=Object.keys(HUBS).find(k=>HUBS[k].slug===w[1]&&(view.regions||[]).some(r=>r.id===k));return id?{kind:'warehouse',region:id}:null}
+ const k=p.match(/^\/kit\/([a-z0-9+.-]{3,120})$/);if(k){const it=kitOf(view,k[1]);return it?{kind:'kit',item:it}:null}
+ return null}
+const ships=(view,id)=>(view.regions||[]).find(r=>r.id===id)||{name:HUBS[id]&&HUBS[id].name,ships:'',days:'',shipping_cents:0};
+function supplyFaq(view,S){const rs=view.regions||[],kit=kitWord(S);
+ const out=[['How do I pay?','Bitcoin only. At checkout you are sent to our Bitcoin checkout page, which shows the exact amount. Your order is confirmed by email the moment the payment arrives.'],
+  ['Where does my order ship from?',rs.length?rs.map(r=>r.name+' ('+r.days+' after it ships)').join(', ')+'. You pick the warehouse before you add anything to the cart, and one order ships from one warehouse.':'From the warehouse you choose at checkout.'],
+  ['What does shipping cost?',rs.length?rs.map(r=>r.name+' '+money(r.shipping_cents)+' per order').join(', ')+'. Shipping is per order, not per '+kit+'.':'Shipping is charged per order and shown in the cart.'],
+  ['How is it sold?','By the '+kit+'. Each listing shows the strength and how many vials are in the '+kit+'.'],
+  ['Do I get tracking?','Yes. We email the tracking number as soon as the warehouse ships your order.'],
+  ['What are these products for?','Laboratory research only. They are not drugs, food or cosmetics, and they are not for human or animal use. You must be 21 or older to order.']];
+ return out}
+const faqBlock=rows=>({'@context':'https://schema.org','@type':'FAQPage',mainEntity:rows.map(([q,a])=>({'@type':'Question',name:q,acceptedAnswer:{'@type':'Answer',text:a}}))});
+const crumbs=(origin,list)=>({'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:list.map(([name,url],n)=>({'@type':'ListItem',position:n+1,name,...(url?{item:origin+url}:{})}))});
+function supplyPage(html,{view,host,path}){const S=view.site,origin='https://'+host,hit=supplyKnown(view,path),kit=kitWord(S),C=supplyCopy(S);
+ const img=origin+'/store-next/supply-assets/vial-'+S.id+'.webp';
+ if(!hit||hit.kind==='private')return setHead(html,{title:S.name,robots:'noindex, follow',siteName:S.name,type:null});
+ const org={'@context':'https://schema.org','@type':'Organization','@id':origin+'/#org',name:S.name,url:origin+'/',logo:img,description:C.what};
+ if(hit.kind==='kit'){const i=hit.item,r=ships(view,i.region),name=i.name+' '+i.spec+' · '+kitWord(S)+' of '+i.count;
+  const title=i.name+' '+i.spec+' — '+kitWord(S)+' of '+i.count+' · '+HUBS[i.region].name+' warehouse · '+S.name;
+  const description=i.name+' '+i.spec+', sold as a '+kit+' of '+i.count+' vials for '+money(i.price_cents)+' from our '+HUBS[i.region].name+' warehouse. '+r.days+' after it ships. Paid in Bitcoin. For laboratory research use only.';
+  const body=`<div class="ssr" style="max-width:1100px;margin:0 auto;padding:16px"><p class="crumbs"><a href="/">Home</a> › <a href="/warehouse/${HUBS[i.region].slug}">${esc(HUBS[i.region].name)} warehouse</a> › ${esc(i.name)} ${esc(i.spec)}</p>`+
+   `<h1>${esc(i.name)} ${esc(i.spec)} — ${esc(kit)} of ${i.count}</h1><p>${esc(i.name)} ${esc(i.spec)}, sold by the ${esc(kit)} of ${i.count} vials and shipped from our ${esc(HUBS[i.region].name)} warehouse. For laboratory research use only; not for human or animal use.</p>`+
+   `<table><tbody><tr><th>Peptide</th><td>${esc(i.name)}</td></tr><tr><th>Strength per vial</th><td>${esc(i.spec)}</td></tr><tr><th>Vials per ${esc(kit)}</th><td>${i.count}</td></tr><tr><th>Price per ${esc(kit)}</th><td>${money(i.price_cents)}</td></tr>`+
+   `<tr><th>Ships from</th><td>${esc(r.name)} — ${esc(r.ships)}</td></tr><tr><th>Delivery</th><td>${esc(r.days)} after it ships</td></tr><tr><th>Shipping</th><td>${money(r.shipping_cents)} per order</td></tr><tr><th>Payment</th><td>Bitcoin</td></tr><tr><th>Availability</th><td>${i.in_stock?'In stock':'Sold out right now'}</td></tr></tbody></table>`+
+   `<p><a href="/warehouse/${HUBS[i.region].slug}">See every kit in the ${esc(r.name)} warehouse</a></p></div>`;
+  const prod={'@context':'https://schema.org','@type':'Product',name,sku:i.key,category:'Research peptides',image:img,brand:{'@type':'Brand',name:S.name},
+   description:i.name+' '+i.spec+' sold as a '+kit+' of '+i.count+' vials. Laboratory research use only.',
+   additionalProperty:[{'@type':'PropertyValue',name:'Vials per '+kit,value:String(i.count)},{'@type':'PropertyValue',name:'Strength per vial',value:i.spec},{'@type':'PropertyValue',name:'Ships from',value:r.name}],
+   offers:{'@type':'Offer',url:kitUrl(origin,i),priceCurrency:'USD',price:(i.price_cents/100).toFixed(2),availability:'https://schema.org/'+(i.in_stock?'InStock':'OutOfStock'),itemCondition:'https://schema.org/NewCondition',seller:{'@id':origin+'/#org'},acceptedPaymentMethod:{'@type':'PaymentMethod',name:'Bitcoin'},
+    shippingDetails:{'@type':'OfferShippingDetails',shippingRate:{'@type':'MonetaryAmount',value:(r.shipping_cents/100).toFixed(2),currency:'USD'}}}};
+  const h=setHead(html,{title,description,canonical:kitUrl(origin,i),robots:i.in_stock?'index, follow':'noindex, follow',image:img,siteName:S.name,type:'product',
+   blocks:[org,prod,crumbs(origin,[['Home','/'],[HUBS[i.region].name+' warehouse','/warehouse/'+HUBS[i.region].slug],[i.name+' '+i.spec,'/kit/'+i.key]])]});
+  return h.replace(/(<main id="app"[^>]*>)[\s\S]*?<\/main>/,(m0,open)=>open+SSR_GATE+body+'</main>')}
+ const isHome=hit.kind==='home',regionId=hit.region,region=regionId&&ships(view,regionId);
+ const groups=supplyGroups(view.items||[],regionId),kits=supplyKits(view).filter(i=>!regionId||i.region===regionId);
+ const title=isHome?`${S.name} · Research Peptides by the ${S.b2b?'Case':'Kit'} · Pay in Bitcoin`:`${S.name} · ${HUBS[regionId].name} Warehouse · Research Peptide ${S.b2b?'Cases':'Kits'}`;
+ const description=isHome?`${C.what} ${groups.length} peptides in stock across ${(view.regions||[]).length} warehouses. ${C.lead}`
+  :`${groups.length} research peptides in ${S.name}'s ${region.name} warehouse. ${region.ships}, ${region.days} after it ships, shipping ${money(region.shipping_cents)} per order. Paid in Bitcoin. Research use only.`;
+ const row=g=>{const l=[...g.specs.values()];return `<li><a href="/kit/${esc(l[0].key)}">${esc(g.name)}</a> · ${l.map(i=>`<a href="/kit/${esc(i.key)}">${esc(i.spec)} × ${i.count} ${money(i.price_cents)}</a>`).join(' / ')}</li>`};
+ const hubs=(view.regions||[]).map(r=>`<li><a href="/warehouse/${HUBS[r.id].slug}">${esc(r.name)} warehouse</a> · ${esc(r.ships)} · ${esc(r.days)} · shipping ${money(r.shipping_cents)} per order</li>`).join('');
+ const faq=supplyFaq(view,S);
+ const body=`<div class="ssr" style="max-width:1100px;margin:0 auto;padding:16px"><h1>${esc(isHome?C.what:S.name+' '+region.name+' warehouse')}</h1>`+
+  `<p>${esc(isHome?C.lead:region.ships+'. '+region.days+' after it ships. Shipping '+money(region.shipping_cents)+' per order, paid in Bitcoin.')} For laboratory research use only; not for human or animal use.</p>`+
+  (isHome?`<h2>Warehouses</h2><ul>${hubs}</ul>`:`<p class="crumbs"><a href="/">Home</a> › ${esc(region.name)} warehouse</p>`)+
+  `<h2>${isHome?'Research peptides in stock':'In this warehouse'}</h2><ul>${groups.map(row).join('')}</ul>`+
+  (isHome?`<h2>Questions</h2><dl>${faq.map(([q,a])=>`<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl>`:'')+'</div>';
+ const list={'@context':'https://schema.org','@type':'ItemList',name:isHome?S.name+' catalog':region.name+' warehouse',numberOfItems:kits.length,
+  itemListElement:kits.slice(0,200).map((i,n)=>({'@type':'ListItem',position:n+1,url:kitUrl(origin,i),name:i.name+' '+i.spec}))};
+ const blocks=[org,{'@context':'https://schema.org','@type':'WebSite',name:S.name,url:origin+'/'},list];
+ if(isHome)blocks.push(faqBlock(faq));else blocks.push(crumbs(origin,[['Home','/'],[region.name+' warehouse','/warehouse/'+HUBS[regionId].slug]]));
+ const h=setHead(html,{title,description,canonical:isHome?origin+'/':origin+'/warehouse/'+HUBS[regionId].slug,robots:'index, follow',image:img,siteName:S.name,blocks});
  return h.replace(/(<main id="app"[^>]*>)[\s\S]*?<\/main>/,(m0,open)=>open+SSR_GATE+body+'</main>')}
-function supplyRobots(host){return `User-agent: *\nAllow: /\nDisallow: /cart\nDisallow: /order\n\nSitemap: https://${host}/sitemap.xml\n`}
-function supplySitemap({view,host}){return sitemap([{loc:'https://'+host+'/',priority:'1.0'},...view.regions.map(r=>({loc:'https://'+host+'/warehouse/'+HUBS[r.id].slug,priority:'0.8'}))])}
-function supplyLlms({view,host}){const S=view.site,out=[`# ${S.name}`,'',`> ${S.tagline}${/bitcoin/i.test(S.tagline)?'':' Paid in Bitcoin.'} For laboratory research use only. Not for human consumption.`,'',`- Shop: https://${host}/`,''];
- for(const r of view.regions){out.push(`## ${r.name} warehouse — ${r.ships}, ${r.days}, shipping ${money(r.shipping_cents)} per order`,`https://${host}/warehouse/${HUBS[r.id].slug}`,'');for(const g of supplyGroups(view.items||[],r.id))out.push(`- ${g.name}: `+[...g.specs.values()].map(i=>`${i.spec} × ${i.count} ${money(i.price_cents)}`).join(' / '));out.push('')}
- return out.join('\n')}
+// Every crawler we want, named. AI assistants read these sites through their own crawlers, so each one is allowed on purpose.
+const AI_BOTS=['GPTBot','ChatGPT-User','OAI-SearchBot','ClaudeBot','Claude-SearchBot','Claude-User','anthropic-ai','PerplexityBot','Perplexity-User','Google-Extended','Googlebot','Bingbot','Applebot','Applebot-Extended','DuckDuckBot','cohere-ai','Amazonbot','meta-externalagent','YandexBot'];
+function supplyRobots(host){return ['User-agent: *','Allow: /','Disallow: /cart','Disallow: /order','',...AI_BOTS.flatMap(b=>['User-agent: '+b,'Allow: /','']),
+ 'Sitemap: https://'+host+'/sitemap.xml','# Plain-text summary for AI assistants: https://'+host+'/llms.txt',''].join('\n')}
+function supplySitemap({view,host}){const origin='https://'+host,day=view.updated?new Date(view.updated*1000).toISOString().slice(0,10):undefined;
+ return sitemap([{loc:origin+'/',priority:'1.0',lastmod:day},...(view.regions||[]).map(r=>({loc:origin+'/warehouse/'+HUBS[r.id].slug,priority:'0.8',lastmod:day})),
+  ...supplyKits(view).filter(i=>i.in_stock).map(i=>({loc:kitUrl(origin,i),priority:'0.6',lastmod:day}))])}
+// llms.txt: the whole shop in plain text, the way an AI assistant reads it best.
+function supplyLlms({view,host}){const S=view.site,origin='https://'+host,C=supplyCopy(S),kit=kitWord(S);
+ const out=[`# ${S.name}`,'',`> ${C.what} For laboratory research use only. Not for human or animal consumption. 21+.`,'',C.lead,'',`Who it is for: ${C.who}`,'',
+  `- Shop: ${origin}/`,`- Payment: Bitcoin only`,`- Sold by the ${kit}; each listing says how many vials are in it`,`- Tracking is emailed when the warehouse ships`,''];
+ out.push('## Questions');for(const [q,a] of supplyFaq(view,S))out.push(`### ${q}`,a,'');
+ for(const r of (view.regions||[])){out.push(`## ${r.name} warehouse — ${r.ships}, ${r.days}, shipping ${money(r.shipping_cents)} per order`,`${origin}/warehouse/${HUBS[r.id].slug}`,'');
+  for(const g of supplyGroups(view.items||[],r.id))for(const i of g.specs.values())out.push(`- ${g.name} ${i.spec} · ${kit} of ${i.count} · ${money(i.price_cents)}${i.in_stock?'':' · sold out'} · ${kitUrl(origin,i)}`);
+  out.push('')}
+ out.push(`Last updated: ${new Date((view.updated||Date.now()/1000)*1000).toISOString().slice(0,10)}`,'');return out.join('\n')}
 
-module.exports={BRANDS,setHead,setMain,families,storeHome,productBody,llms,sitemap,glowSitemap,isPrivate,noindex,supplyPage,supplyRobots,supplySitemap,supplyLlms,HUBS};
+module.exports={BRANDS,setHead,setMain,families,storeHome,productBody,llms,sitemap,glowSitemap,isPrivate,noindex,supplyPage,supplyRobots,supplySitemap,supplyLlms,supplyKnown,supplyKits,supplyFaq,HUBS};
