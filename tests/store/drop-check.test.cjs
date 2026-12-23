@@ -63,3 +63,12 @@ test('a repeat buyer’s extra label: the box went out on their other order, so 
  const k=await dc.keep('GLP-TAMMYMAIN1');assert.ok(k.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'Still here puts it back');assert.ok(!k.rode.some(x=>x.id==='GLP-TAMMYMAIN1'));
  const again=await dc.sweep();assert.ok(again.not_dropped.some(x=>x.id==='GLP-TAMMYMAIN1'),'and the bot never matches it again');
  const u=await dc.keep('GLP-TAMMYMAIN1',{undo:true});assert.ok(u.rode.some(x=>x.id==='GLP-TAMMYMAIN1'),'undo lets the bot match it again')});
+
+test('a box marked out by hand that UPS still doesn’t have three days later comes back; USPS, fresh marks and scanned boxes do not (22 Dec 2026)',async()=>{
+ const old=T-5*86400,out=at=>({at,by:'owner'}),lo={delivery:{state:'label_created'}};
+ await transaction(async s=>{for(const o of [shipped('GLP-NEVERLEFT1','Ann Never','1ZNEVERLEFT000001',old,{...lo,out:out(T-4*86400),packed:{at:T-4*86400}}),shipped('GLP-FRESHMARK1','Bob Fresh','1ZFRESHMARK000001',old,{...lo,out:out(T-86400)}),
+  shipped('GLP-USPSBOX001','Cat Usps','9305520845500024215549',old,{...lo,out:out(T-4*86400)}),shipped('GLP-REALLYOUT1','Dee Out','1ZREALLYOUT000001',old,{out:out(T-4*86400),delivery:{state:'in_transit',first_scan_at:T-3*86400}})])await s.put('orders',o.id,o);
+  await s.put('products',990001,{id:990001,name:'AICAR',preorder:true,active:true});await s.put('manual_shipments','SHIP-AICARWAIT1',manual('SHIP-AICARWAIT1','Shelly Wait','1ZAICARWAIT000001',D2,{items:[{id:990001,name:'AICAR',quantity:1}]}))});
+ const r=await dc.sweep(),nd=r.not_dropped.map(x=>x.id);assert.ok(nd.includes('GLP-NEVERLEFT1'));for(const id of ['GLP-FRESHMARK1','GLP-USPSBOX001','GLP-REALLYOUT1'])assert.ok(!nd.includes(id),id);
+ const o=await transaction(s=>s.get('orders','GLP-NEVERLEFT1'));assert.equal(o.out,undefined);assert.equal(o.packed,undefined);assert.ok(o.came_back);
+ assert.ok(r.waiting.some(x=>x.id==='SHIP-AICARWAIT1')&&!nd.includes('SHIP-AICARWAIT1'),'a pre-order-only box sent by hand waits on stock');assert.equal((await dc.sweep()).not_dropped.filter(x=>x.id==='GLP-NEVERLEFT1').length,1)});

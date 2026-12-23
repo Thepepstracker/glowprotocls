@@ -8,11 +8,13 @@ test('a box with a label from before today that UPS has not scanned counts as st
  assert.deepEqual(Object.keys(vm.runInContext('stillLate()',ctx)),['GLP-F28E89491E']);
  ctx.day=null;assert.equal(vm.runInContext('JSON.stringify(stillLate())',ctx),'{}');
 });
-test('the board is always on top, the late boxes lead the list and stay on it until UPS has them',()=>{
- assert.ok(html.indexOf('id="still"')<html.indexOf('id="needs"'),'board sits above everything');
- assert.ok(!/body\.clean[^{]*#still/.test(html),'the clean view never hides it');
+test('late boxes lead the list and stay on it until UPS has them; the two big boards are gone (22 Dec 2026)',()=>{
  assert.ok(html.includes('return lt(a)-lt(b)||gf(a)-gf(b)'),'late boxes first in To check');
  assert.ok(html.includes("return !!stillLate()[o.id]}catch(e){return false}})())return true;"),'an older label stays on the list');
- const row=grab('stillRow');for(const s of ['Not packed','put it in the UPS pile','Missing:','data-findorder','data-dl'])assert.ok(row.includes(s),s);
- assert.ok(grab('stillBox').includes('never printed'),'labels never printed are listed with a print button');
+ for(const x of ['id="still"','id="noscan"','Labels not moving ·','Still here ·'])assert.ok(!html.includes(x),x);
 });
+test('waiting on stock is folded apart: held orders, UPS waiting list, and pre-order-only boxes sent by hand or as a replacement',()=>{
+ const ctx=vm.createContext({isDone:o=>!!o.d,heldAll:o=>!!o.h,isBlocked:()=>false,day:{drop:{waiting:[{id:'W'}]}},byId:{1:{preorder:true},2:{}}});vm.runInContext(grab('waitsStock'),ctx);const w=o=>vm.runInContext('waitsStock('+JSON.stringify(o)+')',ctx);
+ assert.equal(w({id:'A',h:1}),true);assert.equal(w({id:'W'}),true);assert.equal(w({id:'S',manual:{},items:[{id:1}]}),true);assert.equal(w({id:'S',replacement:'x',items:[{id:1},{id:2}]}),false);assert.equal(w({id:'B',items:[{id:1}]}),false,'a normal order follows its hold, not the product');assert.equal(w({id:'W',d:1}),false)});
+test('a box marked out the door leaves the packing list',()=>{assert.ok(grab('needsPacking').includes("o.status==='shipped'&&!o.out&&hasLabel(o)"));assert.ok(grab('manualCards').includes('!m.out'));assert.ok(grab('replacementCards').includes('||r.out||'))});
+test('a card shows only what changes the packing: no order-number badges, no ready badge',()=>{const c=grab('essCard');for(const x of ['custTag','FIRST ORDER','READY TO PACK','goFirstTag','LABEL READY','FREE SHIRT'])assert.ok(!c.includes(x),x);for(const x of ['shirtLine(o)','relabLine(o)','boxFill(o)','prizeBanner(o)','NEEDS LABEL','PRINT LABEL'])assert.ok(c.includes(x),x)});
