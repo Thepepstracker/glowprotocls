@@ -26,7 +26,7 @@ async function view({isOwner=true}={}){
  const L=k=>transaction(s=>s.list('ga_archive_'+k));
  const [aff,orders,pending,payments,coupons,rewards,misc,cache]=await Promise.all([L('affiliates'),L('orders'),L('payments_pending'),L('payments'),L('coupons'),L('rewards'),L('misc'),transaction(s=>s.get('integrations','goaffpro_partners'))]);
  const LG=require('./glow-ledger.cjs'),ledger=await LG.status();
- if(ledger.on){const seen=new Set(orders.map(o=>String(o.number)));for(const o of await LG.archiveOrders())if(!seen.has(String(o.number)))orders.push(o)} // after the switch: sales counted by us
+ {const seen=new Set(orders.map(o=>String(o.number)));for(const o of await LG.archiveOrders())if(!seen.has(String(o.number)))orders.push(o);const have=new Set(aff.map(a=>String(a.id)));for(const a of await LG.archiveAffiliates())if(!have.has(a.id))aff.push(a)} // sales counted by us, and affiliates approved here
  const book=await archive.book();
  const name=new Map(aff.map(a=>[String(a.id),txt(a.name||[a.first_name,a.last_name].filter(Boolean).join(' ')||a.email||a.id,120)]));
  const traffic=(cache&&cache.traffic)||{};
@@ -50,8 +50,8 @@ async function view({isOwner=true}={}){
  const custName=c=>txt(c&&(c.first_name?[c.first_name,c.last_name].filter(Boolean).join(' '):c.name)||'',80);
  const sales=orders.map(o=>({date:ts(o.created),goaffpro_id:String(o.affiliate_id),affiliate:name.get(String(o.affiliate_id))||String(o.affiliate_id),number:txt(o.number,40),customer:custName(o.customer),email:txt(o.customer_email||(o.customer&&o.customer.email),120),total_cents:cents(o.total),subtotal_cents:cents(o.subtotal),commission_cents:cents(o.commission),status:txt(o.status,20),paid:o.is_paid===true||o.is_paid===1,new_customer:o.is_new_customer===true||o.is_new_customer===1,coupons:Array.isArray(o.coupons)?o.coupons.map(c=>txt(c&&(c.code||c),40)):[],items:(Array.isArray(o.line_items)?o.line_items:[]).slice(0,12).map(li=>txt(li.name||li.title,80)+((Number(li.quantity)||1)>1?' ×'+li.quantity:''))})).sort((a,b)=>(b.date||0)-(a.date||0));
  const affById=new Map(aff.map(a=>[String(a.id),a]));
- const ledgerOwed=ledger.on?await LG.owed():null;
- const owedRows=ledgerOwed?[...ledgerOwed].map(([gid,c])=>({affiliate_id:gid,name:name.get(gid),amount:c/100})):pending;
+ const ownOwed=await LG.owed(),ledgerOwed=ledger.on?ownOwed:null;
+ const owedRows=ledgerOwed?[...ledgerOwed].map(([gid,c])=>({affiliate_id:gid,name:name.get(gid),amount:c/100})):[...pending,...[...ownOwed].map(([gid,c])=>({affiliate_id:gid,name:name.get(gid),amount:c/100}))];
  const owed=owedRows.map(p=>{const a=affById.get(String(p.affiliate_id))||{};return{goaffpro_id:String(p.affiliate_id),name:txt(p.name||name.get(String(p.affiliate_id)),120),email:txt(a.email,120),owed_cents:cents(p.amount??p.pending),earned_cents:cents(p.total_earned),paid_cents:cents(p.total_paid),method:txt(p.payment_method||a.payment_method,30),details:isOwner?payDetails(a.payment_details):''}}).filter(x=>x.owed_cents>0).sort((a,b)=>b.owed_cents-a.owed_cents);
  const history=payments.map(p=>({date:ts(p.created_at),goaffpro_id:String(p.affiliate_id),name:name.get(String(p.affiliate_id))||String(p.affiliate_id),amount_cents:cents(p.amount),method:txt(p.payment_method,30),note:txt(p.affiliate_message||p.admin_note,160)})).sort((a,b)=>(b.date||0)-(a.date||0));
  const codes=coupons.map(c=>({code:txt(c.code||c.coupon||c.name,40),goaffpro_id:c.affiliate_id!=null?String(c.affiliate_id):'',affiliate:c.affiliate_id!=null?name.get(String(c.affiliate_id))||'':'',type:txt(c.type||c.discount_type||c.coupon_type,30),value:txt(c.discount_value??c.amount??c.value,20),uses:sales.filter(s=>s.coupons.some(x=>x.toLowerCase()===String(c.code||'').toLowerCase())).length})).sort((a,b)=>b.uses-a.uses||a.code.localeCompare(b.code));

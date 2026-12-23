@@ -23,13 +23,18 @@ const brandOf=o=>o&&o.brand||'glow';
 
 async function meta(s){return s?s.get('integrations',META):transaction(x=>x.get('integrations',META))}
 const isOn=m=>!!(m&&m.cutover_at);
+// New affiliates are ours from day one (Heather, 23 Dec 2026: "the new affiliate applications are not connected to goaffpro.
+// They are autonomous to our system"). Anyone approved from our own form is local: their sales are counted here and paid from
+// here, before or after the full switch. Everyone who was already in GoAffPro stays there until the owner presses the switch.
+const isLocal=a=>!!(a&&a.local===true&&(a.brand||'glow')==='glow');
+const isLocalId=id=>/^9\d{9}$/.test(String(id||''));
 async function on(){try{return isOn(await meta())}catch{return false}}
 
 // What this order should have earned, in cents, and for whom.
 function target(o,a,m){
  const gid=String(o.goaffpro_affiliate_id||a&&a.goaffpro_id||'');
- if(!isOn(m)||!gid||brandOf(o)!=='glow'||o.commission_provider==='native'||o.is_test!==false)return{gid,cents:0};
- if(!o.paid||o.paid<m.cutover_at||o.goaffpro_status==='synced')return{gid,cents:0};
+ if((!isOn(m)&&!isLocal(a))||!gid||brandOf(o)!=='glow'||o.commission_provider==='native'||o.is_test!==false)return{gid,cents:0};
+ if(!o.paid||(!isLocal(a)&&o.paid<m.cutover_at)||o.goaffpro_status==='synced')return{gid,cents:0};
  if(!['paid','shipped'].includes(o.status)||o.balance_due_cents||o.refund_due_cents)return{gid,cents:0};
  const buyer=String(o.customer&&o.customer.email||'').trim().toLowerCase();if(a&&a.email&&buyer&&buyer===String(a.email).trim().toLowerCase())return{gid,cents:0};
  const bps=Number.isSafeInteger(o.commission_bps)?o.commission_bps:Number.isSafeInteger(a&&a.commission_bps)?a.commission_bps:DEFAULT_BPS;
@@ -38,17 +43,18 @@ function target(o,a,m){
 async function line(s,gid,kind,c,extra={}){const id=crypto.randomUUID();await s.put('glow_ledger',id,{id,gid:String(gid),kind,cents:c,created:now(),...extra});return id}
 
 async function reconcileOrder(s,o,m){
- m=m||await meta(s);if(!isOn(m)||brandOf(o)!=='glow')return;
- const prev=await s.get('glow_ledger_orders',o.id);const a=o.affiliate?await s.get('affiliates',o.affiliate):null;const t=target(o,a,m);
+ m=m||await meta(s);if(brandOf(o)!=='glow')return;
+ const prev=await s.get('glow_ledger_orders',o.id);const a=o.affiliate?await s.get('affiliates',o.affiliate):null;if(!isOn(m)&&!isLocal(a)&&!prev)return;const t=target(o,a,m);
  if(!prev&&!t.cents)return;
  if(prev&&prev.gid!==t.gid&&prev.cents)await line(s,prev.gid,'commission_adjustment',-prev.cents,{order_id:o.id,note:'Order moved to another influencer'});
  const old=prev&&prev.gid===t.gid?prev.cents:0;
  if(t.gid&&t.cents!==old)await line(s,t.gid,old===0&&t.cents>0?'commission_earned':'commission_adjustment',t.cents-old,{order_id:o.id,note:t.cents<old?'Order canceled, refunded or changed':'Commission on order '+o.id});
  await s.put('glow_ledger_orders',o.id,{order_id:o.id,gid:t.gid,cents:t.cents,affiliate:o.affiliate||'',paid:o.paid||0,updated:now()})}
-async function reconcile(){const m=await meta();if(!isOn(m))return{on:false};
+async function reconcile(){const m=await meta(),full=isOn(m);
+ const [mine,had]=await transaction(async s=>[new Set((await s.list('affiliates')).filter(isLocal).map(a=>a.slug)),new Set((await s.list('glow_ledger_orders')).map(r=>r.order_id))]);if(!full&&!mine.size&&!had.size)return{on:false};
  const orders=await transaction(s=>s.list('orders'));let n=0;
- for(const o of orders)if(brandOf(o)==='glow'&&(o.affiliate||o.goaffpro_affiliate_id)&&(o.paid||0)>=m.cutover_at){await transaction(s=>reconcileOrder(s,o,m));n++}
- await transaction(async s=>{const x=await s.get('integrations',META);if(x){x.reconciled_at=now();await s.put('integrations',META,x)}});return{on:true,checked:n}}
+ for(const o of orders)if(brandOf(o)==='glow'&&((full&&(o.affiliate||o.goaffpro_affiliate_id)&&(o.paid||0)>=m.cutover_at)||mine.has(o.affiliate)||had.has(o.id))){await transaction(s=>reconcileOrder(s,o,m));n++}
+ if(full)await transaction(async s=>{const x=await s.get('integrations',META);if(x){x.reconciled_at=now();await s.put('integrations',META,x)}});return{on:full,checked:n}}
 
 // The switch. Owner only, once. Needs a GoAffPro copy from the last hour so the opening balances are today's.
 async function start(by){
@@ -58,9 +64,9 @@ async function start(by){
  if(arch.errors&&arch.errors.payments_pending)fail('The last copy could not read what GoAffPro owes. Refresh from GoAffPro and try again.',409);
  const pending=await transaction(s=>s.list('ga_archive_payments_pending'));
  const t=now();const opening=pending.map(p=>({gid:String(p.affiliate_id),name:String(p.name||'').slice(0,120),cents:cents(p.amount!=null?p.amount:p.pending)})).filter(x=>x.gid&&x.cents>0);
- await transaction(async s=>{if(isOn(await meta(s)))fail('Already switched.',409);
+ await transaction(async s=>{if(isOn(await meta(s)))fail('Already switched.',409);const was=await meta(s);
   for(const x of opening){const id='open:'+x.gid;if(!await s.get('glow_ledger',id))await s.put('glow_ledger',id,{id,gid:x.gid,kind:'opening_balance',cents:x.cents,created:t,note:'Owed by GoAffPro on '+new Date(t*1000).toISOString().slice(0,10)+' ('+x.name+')'})}
-  await s.put('integrations',META,{id:META,cutover_at:t,by:String(by||'Owner').slice(0,80),opening_cents:opening.reduce((a,x)=>a+x.cents,0),opening_people:opening.length,archive_at:arch.finished_at})});
+  await s.put('integrations',META,{...(was&&was.next_local?{next_local:was.next_local}:{}),id:META,cutover_at:t,by:String(by||'Owner').slice(0,80),opening_cents:opening.reduce((a,x)=>a+x.cents,0),opening_people:opening.length,archive_at:arch.finished_at})});
  await reconcile();return status()}
 
 // Lines payouts can pay. Lines already on a payout (aff_payouts.tx_ids) are left out by affiliate-payouts.cjs itself.
@@ -72,19 +78,21 @@ async function owed(){const [all,pays]=await transaction(async s=>[await s.list(
  const by=new Map();for(const e of all){if(taken.has(e.id))continue;by.set(e.gid,(by.get(e.gid)||0)+e.cents)}return by}
 
 // Store orders counted here, in the same shape as GoAffPro orders in the Partners cache (partners.cjs cleanOrder).
-async function cacheOrders(){const m=await meta();if(!isOn(m))return[];
+async function cacheOrders(){
  const [rows,orders]=await transaction(async s=>[await s.list('glow_ledger_orders'),await s.list('orders')]);const byId=new Map(orders.map(o=>[o.id,o]));
  return rows.filter(r=>r.gid&&r.cents>0).map(r=>{const o=byId.get(r.order_id)||{};return{id:'store-'+r.order_id,affiliate_id:r.gid,number:String(r.order_id),total:o.total||0,subtotal:Math.max(0,(o.subtotal||0)-(o.discount||0)),commission:r.cents,status:'approved',created:o.paid||o.created||r.paid||0,
   buyer:String(o.customer&&o.customer.name||'').slice(0,120),email:String(o.customer&&o.customer.email||'').toLowerCase().slice(0,160),items:(o.items||[]).slice(0,30).map(i=>({name:String(i.name||'Item').slice(0,120),qty:Math.max(1,i.quantity||1)})),source:'store'}})}
 
 // A new influencer's id after the switch: 10 digits starting with 9 (GoAffPro ids are 8 digits), so every screen that keys on
 // the GoAffPro id keeps working.
-async function localId(){return transaction(async s=>{const m=await s.get('integrations',META);if(!isOn(m))fail('Not switched yet.',409);m.next_local=(m.next_local||9000000000)+1;await s.put('integrations',META,m);return String(m.next_local)})}
-// Influencers approved after the switch, in the Partners cache's shape.
-async function localAffiliates(){return(await transaction(s=>s.list('affiliates'))).filter(a=>a.local&&a.goaffpro_id&&(a.brand||'glow')==='glow').map(a=>({id:String(a.goaffpro_id),name:a.name,first_name:String(a.name||'').split(' ')[0],email:String(a.email||'').toLowerCase(),phone:a.phone||'',instagram:a.instagram||'',facebook:'',website:'',ref_code:a.slug,coupon:'',status:a.active?'approved':'blocked',created_at:a.joined||0,approved_at:a.joined||0,birthday:'',earned:0,paid:0,pending:0,orders:0,note:''}))}
+async function localId(){return transaction(async s=>{const m=await s.get('integrations',META)||{id:META};m.next_local=(m.next_local||9000000000)+1;await s.put('integrations',META,m);return String(m.next_local)})}
+// Influencers approved here (our own ids), in the Partners cache's shape.
+async function localAffiliates(){return(await transaction(s=>s.list('affiliates'))).filter(a=>isLocal(a)&&a.goaffpro_id).map(a=>({id:String(a.goaffpro_id),name:a.name,first_name:String(a.name||'').split(' ')[0],email:String(a.email||'').toLowerCase(),phone:a.phone||'',instagram:a.instagram||'',facebook:'',website:'',ref_code:a.slug,coupon:'',status:a.active?'approved':'blocked',created_at:a.joined||0,approved_at:a.joined||0,birthday:'',earned:0,paid:0,pending:0,orders:0,note:''}))}
 // The same orders in our GoAffPro copy's shape (dollars, GoAffPro field names), for the Influencer Admin and the book.
 async function archiveOrders(){return(await cacheOrders()).map(o=>({id:o.id,affiliate_id:o.affiliate_id,number:o.number,total:o.total/100,subtotal:o.subtotal/100,commission:o.commission/100,status:'approved',created:o.created,customer:{name:o.buyer},customer_email:o.email,is_paid:true,line_items:o.items.map(i=>({name:i.name,quantity:i.qty})),source:'store'}))}
+// The same people in our GoAffPro copy's shape, so the Influencer Admin and the book list them too.
+async function archiveAffiliates(){return(await localAffiliates()).map(a=>({id:a.id,name:a.name,first_name:a.first_name,email:a.email,phone:a.phone,instagram:a.instagram,ref_code:a.ref_code,status:a.status,created_at:a.created_at,approved_at:a.approved_at,signup_page:'glowglps.com'}))}
 async function status(){const m=await meta();if(!isOn(m))return{on:false};const o=await owed();const lines=await transaction(s=>s.list('glow_ledger'));
  return{on:true,cutover_at:m.cutover_at,by:m.by,opening_cents:m.opening_cents,opening_people:m.opening_people,reconciled_at:m.reconciled_at||null,owed_cents:[...o.values()].reduce((a,c)=>a+c,0),owed_people:[...o.values()].filter(c=>c>0).length,
   earned_since_cents:lines.filter(e=>e.kind!=='opening_balance').reduce((a,e)=>a+e.cents,0),orders_since:lines.filter(e=>e.kind==='commission_earned').length}}
-module.exports={localId,localAffiliates,on,meta,isOn,target,reconcileOrder,reconcile,start,payoutLines,owed,cacheOrders,archiveOrders,status,DEFAULT_BPS};
+module.exports={isLocal,isLocalId,archiveAffiliates,localId,localAffiliates,on,meta,isOn,target,reconcileOrder,reconcile,start,payoutLines,owed,cacheOrders,archiveOrders,status,DEFAULT_BPS};

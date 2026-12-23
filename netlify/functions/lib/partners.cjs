@@ -52,15 +52,22 @@ async function pullAll(){
 // After the switch to our own commission (glow-ledger.cjs, 10 Dec 2026): store orders counted in our ledger are added to the
 // GoAffPro picture, each influencer's "pending" becomes what our ledger owes, and if GoAffPro cannot be reached (or is turned
 // off) the affiliates and their history come from our GoAffPro copy, so the Partners app and dashboards keep working.
-async function withLedger(pull){const L=require('./glow-ledger.cjs');if(!await L.on())return pull();
- let data;try{data=await pull()}catch(e){const [aff,ord]=await transaction(async s=>[await s.list('ga_archive_affiliates'),await s.list('ga_archive_orders')]);if(!aff.length)throw e;
-  data={at:now(),affiliates:aff.filter(a=>['approved','pending'].includes(a.status)).map(cleanAffiliate),orders:ord.map(cleanOrder),traffic:{},errors:{sync:'GoAffPro is off or could not be reached. Showing our own copy and our own ledger.'}}}
- try{const have=new Set(data.affiliates.map(a=>a.id));for(const a of await L.localAffiliates())if(!have.has(a.id))data.affiliates.push(a); // approved after the switch
+// Before the switch only the affiliates approved here (our own ids) and their sales are added; GoAffPro's people are untouched.
+async function withLedger(pull){const L=require('./glow-ledger.cjs'),full=await L.on(),locals=await L.localAffiliates();if(!full&&!locals.length)return pull();
+ const isMine=new Set(locals.map(a=>a.id));
+ let data;try{data=await pull()}catch(e){const last=full?null:await transaction(s=>s.get('integrations',CACHE_KEY));
+  if(last)data={...last,affiliates:(last.affiliates||[]).filter(a=>!isMine.has(a.id)),orders:(last.orders||[]).filter(o=>o.source!=='store'),errors:{...(last.errors||{}),sync:'GoAffPro could not be reached just now. Showing the last copy for its affiliates; ours are up to date.'}};
+  else{const [aff,ord]=await transaction(async s=>[await s.list('ga_archive_affiliates'),await s.list('ga_archive_orders')]);if(!aff.length)throw e;
+  data={at:now(),affiliates:aff.filter(a=>['approved','pending'].includes(a.status)).map(cleanAffiliate),orders:ord.map(cleanOrder),traffic:{},errors:{sync:'GoAffPro is off or could not be reached. Showing our own copy and our own ledger.'}}}}
+ try{const have=new Set(data.affiliates.map(a=>a.id));for(const a of locals)if(!have.has(a.id))data.affiliates.push(a); // approved after the switch
   {const [clicks,affs]=await transaction(async s=>[await require('./growth.cjs').affClicks(s),await s.list('affiliates')]);const gidOf=new Map(affs.filter(a=>a.goaffpro_id).map(a=>[a.slug,String(a.goaffpro_id)]));data.traffic=data.traffic||{};
-   for(const [slug,c] of Object.entries(clicks)){const g=gidOf.get(slug);if(!g)continue;const t=data.traffic[g]||(data.traffic[g]={d30:0,d7:0});t.d30=Math.max(t.d30,c.d30);t.d7=Math.max(t.d7,c.d7)}} // our own clicks
+   for(const [slug,c] of Object.entries(clicks)){const g=gidOf.get(slug);if(!g||(!full&&!isMine.has(g)))continue;const t=data.traffic[g]||(data.traffic[g]={d30:0,d7:0});t.d30=Math.max(t.d30,c.d30);t.d7=Math.max(t.d7,c.d7)}} // our own clicks
   await L.reconcile();const mine=await L.cacheOrders(),owed=await L.owed();const seen=new Set(data.orders.map(o=>o.number));
-  data.orders=[...data.orders,...mine.filter(o=>!seen.has(o.number))];for(const a of data.affiliates){if(owed.has(a.id))a.pending=Math.max(0,owed.get(a.id));else a.pending=0}data.ledger=true}catch(e){data.errors={...(data.errors||{}),ledger:'Our commission ledger could not be added: '+String(e.message||e).slice(0,120)}}
+  data.orders=[...data.orders,...mine.filter(o=>!seen.has(o.number))];for(const a of data.affiliates){if(owed.has(a.id))a.pending=Math.max(0,owed.get(a.id));else if(full)a.pending=0}if(full)data.ledger=true}catch(e){data.errors={...(data.errors||{}),ledger:'Our commission ledger could not be added: '+String(e.message||e).slice(0,120)}}
  return data}
+// Someone just approved here: put them in the saved list now, so their app invite works without waiting on GoAffPro.
+async function noteLocal(gid){const a=(await require('./glow-ledger.cjs').localAffiliates()).find(x=>x.id===String(gid));if(!a)return;lastChange=Date.now();
+ await transaction(async s=>{const c=await s.get('integrations',CACHE_KEY)||{at:0,affiliates:[],orders:[],traffic:{},errors:{}};c.affiliates=[...(c.affiliates||[]).filter(x=>x.id!==a.id),a];await s.put('integrations',CACHE_KEY,c)})}
 async function refresh(force){
  const cached=await transaction(s=>s.get('integrations',CACHE_KEY));if(!force&&cached&&cached.at>now()-CACHE_FRESH)return cached;
  if(force&&refreshing)await refreshing.catch(()=>{}); // a pull started before a change (an approval) would miss it
@@ -245,7 +252,7 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  if(path==='/admin/partners/refresh'){const cache=await refresh(true);return transaction(s=>managerData(s,cache))}
  if(path==='/admin/partners/decide')return decide(body,actor);
  // Applications from our own form on glowglps.com/affiliate.html (3 Dec 2026). See affiliate-apply.cjs.
- if(path==='/admin/partners/application')return require('./affiliate-apply.cjs').decide(body,actor,{refresh,invite});
+ if(path==='/admin/partners/application')return require('./affiliate-apply.cjs').decide(body,actor,{noteLocal,invite});
  if(path==='/admin/partners/invite'){await refresh(false);const r=await transaction(s=>invite(s,body,actor));if(r.job)await emails.safeDispatch(r.job);delete r.job;return r}
  if(path==='/admin/partners/revoke'){const id=str(body.goaffpro_id,40);return transaction(async s=>{const r=await revoke(s,id);await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'turned off app login',goaffpro_id:id});return r})}
  // Wake up the quiet ones (6 Dec 2026): a starter kit or a we-miss-you email, at most every 14 days. See affiliate-nudge.cjs.
