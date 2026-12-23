@@ -103,7 +103,7 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
     return url.pathname==='/sitemap.xml'?send(200,seo.supplySitemap({view,host:shost}),'application/xml',{'Cache-Control':'no-cache'}):send(200,seo.supplyLlms({view,host:shost}),'text/plain; charset=utf-8',{'Cache-Control':'no-cache'})}
    if(/^\/store-next\/(supply\.js|supply-assets\/[\w.-]+)$/.test(url.pathname)){const f=path.join(ROOT,url.pathname);try{return send(200,await fs.readFile(f),TYPES[path.extname(f)]||'application/octet-stream')}catch{return send(404,'Not found')}}
    let page=(await fs.readFile(path.join(ROOT,'store-next/supply.html'))).toString(),status=200;
-   try{const view=await S.siteView(site),p=url.pathname.replace(/\/+$/,'')||'/',known=p==='/'||/^\/(cart|order)/.test(p)||(/^\/warehouse\/([a-z-]+)$/.test(p)&&view.regions.some(r=>seo.HUBS[r.id]&&'/warehouse/'+seo.HUBS[r.id].slug===p));page=seo.supplyPage(page,{view,host:shost,path:p});if(!known)status=404}catch(e){console.error('Supplier SEO page failed.',{message:String(e&&e.message||e).slice(0,160)})}
+   try{const view=await S.siteView(site),p=url.pathname;page=seo.supplyPage(page,{view,host:shost,path:p});if(!seo.supplyKnown(view,p))status=404}catch(e){console.error('Supplier SEO page failed.',{message:String(e&&e.message||e).slice(0,160)})}
    return send(status,page,'text/html; charset=utf-8',{'Cache-Control':'no-cache'})}}
   if(ZADER_HOSTS.has(host)){
    if(host==='www.zaderhealth.com')return send(301,'',undefined,{Location:'https://zaderhealth.com'+url.pathname+url.search});
