@@ -55,10 +55,11 @@ async function pullAll(){
 // Before the switch only the affiliates approved here (our own ids) and their sales are added; GoAffPro's people are untouched.
 async function withLedger(pull){const L=require('./glow-ledger.cjs'),full=await L.on(),locals=await L.localAffiliates();if(!full&&!locals.length)return pull();
  const isMine=new Set(locals.map(a=>a.id));
- let data;try{data=await pull()}catch(e){const last=full?null:await transaction(s=>s.get('integrations',CACHE_KEY));
+ let data;try{if(full)throw Object.assign(new Error('GoAffPro is not used any more.'),{status:502});data=await pull()}catch(e){const last=full?null:await transaction(s=>s.get('integrations',CACHE_KEY));
   if(last)data={...last,affiliates:(last.affiliates||[]).filter(a=>!isMine.has(a.id)),orders:(last.orders||[]).filter(o=>o.source!=='store'),errors:{...(last.errors||{}),sync:'GoAffPro could not be reached just now. Showing the last copy for its affiliates; ours are up to date.'}};
   else{const [aff,ord]=await transaction(async s=>[await s.list('ga_archive_affiliates'),await s.list('ga_archive_orders')]);if(!aff.length)throw e;
-  data={at:now(),affiliates:aff.filter(a=>['approved','pending'].includes(a.status)).map(cleanAffiliate),orders:ord.map(cleanOrder),traffic:{},errors:{sync:'GoAffPro is off or could not be reached. Showing our own copy and our own ledger.'}}}}
+  data={at:now(),affiliates:aff.filter(a=>['approved','pending'].includes(a.status)).map(cleanAffiliate),orders:ord.map(cleanOrder),traffic:{},errors:{}}}} // after the switch GoAffPro is never asked: its history comes from our copy
+ {const who=await transaction(s=>L.contacts(s));for(const a of data.affiliates)if(!a.email&&who.has(a.id))a.email=who.get(a.id)} // GoAffPro stopped sending emails (Dec 2026)
  try{const have=new Set(data.affiliates.map(a=>a.id));for(const a of locals)if(!have.has(a.id))data.affiliates.push(a); // approved after the switch
   {const [clicks,affs]=await transaction(async s=>[await require('./growth.cjs').affClicks(s),await s.list('affiliates')]);const gidOf=new Map(affs.filter(a=>a.goaffpro_id).map(a=>[a.slug,String(a.goaffpro_id)]));data.traffic=data.traffic||{};
    for(const [slug,c] of Object.entries(clicks)){const g=gidOf.get(slug);if(!g||(!full&&!isMine.has(g)))continue;const t=data.traffic[g]||(data.traffic[g]={d30:0,d7:0});t.d30=Math.max(t.d30,c.d30);t.d7=Math.max(t.d7,c.d7)}} // our own clicks
@@ -108,7 +109,7 @@ async function managerData(s,cache){
  const counts={};for(const r of rows)counts[r.tier.key]=(counts[r.tier.key]||0)+1;
  const program={affiliates:rows.length,selling_30:rows.filter(r=>r.sales_30>0).length,sales_month:rows.reduce((n,r)=>n+r.sales_month,0),sales_month_cents:rows.reduce((n,r)=>n+r.sales_month_cents,0),commission_month_cents:rows.reduce((n,r)=>n+((byAff.get(r.goaffpro_id)||[]).filter(o=>nyMonth(o.created)===month).reduce((m,o)=>m+o.commission,0)),0),clicks_30:rows.reduce((n,r)=>n+r.clicks_30,0)};
  const applications=require('./affiliate-apply.cjs').listFor(await s.list('partner_applications'));
- return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,applications,messages}}
+ return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,applications,messages,ledger:!!cache.ledger}}
 
 async function decide(body,actor){const id=str(body.goaffpro_id,40),decision=body.decision;if(!/^\d{1,20}$/.test(id))fail('Which sign-up?');if(!['approved','rejected'].includes(decision))fail('Choose approve or decline.');
  const cache=await refresh(false),a=(cache.affiliates||[]).find(x=>x.id===id);if(!a)fail('That sign-up is not in the list. Refresh and try again.',404);if(a.status!=='pending')fail(a.name+' is already '+a.status+' in GoAffPro.',409);
@@ -141,7 +142,8 @@ async function current(s,h,optional){const raw=(h.cookie||'').split(';').map(x=>
 async function limit(s,key,max=8){const id=hash('partner-limit:'+key),r=await s.get('partner_limits',id),x=r&&r.until>now()?r:{count:0,until:now()+900};if(x.count>=max)fail('Too many tries. Wait 15 minutes and try again.',429);x.count++;await s.put('partner_limits',id,x)}
 function setupUrl(a,token){return (progOf(a)==='zader'?(process.env.STORE_LOCAL&&origins()||'https://zaderhealth.com'):(emails.configuration().origin||origins()||'https://glowglps.com'))+'/store-next/partners.html#setup='+a.id+'.'+token}
 async function invite(s,body,actor){const id=str(body.goaffpro_id,40);if(!/^\d{1,20}$/.test(id))fail('Which affiliate?');const cache=await s.get('integrations',CACHE_KEY);const g=cache&&(cache.affiliates||[]).find(x=>x.id===id);
- if(!g)fail('That affiliate is not in the GoAffPro list. Refresh and try again.',404);if(g.status!=='approved')fail('Approve '+g.name+' in GoAffPro first.',409);if(!g.email)fail(g.name+' has no email in GoAffPro.',409);
+ if(g&&!g.email)g.email=(await require('./glow-ledger.cjs').contacts(s)).get(id)||'';
+ if(!g)fail('That affiliate is not in the list. Refresh and try again.',404);if(g.status!=='approved')fail('Approve '+g.name+' in GoAffPro first.',409);if(!g.email)fail(g.name+' has no email saved. Add it in Management → Customers → Affiliates.',409);
  const owner=await s.get('partner_emails',hash(g.email));if(owner&&owner.gid!==id)fail('Another affiliate already uses '+g.email+'.',409);
  const a=(await s.get('partner_accounts',id))||{id,verified:false,auth_version:0,passkeys:[],created:now()};const token=crypto.randomBytes(24).toString('base64url');
  if(a.email&&a.email!==g.email){const old=await s.get('partner_emails',hash(a.email));if(old&&old.gid===id)await s.remove('partner_emails',hash(a.email))}

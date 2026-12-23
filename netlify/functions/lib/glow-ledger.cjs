@@ -34,9 +34,9 @@ async function on(){try{return isOn(await meta())}catch{return false}}
 function target(o,a,m){
  const gid=String(o.goaffpro_affiliate_id||a&&a.goaffpro_id||'');
  if((!isOn(m)&&!isLocal(a))||!gid||brandOf(o)!=='glow'||o.commission_provider==='native'||o.is_test!==false)return{gid,cents:0};
- if(!o.paid||(!isLocal(a)&&o.paid<m.cutover_at)||o.goaffpro_status==='synced')return{gid,cents:0};
+ if(!o.paid||(!isLocal(a)&&!o.ledger_carry&&o.paid<m.cutover_at)||o.goaffpro_status==='synced')return{gid,cents:0};
  if(!['paid','shipped'].includes(o.status)||o.balance_due_cents||o.refund_due_cents)return{gid,cents:0};
- const buyer=String(o.customer&&o.customer.email||'').trim().toLowerCase();if(a&&a.email&&buyer&&buyer===String(a.email).trim().toLowerCase())return{gid,cents:0};
+ const buyer=String(o.customer&&o.customer.email||'').trim().toLowerCase();if(a&&a.email&&!a.self_commission&&buyer&&buyer===String(a.email).trim().toLowerCase())return{gid,cents:0};
  const bps=Number.isSafeInteger(o.commission_bps)?o.commission_bps:Number.isSafeInteger(a&&a.commission_bps)?a.commission_bps:DEFAULT_BPS;
  return{gid,cents:Math.max(0,Math.floor(Math.max(0,(o.subtotal||0)-(o.discount||0))*bps/10000))}}
 
@@ -53,18 +53,38 @@ async function reconcileOrder(s,o,m){
 async function reconcile(){const m=await meta(),full=isOn(m);
  const [mine,had]=await transaction(async s=>[new Set((await s.list('affiliates')).filter(isLocal).map(a=>a.slug)),new Set((await s.list('glow_ledger_orders')).map(r=>r.order_id))]);if(!full&&!mine.size&&!had.size)return{on:false};
  const orders=await transaction(s=>s.list('orders'));let n=0;
- for(const o of orders)if(brandOf(o)==='glow'&&((full&&(o.affiliate||o.goaffpro_affiliate_id)&&(o.paid||0)>=m.cutover_at)||mine.has(o.affiliate)||had.has(o.id))){await transaction(s=>reconcileOrder(s,o,m));n++}
+ for(const o of orders)if(brandOf(o)==='glow'&&((full&&(o.affiliate||o.goaffpro_affiliate_id)&&((o.paid||0)>=m.cutover_at||o.ledger_carry))||mine.has(o.affiliate)||had.has(o.id))){await transaction(s=>reconcileOrder(s,o,m));n++}
  if(full)await transaction(async s=>{const x=await s.get('integrations',META);if(x){x.reconciled_at=now();await s.put('integrations',META,x)}});return{on:full,checked:n}}
 
+// Heather: Tiffany Blount earns commission on her own orders too. Everyone else's own orders earn nothing.
+const OWN_ORDERS_EARN=new Set(['tiffany-blount']);
+// Every affiliate email we hold ourselves: their own record, then their app login, then their application, then GoAffPro's copy.
+async function contacts(s){const out=new Map(),add=(gid,e)=>{const k=String(gid||''),v=String(e||'').trim().toLowerCase();if(k&&v.includes('@')&&!out.has(k))out.set(k,v)};
+ for(const a of await s.list('affiliates'))if((a.brand||'glow')==='glow'&&a.provider!=='native')add(a.goaffpro_id,a.email);
+ for(const a of await s.list('partner_accounts'))if(a.program!=='zader')add(a.id,a.email);
+ for(const a of await s.list('partner_applications'))if(a.status==='approved')add(a.goaffpro_id,a.email);
+ for(const a of await s.list('ga_archive_affiliates'))add(a.id,a.email);
+ return out}
 // The switch. Owner only, once. Needs a GoAffPro copy from the last hour so the opening balances are today's.
 async function start(by){
  const m=await meta();if(isOn(m))fail('Commission is already counted here (switched '+new Date(m.cutover_at*1000).toLocaleDateString('en-US')+').',409);
  const arch=await transaction(s=>s.get('integrations','goaffpro_archive'));
  if(!arch||!arch.finished_at||arch.finished_at<now()-3600)fail('Refresh from GoAffPro first, so the starting balances are from the last hour.',409);
- if(arch.errors&&arch.errors.payments_pending)fail('The last copy could not read what GoAffPro owes. Refresh from GoAffPro and try again.',409);
- const pending=await transaction(s=>s.list('ga_archive_payments_pending'));
- const t=now();const opening=pending.map(p=>({gid:String(p.affiliate_id),name:String(p.name||'').slice(0,120),cents:cents(p.amount!=null?p.amount:p.pending)})).filter(x=>x.gid&&x.cents>0);
+ // GoAffPro stopped answering its "what is owed" list (Dec 2026), but each affiliate's own profile still carries the same
+ // balance (total_amount_pending). Use that when the list is missing; never an old copy of the list.
+ const noList=!!(arch.errors&&arch.errors.payments_pending);
+ if(noList&&arch.errors.affiliates||arch.errors&&arch.errors.orders)fail('The last copy could not read what GoAffPro owes. Refresh from GoAffPro and try again.',409);
+ const profiles=await transaction(s=>s.list('ga_archive_affiliates'));
+ if(noList&&(!profiles.length||!profiles.every(a=>a.total_amount_pending!=null)))fail('GoAffPro did not give every affiliate’s balance. Refresh from GoAffPro and try again.',409);
+ const pending=noList?profiles.map(a=>({affiliate_id:a.id,name:a.name,amount:a.total_amount_pending})):await transaction(s=>s.list('ga_archive_payments_pending'));
+ const inGa=new Set((await transaction(s=>s.list('ga_archive_orders'))).map(o=>String(o.number)));
+ const t=now();const opening=pending.map(p=>({gid:String(p.affiliate_id),name:String(p.name||'').slice(0,120),cents:cents(p.amount!=null?p.amount:p.pending)})).filter(x=>x.gid&&x.cents>=5); // a stray cent is GoAffPro's rounding, not money owed
  await transaction(async s=>{if(isOn(await meta(s)))fail('Already switched.',409);const was=await meta(s);
+  // Sales GoAffPro never got (its key was refusing) would otherwise be lost: they earn here. Self-purchases stay at nothing.
+  for(const o of await s.list('orders'))if(brandOf(o)==='glow'&&o.is_test===false&&o.paid&&o.paid<t&&['paid','shipped'].includes(o.status)&&o.affiliate&&o.commission_provider!=='native'&&['failed','queued','sending'].includes(o.goaffpro_status)&&!inGa.has(String(o.id))&&!/^Self-purchase/.test(String(o.goaffpro_message||''))){o.ledger_carry=true;await s.put('orders',o.id,o)}
+  // Keep everyone's email on our own record: payouts, app invites and the self-purchase check need it once GoAffPro is gone.
+  const who=await contacts(s);for(const a of await s.list('affiliates')){if((a.brand||'glow')!=='glow'||a.provider==='native'||!a.goaffpro_id)continue;const email=who.get(String(a.goaffpro_id)),own=OWN_ORDERS_EARN.has(a.slug);
+   if((email&&!a.email)||(own&&!a.self_commission))await s.put('affiliates',a.slug,{...a,...(a.email||!email?{}:{email}),...(own?{self_commission:true}:{})})}
   for(const x of opening){const id='open:'+x.gid;if(!await s.get('glow_ledger',id))await s.put('glow_ledger',id,{id,gid:x.gid,kind:'opening_balance',cents:x.cents,created:t,note:'Owed by GoAffPro on '+new Date(t*1000).toISOString().slice(0,10)+' ('+x.name+')'})}
   await s.put('integrations',META,{...(was&&was.next_local?{next_local:was.next_local}:{}),id:META,cutover_at:t,by:String(by||'Owner').slice(0,80),opening_cents:opening.reduce((a,x)=>a+x.cents,0),opening_people:opening.length,archive_at:arch.finished_at})});
  await reconcile();return status()}
@@ -95,4 +115,4 @@ async function archiveAffiliates(){return(await localAffiliates()).map(a=>({id:a
 async function status(){const m=await meta();if(!isOn(m))return{on:false};const o=await owed();const lines=await transaction(s=>s.list('glow_ledger'));
  return{on:true,cutover_at:m.cutover_at,by:m.by,opening_cents:m.opening_cents,opening_people:m.opening_people,reconciled_at:m.reconciled_at||null,owed_cents:[...o.values()].reduce((a,c)=>a+c,0),owed_people:[...o.values()].filter(c=>c>0).length,
   earned_since_cents:lines.filter(e=>e.kind!=='opening_balance').reduce((a,e)=>a+e.cents,0),orders_since:lines.filter(e=>e.kind==='commission_earned').length}}
-module.exports={isLocal,isLocalId,archiveAffiliates,localId,localAffiliates,on,meta,isOn,target,reconcileOrder,reconcile,start,payoutLines,owed,cacheOrders,archiveOrders,status,DEFAULT_BPS};
+module.exports={contacts,isLocal,isLocalId,archiveAffiliates,localId,localAffiliates,on,meta,isOn,target,reconcileOrder,reconcile,start,payoutLines,owed,cacheOrders,archiveOrders,status,DEFAULT_BPS};

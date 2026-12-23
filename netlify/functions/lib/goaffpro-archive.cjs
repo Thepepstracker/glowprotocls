@@ -61,6 +61,7 @@ async function saveRows(section,rows){
 
 let running=null;
 async function pull(by){
+ if(await require('./glow-ledger.cjs').on())fail('Commission is counted here now, so GoAffPro is not read any more. The last copy is kept.',409); // a closed account must never overwrite our copy
  const meta={id:KEY,started_at:now(),finished_at:null,by:String(by||'Owner').slice(0,80),counts:{},errors:{}};
  await transaction(s=>s.put('integrations',KEY,{...(meta),running:true}));
  for(const [name,fn] of SECTIONS){try{const rows=await fn();await saveRows(name,rows);meta.counts[name]=rows.length}catch(e){meta.errors[name]=String(e&&e.message||e).slice(0,200)}}
@@ -126,7 +127,7 @@ async function download(){const out={exported_at:now(),note:'Copy of the Glow La
 async function adminRoute(path,method,who,isOwner){
  if(!isOwner)fail('Only the owner can copy or download the GoAffPro archive.',403);
  if(path==='/admin/partners/goaffpro-archive'&&method==='GET')return view();
- if(path==='/admin/partners/goaffpro-archive/run'&&method==='POST')return{...start(who),...(await view())};
+ if(path==='/admin/partners/goaffpro-archive/run'&&method==='POST')return{...(await require('./glow-ledger.cjs').on()?{started:false,running:false}:start(who)),...(await view())};
  if(path==='/admin/partners/goaffpro-archive/download'&&method==='GET')return download();
  fail('Endpoint not found.',404)}
 module.exports={adminRoute,book,summarize,_pull:pull,_setGa:f=>{gaHook=f}};

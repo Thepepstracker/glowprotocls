@@ -76,7 +76,7 @@ async function load(t=now()){const u=await unpaid();const cache=await require('.
   return{u:{...u,tx:(u.tx||[]).filter(x=>!taken.has(x.tx_id))},cache,orders:await (s.listLite?s.listLite('orders'):s.list('orders')),prefs:Object.fromEntries((await s.list('aff_payout_prefs')).map(p=>[p.id,p])),preview:Object.fromEntries((await s.list('influencers')).filter(r=>r.preview_until).map(r=>[r.id,{from:r.preview_from||0,until:r.preview_until}])),history,t}})}
 
 // ---- Pay out (the 1st of each month, or Run now) ----
-async function pointsTo(s,email,name,pts,key,note){const accounts=require('./customer-accounts.cjs');let addr;try{addr=accounts.email(email)}catch{fail('No email for this affiliate in GoAffPro.',409)}
+async function pointsTo(s,email,name,pts,key,note){const accounts=require('./customer-accounts.cjs');let addr;try{addr=accounts.email(email)}catch{fail('No email saved for this affiliate.',409)}
  const id=accounts.hash(addr);if(!await s.get('customers',id))await s.put('customers',id,{id,email:addr,name:String(name||'').slice(0,150),created:now(),verified:false,auth_version:0,password:null,created_for:'affiliate payout'});
  // Not counted toward Glow levels: it is commission, not shopping.
  const wallet=await s.get('rewards_wallets',id)||{customer_id:id,balance:0,reserved:0};const eventId=id+':'+key;if(await s.get('rewards_ledger',eventId))return{id,already:true};
@@ -93,7 +93,7 @@ async function run({t=now(),force=false,by='autopilot'}={}){
  for(const r of list){const id=month+':'+r.gid+(r.preview?':p':'');const have=await transaction(s=>s.get('aff_payouts',id));if(have&&have.status!=='failed')continue;
   const rec={id,month,gid:r.gid,name:r.name,email:r.email,due_cents:r.due_cents,tx_ids:r.tx_ids,method:r.method,via:r.via,handle:r.handle,points:r.method==='points'?r.points:0,points_value_cents:r.method==='points'?r.points_value_cents:0,created:now(),by,status:'working'};
   await transaction(s=>s.put('aff_payouts',id,rec));
-  try{if(r.method==='points'){if(!r.email)throw new Error('No email for this affiliate in GoAffPro.');
+  try{if(r.method==='points'){if(!r.email)throw new Error('No email saved for this affiliate. Add it in Management → Customers → Affiliates.');
     await transaction(s=>pointsTo(s,r.email,r.name,r.points,'aff-payout:'+month+':'+r.gid+(r.preview?':p':''),'Affiliate payout '+month+': '+money(r.due_cents)+(r.preview?' preview-month':'')+' commission paid as points (25% more)'));
     rec.status='points_added';rec.points_at=now();
     try{rec.goaffpro_payment=await tellGoAffPro(rec,'Glow Points',rec.points+' points ('+money(rec.points_value_cents)+' to spend) on '+r.email);rec.goaffpro_at=now()}catch(err){rec.goaffpro_error=String(err.message).slice(0,160)}}

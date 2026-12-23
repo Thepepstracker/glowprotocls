@@ -45,3 +45,9 @@ test('our own clicks: a visit on an influencer shop link counts for them, other 
 test('after the switch, Approve makes the influencer here (our own id), not in GoAffPro',async()=>{const id=await L.localId();assert.match(id,/^9\d{9}$/);
  await transaction(s=>s.put('affiliates','new-gal',{slug:'new-gal',name:'New Gal',email:'new@x.test',goaffpro_id:id,local:true,active:1,brand:'glow',commission_bps:1500}));
  const la=await L.localAffiliates();assert.equal(la[0].id,id);assert.equal(la[0].email,'new@x.test')});
+
+test('after the switch GoAffPro is never read again: lists, copies and refreshes use what we kept',async()=>{
+ const Pt=require('../../netlify/functions/lib/partners.cjs');Pt._setFetch(async p=>{throw new Error('GoAffPro must not be read: '+p)});const n=calls.length;
+ const d=await Pt.refresh(true);assert.ok(d.affiliates.some(a=>a.name==='Carla Peace'));assert.deepEqual(d.errors,{});assert.equal(d.ledger,true);
+ await assert.rejects(A._pull('Owner'),/not read any more/);const r=await call('/admin/influencer-admin/refresh',{},owner);assert.equal(r.body.started,false);assert.equal(calls.length,n);
+ assert.equal((await call('/admin/data',null,owner)).body.own_commission,true)});

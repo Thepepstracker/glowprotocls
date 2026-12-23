@@ -21,7 +21,7 @@ const payDetails=v=>{if(!v)return'';if(typeof v==='string')return v.slice(0,120)
 
 async function view({isOwner=true}={}){
  const meta=await transaction(s=>s.get('integrations','goaffpro_archive'));
- let refreshing=false;if(!meta||!meta.finished_at||meta.finished_at<now()-STALE){try{const r=await archive.adminRoute('/admin/partners/goaffpro-archive/run','POST','Auto refresh',true);refreshing=!!r.running}catch{}}
+ let refreshing=false;if(!await require('./glow-ledger.cjs').on()&&(!meta||!meta.finished_at||meta.finished_at<now()-STALE)){try{const r=await archive.adminRoute('/admin/partners/goaffpro-archive/run','POST','Auto refresh',true);refreshing=!!r.running}catch{}}
  if(!meta||!meta.finished_at)return{ready:false,refreshing};
  const L=k=>transaction(s=>s.list('ga_archive_'+k));
  const [aff,orders,pending,payments,coupons,rewards,misc,cache]=await Promise.all([L('affiliates'),L('orders'),L('payments_pending'),L('payments'),L('coupons'),L('rewards'),L('misc'),transaction(s=>s.get('integrations','goaffpro_partners'))]);
