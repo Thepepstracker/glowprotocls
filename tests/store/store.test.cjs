@@ -48,7 +48,7 @@ test('storefront imports preserve edits, avoid slug collisions and retain attrib
   const second=(await admin('/admin/goaffpro/storefronts',{offset:100})).body;assert.equal(second.imported.created,0);assert.equal(second.imported.existing,4);
   const stored=(await admin('/admin/data')).body.affiliates.find(a=>a.slug===jane.slug);assert.equal(stored.name,'Jane’s Custom Name');assert.equal(stored.bio,'My introduction');assert.equal(stored.active,0);assert.equal(stored.commission_bps,1000);
   await assert.rejects(call('/storefronts/'+jane.slug),e=>e.status===404);await assert.rejects(admin('/admin/affiliate',{...jane,slug:'duplicate-jane'}),e=>e.status===409);
-  const publicProfile=(await call('/storefronts/'+other.slug)).body;assert.deepEqual(Object.keys(publicProfile),['slug','name','bio','photo_url']);assert.equal((await call('/catalog')).body.affiliates,undefined);
+  const publicProfile=(await call('/storefronts/'+other.slug)).body;assert.deepEqual(Object.keys(publicProfile),['slug','name','bio','saying','photo_url']);assert.equal((await call('/catalog')).body.affiliates,undefined);
   const placed=await order({affiliate:other.slug});assert.equal(placed.order.affiliate,other.slug);assert.equal(placed.order.goaffpro_affiliate_id,undefined);assert.equal((await transaction(st=>st.get('orders',placed.order.id))).goaffpro_affiliate_id,'202');
  }finally{global.fetch=originalFetch;if(oldKey===undefined)delete process.env.GOAFFPRO_ACCESS_TOKEN;else process.env.GOAFFPRO_ACCESS_TOKEN=oldKey}
 });
@@ -136,7 +136,7 @@ test('logout revokes the saved admin session',async()=>{await admin('/admin/logo
 test('legacy referral codes resolve unique active storefronts without exposing IDs',async()=>{
  await transaction(async s=>{await s.put('affiliates','referral-test',{slug:'referral-test',name:'Referral Test',bio:'Welcome',goaffpro_id:'999',goaffpro_ref_code:'MixedCaseRef',commission_bps:1500,active:1})});
  const profile=(await call('/referrals/MixedCaseRef')).body;
- assert.deepEqual(Object.keys(profile),['slug','name','bio','photo_url']);assert.equal(profile.slug,'referral-test');
+ assert.deepEqual(Object.keys(profile),['slug','name','bio','saying','photo_url']);assert.equal(profile.slug,'referral-test');
  assert.equal((await call('/quote',{items:[{id:1,quantity:1}],affiliate:profile.slug})).body.affiliate,'referral-test');
  for(const code of ['mixedcaseref','MIXEDCASEREF','Mixedcaseref'])assert.equal((await call('/referrals/'+code)).body.slug,'referral-test','a different capitalisation still finds the one matching storefront');
  for(const code of ['unknown','%20','%E0%A4%A','mixedcaseref2'])await assert.rejects(call('/referrals/'+code),e=>e.status===404);

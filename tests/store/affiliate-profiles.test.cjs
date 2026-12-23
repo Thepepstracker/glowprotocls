@@ -1,0 +1,25 @@
+'use strict';
+// Storefront photo + favorite saying (23 Dec 2026): private page saves it, shoppers see it, one press asks everyone by email.
+const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'prof-'));
+Object.assign(process.env,{STORE_LOCAL:'1',STORE_SQLITE_PATH:path.join(tmp,'db.sqlite'),STORE_ADMIN_PASSWORD:'fixture-owner-password',STORE_SESSION_SECRET:'fixture-profiles-session-secret-long-enough',STORE_ORIGIN:'https://glowglps.com',STORE_EMAIL_ENABLED:'1',STORE_EMAIL_FROM:'team@example.com',RESEND_API_KEY:'fixture-only'});
+const {transaction}=require('../../netlify/functions/lib/store-db.cjs'),{handle}=require('../../netlify/functions/lib/store-core.cjs'),emails=require('../../netlify/functions/lib/store-email.cjs'),P=require('../../netlify/functions/lib/affiliate-profiles.cjs');
+after(()=>fs.rmSync(tmp,{recursive:true,force:true}));const sent=[];global.fetch=async(u,o)=>{sent.push(JSON.parse(o.body));return{ok:true,status:200,json:async()=>({id:'x'+sent.length})}};
+const call=(p,b,x={})=>handle({path:p,method:b?'POST':'GET',headers:{'x-store-request':'1',host:'glowglps.com',...x},body:b||{}}).catch(e=>({status:e.status||500,headers:{},body:{error:e.message}}));let owner;
+test('setup',async()=>{await transaction(async s=>{await require('../../tools/store/seed-data.cjs').seed(s);for(const a of await s.list('affiliates'))await s.remove('affiliates',a.slug);
+ const put=(slug,name,id,email,x={})=>s.put('affiliates',slug,{slug,name,bio:'',goaffpro_id:id,commission_bps:1500,active:1,...(email?{email}:{}),...x});
+ await put('ann-a','Ann A','1','ann@x.test');await put('bea-b','Bea B','2','');await put('cat-c','Cat C','3','cat@x.test');await put('dee-d','Dee D','4','dee@x.test',{saying:'Shine on.'});await put('off-o','Off O','5','off@x.test',{active:0});
+ await s.put('affiliate_photos','dee-d',{data:'eA==',mime:'image/jpeg'});await s.put('integrations','goaffpro_partners',{at:1,affiliates:[{id:'3',status:'blocked'}]})});
+ owner={cookie:(await call('/admin/login',{password:'fixture-owner-password'})).headers['Set-Cookie'].split(';')[0]}});
+test('sayings are one clean line: no links, handles or phone numbers',()=>{assert.equal(P.cleanSaying('  “Glow from\nwithin.” '),'Glow from within.');assert.equal(P.cleanSaying('You’ve got 24 hours. Use them!'),'You’ve got 24 hours. Use them!');
+ for(const b of ['go to https://x.co','buy at mysite.com','DM @ann','call 404-555-0123','x'.repeat(161)])assert.throws(()=>P.cleanSaying(b))});
+test('only the owner side can see or send; nothing goes out without confirming',async()=>{assert.notEqual((await call('/admin/partners/profiles')).status,200);assert.equal((await call('/admin/partners/profiles/send',{},owner)).status,400);
+ const r=(await call('/admin/partners/profiles',null,owner)).body.rows;assert.deepEqual(r.map(x=>[x.slug,x.why]),[['ann-a',''],['bea-b','no_email'],['cat-c','blocked'],['dee-d','done']]);assert.equal(sent.length,0)});
+let link;
+test('one press: the right person, their storefront and private link; not twice in a week',async()=>{const r=await call('/admin/partners/profiles/send',{confirm:'SEND'},owner);assert.deepEqual(r.body.names,['Ann A']);await emails.dispatchPending(10);assert.equal(sent.length,1);
+ assert.deepEqual(sent[0].to,['ann@x.test']);assert.match(sent[0].text,/https:\/\/glowglps\.com\/store-next\/ann-a/);assert.match(sent[0].text,/favorite positive saying/);link=sent[0].text.match(/\/store-next\/profile\/ann-a#([A-Za-z0-9_-]{43})/)[1];
+ assert.equal((await call('/admin/partners/profiles/send',{confirm:'SEND'},owner)).body.queued,0)});
+test('the private page saves the saying; shoppers see it; a wrong link cannot',async()=>{assert.equal((await call('/affiliate-profile/ann-a/saying',{saying:'Hi'},{'x-profile-token':'nope'})).status,403);
+ assert.equal((await call('/affiliate-profile/ann-a/saying',{saying:'You are never too old to glow.'},{'x-profile-token':link})).status,200);assert.equal((await call('/storefronts/ann-a')).body.saying,'You are never too old to glow.');assert.equal((await call('/affiliate-profile/ann-a',null,{'x-profile-token':link})).body.saying,'You are never too old to glow.');
+ assert.equal((await call('/affiliate-profile/bea-b/saying',{saying:'Hi'},{'x-profile-token':link})).status,403,'one person’s link never edits another')});
+test('staff can fix or clear a saying; other edits keep it',async()=>{const save=b=>call('/admin/affiliate',{slug:'ann-a',name:'Ann A',goaffpro_id:'1',commission_bps:1500,active:1,...b},owner);await save({});assert.equal((await call('/storefronts/ann-a')).body.saying,'You are never too old to glow.');await save({saying:''});assert.equal((await call('/storefronts/ann-a')).body.saying,'')});
