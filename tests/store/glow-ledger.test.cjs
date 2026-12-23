@@ -11,7 +11,8 @@ const H={'x-store-request':'1',host:'127.0.0.1:8787'},call=(p,b,cookie)=>handle(
 const calls=[];const GA=async p=>{calls.push(p);const [b,q]=p.split('?');const u=new URLSearchParams(q||'');const first=!Number(u.get('offset'));
  if(b==='/admin/affiliates')return{affiliates:first&&(!u.get('status')||u.get('status')==='approved')?[{id:1,name:'Carla Peace',email:'carla@x.test',status:'approved',payment_method:'paypal'},{id:2,name:'Tiff B',email:'tiff@x.test',status:'approved'}]:[]};
  if(b==='/admin/payments/pending')return{affiliates:[{affiliate_id:1,name:'Carla Peace',amount:98.5575},{affiliate_id:2,name:'Tiff B',amount:379.2955}]};
- if(b==='/admin/orders')return{orders:[]};return{}};
+ if(b==='/admin/orders')return{orders:Number(u.get('since_id'))?[]:[{id:1,affiliate_id:1,number:'GLP-G1',total:'700',subtotal:'657.05',commission:'98.5575',status:'approved',created:'2026-12-05T12:00:00Z'},{id:2,affiliate_id:2,number:'GLP-G2',total:'9',subtotal:'9',commission:'500',status:'approved',created:'2026-12-01T12:00:00Z'}]};
+ if(b==='/admin/rewards')return{rewards:first?[{id:9,affiliate_id:2,amount:'379.2955',status:'approved',created_at:'2026-12-10T00:00:00Z'},{id:8,affiliate_id:2,amount:'77',status:'rejected',created_at:'2026-12-11T00:00:00Z'}]:[]};return{}};
 A._setGa(GA);P._setGa(async p=>{throw new Error('GoAffPro must not be called after the switch: '+p)});
 const T=Math.floor(Date.now()/1000);
 const order=(id,x)=>({id,brand:'glow',is_test:false,status:'paid',paid:T+5,created:T+5,subtotal:20000,discount:2000,shipping:0,tax:0,total:18000,affiliate:'carla-peace',goaffpro_affiliate_id:'1',customer:{name:'Pat Buyer',email:'pat@x.test'},items:[{id:1,name:'KPV · 10 mg',quantity:2,amount:20000,price:10000}],...x});

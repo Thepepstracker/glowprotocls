@@ -1,6 +1,6 @@
 'use strict';
 // Affiliate payouts + wake up the quiet ones (Jonah, 6 Dec 2026). Under $150 → Glow Points; $150+ → the affiliate picks
-// points (25% more) or cash by Zelle/Venmo/Cash App; monthly on the 1st; only paid + delivered orders count; cash is sent by
+// points (1.5 times) or cash by Zelle/Venmo/Cash App; monthly on the 17th; only paid + delivered orders count; cash is sent by
 // Jonah and GoAffPro is told only when he marks it sent; nothing is ever paid twice.
 const {test,after}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'aff-pay-'));
@@ -33,25 +33,25 @@ test('setup',async()=>{await transaction(async s=>{await require('../../tools/st
 test('only paid + delivered commission pays now; the rest waits with a reason',async()=>{
  const x=await transaction(async s=>({orders:await s.list('orders')}));const tx=TX.map(t=>({tx_id:t.tx_id,gid:String(t.affiliate_id),cents:Math.round(t.amount*100),event:t.event_type,entity:t.entity_type,entity_id:String(t.entity_id),number:'',created:Math.floor(Date.parse(t.created_at)/1000)}));
  const plan=P.plan({tx,cache:{affiliates:AFF,orders:GO},orders:x.orders,prefs:{}});const carla=plan.find(r=>r.gid==='11'),tiff=plan.find(r=>r.gid==='22');
- assert.equal(carla.due_cents,9000,'delivered only');assert.equal(carla.waiting_cents,2500,'on its way + canceled wait');assert.equal(carla.cash_ok,false);assert.equal(carla.method,'points');assert.equal(carla.points,2250,'$90 × 25');assert.equal(carla.points_value_cents,11250,'$112.50 to spend');
+ assert.equal(carla.due_cents,9000,'delivered only');assert.equal(carla.waiting_cents,2500,'on its way + canceled wait');assert.equal(carla.cash_ok,false);assert.equal(carla.method,'points');assert.equal(carla.points,2700,'$90 × 30');assert.equal(carla.points_value_cents,13500,'$135 to spend');
  assert.equal(tiff.due_cents,21000,'delivered + the old WooCommerce-era sale');assert.equal(tiff.cash_ok,true);assert.equal(tiff.method,'points','points unless they pick cash');
- assert.equal(P.pointsFor(15000),3750);assert.equal(P.pointsValue(3750),18750,'$150 → $187.50')});
+ assert.equal(P.pointsFor(15000),4500);assert.equal(P.pointsValue(4500),22500,'$150 → $225, one and a half times')});
 
 test('cash details are checked; $150+ with cash chosen goes to Send these',async()=>{
  assert.equal(P.handleOk('zelle','(404) 555-0123'),'404-555-0123');assert.equal(P.handleOk('zelle','me@x.co'),'me@x.co');assert.equal(P.handleOk('venmo','tiff-b'),'@tiff-b');assert.equal(P.handleOk('cashapp','$Tiff'),'$Tiff');assert.equal(P.handleOk('venmo','a b'),null);
  await assert.rejects(transaction(s=>P.choose(s,{id:'22'},{method:'cash',via:'venmo',handle:'x'})),/Venmo @username/);
  const r=await transaction(s=>P.choose(s,{id:'22'},{method:'cash',via:'venmo',handle:'tiff-b'}));assert.deepEqual(r.choice,{method:'cash',via:'venmo',handle:'@tiff-b'});
- const v=await P.partnerView({id:'22'});assert.equal(v.due_cents,21000);assert.equal(v.cash_ok,true);assert.equal(v.choice.method,'cash');assert.equal(v.points,5250);assert.equal(v.bonus_pct,25);assert.match(v.next.text,/1$/)});
+ const v=await P.partnerView({id:'22'});assert.equal(v.due_cents,21000);assert.equal(v.cash_ok,true);assert.equal(v.choice.method,'cash');assert.equal(v.points,6300);assert.equal(v.bonus_pct,50);assert.match(v.next.text,/17$/)});
 
 test('payout day: points go onto the Glow account and GoAffPro is told; cash waits for Mark sent; a rerun pays nothing twice',async()=>{
- const jan1=Math.floor(Date.parse('2027-01-01T10:00:00-05:00')/1000),dec31=Math.floor(Date.parse('2026-12-31T10:00:00-05:00')/1000),early=Math.floor(Date.parse('2027-01-01T08:00:00-05:00')/1000);
+ const jan1=Math.floor(Date.parse('2027-01-17T10:00:00-05:00')/1000),dec31=Math.floor(Date.parse('2027-01-16T10:00:00-05:00')/1000),early=Math.floor(Date.parse('2027-01-17T08:00:00-05:00')/1000);
  assert.equal((await P.run({t:dec31})).status,'waiting');assert.equal((await P.run({t:early})).status,'waiting','not before 9 AM');
  gaCalls.length=0;mails.length=0;const r=await P.run({t:jan1});assert.equal(r.status,'ok');assert.equal(r.paid_points,1);assert.equal(r.to_send,1);
- const w=await transaction(s=>s.get('rewards_wallets',accounts.hash('carla@example.test')));assert.equal(w.balance,2750,'Carla on Jan 1: $90 delivered + $20 shipped 3+ weeks ago = $110 → 2,750 points; the canceled one never');
+ const w=await transaction(s=>s.get('rewards_wallets',accounts.hash('carla@example.test')));assert.equal(w.balance,3300,'Carla on Jan 17: $90 delivered + $20 shipped 3+ weeks ago = $110 → 3,300 points; the canceled one never');
  assert.equal((await transaction(s=>s.get('customers',accounts.hash('carla@example.test')))).verified,false,'an account waits for her to set a password');
  const posted=gaCalls.filter(c=>c[1]==='/admin/payments');assert.equal(posted.length,1,'GoAffPro told only about the points');assert.deepEqual(posted[0][2].payments[0].tx_ids,[1,2]);assert.equal(posted[0][2].payments[0].payment_method,'Glow Points');assert.equal(posted[0][2].payments[0].amount,110);
  const view=await P.adminView(jan1);assert.equal(view.to_send.length,1);assert.equal(view.to_send[0].handle,'@tiff-b');assert.equal(view.to_send[0].cents,21000);
- assert.ok(mails.some(m=>m.to.includes('carla@example.test')&&/2,750 Glow Points/.test(m.subject)));assert.ok(mails.some(m=>m.to.includes('tiff@example.test')&&/\$210\.00 by Venmo/.test(m.subject)));
+ assert.ok(mails.some(m=>m.to.includes('carla@example.test')&&/3,300 Glow Points/.test(m.subject)));assert.ok(mails.some(m=>m.to.includes('tiff@example.test')&&/\$210\.00 by Venmo/.test(m.subject)));
  assert.equal((await P.run({t:jan1+600})).status,'done','once a month');
  const again=await P.run({t:jan1+700,force:true});assert.equal(again.paid_points+again.to_send,0,'Tiffany’s cash on the list is not counted again before it is sent');
  // Mark sent → now GoAffPro is told.
@@ -60,8 +60,8 @@ test('payout day: points go onto the Glow account and GoAffPro is told; cash wai
 
 test('GoAffPro down: the points stay added once, GoAffPro is told later',async()=>{
  TX.push({tx_id:9,affiliate_id:11,amount:40,event_type:'order',entity_type:'order',entity_id:901,created_at:new Date((T-10*D)*1000).toISOString()});gaFail=true;
- const feb1=Math.floor(Date.parse('2027-02-01T10:00:00-05:00')/1000);const r=await P.run({t:feb1});assert.equal(r.paid_points,1);
- const w=await transaction(s=>s.get('rewards_wallets',accounts.hash('carla@example.test')));assert.equal(w.balance,2750+1000);
+ const feb1=Math.floor(Date.parse('2027-02-17T10:00:00-05:00')/1000);const r=await P.run({t:feb1});assert.equal(r.paid_points,1);
+ const w=await transaction(s=>s.get('rewards_wallets',accounts.hash('carla@example.test')));assert.equal(w.balance,3300+1200);
  assert.equal((await P.run({t:feb1+60,force:true})).paid_points,0,'not paid twice while GoAffPro is down');
  gaFail=false;await transaction(async s=>{for(const x of await s.list('aff_payouts'))if(x.goaffpro_error){x.goaffpro_tried=0;await s.put('aff_payouts',x.id,x)}});assert.equal(await P.retryGoAffPro(),1);
  assert.ok((await transaction(s=>s.get('aff_payouts','2027-02:11'))).goaffpro_at)});

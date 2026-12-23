@@ -29,7 +29,7 @@ Gift cards
 - Glow Gift Cards ($25, $50, $100, $250) are sold on the site and arrive by email with a code like GLOW-XXXX-XXXX. To use one: sign in, My account → Redeem a gift card; it becomes store credit that is used first at checkout. A code works once. [gift-cards.cjs]
 Affiliates (Glow Influencers)
 - Our affiliates have their own app, Glow Influencers, at glowglps.com/store-next/partners.html. They sign in with the email they applied with and their password ("Forgot your password?" is on the sign-in screen), then can turn on Face ID / Touch ID. It shows their sales, the commission they've earned and their next payout. [store-next/partners.html]
-- Payouts run on the 1st of each month, for commission from orders that are paid and delivered. [affiliate-payouts.cjs]
+- Payouts run on the 17th of each month, for commission from orders that are paid and delivered. [affiliate-payouts.cjs]
 Serums (Glow Protocols)
 - Our serums are made in small batches by us. From December 18, 2026 every serum bottle's label carries its own batch number and an EXP date, 12 months after the day it was made. Bottles made before that don't have them printed. Batch numbers look like 1218-01-07-P01. [serum-labels.cjs]
 Help and hours

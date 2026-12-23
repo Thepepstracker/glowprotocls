@@ -14,19 +14,21 @@
 //   • $150 or more and the affiliate chose cash → it goes on the "Send these" list in Management with their Zelle / Venmo /
 //     Cash App. The store never sends money itself: Jonah sends it, taps Mark sent, and only then is GoAffPro told.
 // Each affiliate gets one email and an app alert on payout day. Every payout has one record per month, so a rerun is safe.
+// Changed 23 Dec 2026 (Heather): payouts run on the 17th; $150 or less is store credit worth one and a half times (30 points
+// per $1); over $150 the affiliate picks cash or the same one-and-a-half-times store credit.
 const {transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
 const fail=(m,status=400)=>{throw Object.assign(new Error(m),{status})};
-const CASH_MIN=15000,PTS_PER_DOLLAR=25,BASE_PTS_PER_DOLLAR=20,RUN_MIN=9*60,STALE_SHIP_DAYS=21,CACHE_FRESH=600;
+const CASH_MIN=15000,PTS_PER_DOLLAR=30,PAY_DAY=17,BASE_PTS_PER_DOLLAR=20,RUN_MIN=9*60,STALE_SHIP_DAYS=21,CACHE_FRESH=600;
 const VIA={zelle:'Zelle',venmo:'Venmo',cashapp:'Cash App'};
 const money=c=>'$'+((c||0)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-const pointsFor=c=>Math.floor((c||0)*PTS_PER_DOLLAR/100); // $1 = 25 points
+const pointsFor=c=>Math.floor((c||0)*PTS_PER_DOLLAR/100); // $1 = 30 points = $1.50 to spend
 const pointsValue=p=>(p||0)*5; // 100 points = $5 off, in cents
 let gaHook=null;const ga=(path,body,method)=>gaHook?gaHook(path,body,method):require('./goaffpro.cjs').request(path,body,method);
 function et(t=now()){const p={};new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t*1000)).forEach(x=>p[x.type]=x.value);return{y:+p.year,m:+p.month,d:+p.day,min:Number(p.hour)*60+Number(p.minute),month:p.year+'-'+p.month}}
-// The next payout day (the 1st of next month), as text and as YYYY-MM-01.
-function nextPayout(t=now()){const e=et(t);const ran=e.d===1&&e.min<RUN_MIN;const y=ran?e.y:(e.m===12?e.y+1:e.y),m=ran?e.m:(e.m===12?1:e.m+1);
- return{date:y+'-'+String(m).padStart(2,'0')+'-01',text:new Date(Date.UTC(y,m-1,1,12)).toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'})}}
+// The next payout day (the 17th), as text and as YYYY-MM-17.
+function nextPayout(t=now()){const e=et(t);const ahead=e.d<PAY_DAY||e.d===PAY_DAY&&e.min<RUN_MIN;const y=ahead?e.y:(e.m===12?e.y+1:e.y),m=ahead?e.m:(e.m===12?1:e.m+1);
+ return{date:y+'-'+String(m).padStart(2,'0')+'-'+PAY_DAY,text:new Date(Date.UTC(y,m-1,PAY_DAY,12)).toLocaleDateString('en-US',{month:'long',day:'numeric',timeZone:'UTC'})}}
 const cents=v=>{const n=Number(v);return Number.isFinite(n)?Math.round(n*100):0};
 const handleOk=(via,h)=>{h=String(h||'').trim();if(via==='cashapp')return /^\$?[A-Za-z][A-Za-z0-9_-]{0,19}$/.test(h)?('$'+h.replace(/^\$/,'')):null;if(via==='venmo')return /^@?[A-Za-z0-9_-]{4,30}$/.test(h)?('@'+h.replace(/^@/,'')):null;
  if(via==='zelle'){if(/^\S+@[^\s@]+\.[^\s@]+$/.test(h)&&h.length<=120)return h.toLowerCase();const d=h.replace(/\D/g,'');return d.length===10||d.length===11&&d[0]==='1'?d.slice(-10).replace(/(\d{3})(\d{3})(\d{4})/,'$1-$2-$3'):null}return null};
@@ -65,7 +67,7 @@ function plan({tx,cache,orders,prefs,preview={},t=now()}){
  const goOrders=new Map((cache.orders||[]).map(o=>[o.id,o])),storeById=new Map((orders||[]).map(o=>[o.id,o])),affs=new Map((cache.affiliates||[]).map(a=>[a.id,a])),by=new Map();
  for(const x of tx||[]){const w=preview[x.gid],until=typeof w==='number'?w:w&&w.until,from=w&&typeof w==='object'?w.from||0:0,pv=!!(until&&x.created&&x.created>=from&&x.created<until),k=x.gid+(pv?':p':'');const r=by.get(k)||{gid:x.gid,preview:pv,due_cents:0,waiting_cents:0,tx_ids:[],waiting:[]};const j=judge(x,goOrders,storeById,t);
   if(j.ok){r.due_cents+=x.cents;r.tx_ids.push(x.tx_id)}else{r.waiting_cents+=x.cents;r.waiting.push({cents:x.cents,why:j.why})}by.set(k,r)}
- const out=[];for(const r of by.values()){const a=affs.get(r.gid)||{};const p=(prefs||{})[r.gid]||{};const cashOk=!r.preview&&r.due_cents>=CASH_MIN,cash=cashOk&&p.method==='cash'&&VIA[p.via]&&p.handle;
+ const out=[];for(const r of by.values()){const a=affs.get(r.gid)||{};const p=(prefs||{})[r.gid]||{};const cashOk=!r.preview&&r.due_cents>CASH_MIN,cash=cashOk&&p.method==='cash'&&VIA[p.via]&&p.handle;
   out.push({...r,name:a.name||'',email:a.email||'',cash_ok:cashOk,method:cash?'cash':'points',via:cash?p.via:'',handle:cash?p.handle:'',chose:p.method||'',points:pointsFor(r.due_cents),points_value_cents:pointsValue(pointsFor(r.due_cents))})}
  return out.sort((a,b)=>b.due_cents-a.due_cents)}
 
@@ -75,7 +77,7 @@ async function load(t=now()){const u=await unpaid();const cache=await require('.
  return transaction(async s=>{const history=await s.list('aff_payouts'),taken=new Set();for(const r of history)if(r.status!=='failed')for(const id of r.tx_ids||[])taken.add(id);
   return{u:{...u,tx:(u.tx||[]).filter(x=>!taken.has(x.tx_id))},cache,orders:await (s.listLite?s.listLite('orders'):s.list('orders')),prefs:Object.fromEntries((await s.list('aff_payout_prefs')).map(p=>[p.id,p])),preview:Object.fromEntries((await s.list('influencers')).filter(r=>r.preview_until).map(r=>[r.id,{from:r.preview_from||0,until:r.preview_until}])),history,t}})}
 
-// ---- Pay out (the 1st of each month, or Run now) ----
+// ---- Pay out (the 17th of each month, or Run now) ----
 async function pointsTo(s,email,name,pts,key,note){const accounts=require('./customer-accounts.cjs');let addr;try{addr=accounts.email(email)}catch{fail('No email saved for this affiliate.',409)}
  const id=accounts.hash(addr);if(!await s.get('customers',id))await s.put('customers',id,{id,email:addr,name:String(name||'').slice(0,150),created:now(),verified:false,auth_version:0,password:null,created_for:'affiliate payout'});
  // Not counted toward Glow levels: it is commission, not shopping.
@@ -86,7 +88,7 @@ async function tellGoAffPro(rec,method,note){if(require('./glow-ledger.cjs').isL
 const r=await ga('/admin/payments',{payments:[{affiliate_id:rec.gid,amount:Math.round(rec.due_cents)/100,payment_method:method,admin_note:String(note).slice(0,200),affiliate_message:method==='Glow Points'?'Paid as '+rec.points.toLocaleString('en-US')+' Glow Points':'Sent by '+method,tx_ids:rec.tx_ids}]},'POST');
  if(r&&r.error)throw new Error(String(r.error).slice(0,160));return(r&&r.payments&&r.payments[0]&&r.payments[0].id)||true}
 async function run({t=now(),force=false,by='autopilot'}={}){
- const e=et(t);if(!force&&(e.d!==1||e.min<RUN_MIN))return{status:'waiting',next:nextPayout(t).date};
+ const e=et(t);if(!force&&(e.d!==PAY_DAY||e.min<RUN_MIN))return{status:'waiting',next:nextPayout(t).date};
  const month=e.month;if(!force){const st=await transaction(s=>s.get('integrations','aff_payout_run'));if(st&&st.month===month&&st.done)return{status:'done',month}}
  await unpaid({force:true});const x=await load(t);if(x.u.error)return{status:'error',message:x.u.error};
  const list=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t}).filter(r=>r.due_cents>0);const done=[];
@@ -94,7 +96,7 @@ async function run({t=now(),force=false,by='autopilot'}={}){
   const rec={id,month,gid:r.gid,name:r.name,email:r.email,due_cents:r.due_cents,tx_ids:r.tx_ids,method:r.method,via:r.via,handle:r.handle,points:r.method==='points'?r.points:0,points_value_cents:r.method==='points'?r.points_value_cents:0,created:now(),by,status:'working'};
   await transaction(s=>s.put('aff_payouts',id,rec));
   try{if(r.method==='points'){if(!r.email)throw new Error('No email saved for this affiliate. Add it in Management → Customers → Affiliates.');
-    await transaction(s=>pointsTo(s,r.email,r.name,r.points,'aff-payout:'+month+':'+r.gid+(r.preview?':p':''),'Affiliate payout '+month+': '+money(r.due_cents)+(r.preview?' preview-month':'')+' commission paid as points (25% more)'));
+    await transaction(s=>pointsTo(s,r.email,r.name,r.points,'aff-payout:'+month+':'+r.gid+(r.preview?':p':''),'Affiliate payout '+month+': '+money(r.due_cents)+(r.preview?' preview-month':'')+' commission paid as store credit (1.5 times)'));
     rec.status='points_added';rec.points_at=now();
     try{rec.goaffpro_payment=await tellGoAffPro(rec,'Glow Points',rec.points+' points ('+money(rec.points_value_cents)+' to spend) on '+r.email);rec.goaffpro_at=now()}catch(err){rec.goaffpro_error=String(err.message).slice(0,160)}}
    else rec.status='to_send';}
@@ -114,11 +116,11 @@ async function markSent(id,who){const r=await transaction(s=>s.get('aff_payouts'
 
 // One email + one app alert per payout.
 async function tell(r){if(!['points_added','sent'].includes(r.status)&&!(r.status==='to_send'))return;const emails=require('./store-email.cjs');const first=String(r.name||'').split(' ')[0]||'there';
- const lines=r.status==='points_added'?['Hi '+first+',','Your affiliate payout is in: '+r.points.toLocaleString('en-US')+' Glow Points, worth '+money(r.points_value_cents)+' to spend at Glow Lab. That is 25% more than the '+money(r.due_cents)+' you earned.','They are on your Glow account for this email. Sign in (or set up your password with this email) to see them and use them on your next order.','Thank you for sharing Glow Lab.']
+ const lines=r.status==='points_added'?['Hi '+first+',','Your affiliate payout is in: '+r.points.toLocaleString('en-US')+' Glow Points, worth '+money(r.points_value_cents)+' to spend at Glow Lab. That is one and a half times the '+money(r.due_cents)+' you earned.','They are on your Glow account for this email. Sign in (or set up your password with this email) to see them and use them on your next order.','Thank you for sharing Glow Lab.']
   :r.status==='to_send'?['Hi '+first+',','Your affiliate payout of '+money(r.due_cents)+' is being sent to your '+VIA[r.via]+' ('+r.handle+') in the next few days.','Thank you for sharing Glow Lab.']
   :['Hi '+first+',','We just sent your affiliate payout: '+money(r.due_cents)+' to your '+VIA[r.via]+' ('+r.handle+').','Thank you for sharing Glow Lab.'];
  try{if(emails.configuration().ready&&r.email){const job=await transaction(s=>emails.enqueue(s,{id:'aff-payout-'+r.id.replace(/[^a-z0-9-]/gi,'')+'-'+r.status,kind:'partner_payout',brand:'glow',to:r.email,related_id:r.gid,subject:r.status==='points_added'?'Your payout: '+r.points.toLocaleString('en-US')+' Glow Points ('+money(r.points_value_cents)+')':'Your payout: '+money(r.due_cents)+' by '+VIA[r.via],content:emails.template(r.status==='points_added'?'Your Glow Points are in ✨':'Your payout',lines,null,null)}));if(job)await emails.safeDispatch(job)}}catch{}
- try{await require('./web-push.cjs').sendTo('partner_push_subs',x=>x.gid===r.gid,{title:r.status==='points_added'?'💸 Payout: '+r.points.toLocaleString('en-US')+' Glow Points':r.status==='sent'?'💸 Payout sent: '+money(r.due_cents):'💸 Payout on its way: '+money(r.due_cents),body:r.status==='points_added'?'Worth '+money(r.points_value_cents)+' to spend. 25% more than cash.':'By '+VIA[r.via]+' to '+r.handle,url:'/store-next/partners.html?app=1',tag:'payout-'+r.id})}catch{}}
+ try{await require('./web-push.cjs').sendTo('partner_push_subs',x=>x.gid===r.gid,{title:r.status==='points_added'?'💸 Payout: '+r.points.toLocaleString('en-US')+' Glow Points':r.status==='sent'?'💸 Payout sent: '+money(r.due_cents):'💸 Payout on its way: '+money(r.due_cents),body:r.status==='points_added'?'Worth '+money(r.points_value_cents)+' to spend. One and a half times your earnings.':'By '+VIA[r.via]+' to '+r.handle,url:'/store-next/partners.html?app=1',tag:'payout-'+r.id})}catch{}}
 
 // ---- Glow Partners app ----
 async function partnerView(a,t=now()){const x=await load(t),rows=plan({tx:x.u.tx,cache:x.cache,orders:x.orders,prefs:x.prefs,preview:x.preview,t}).filter(r=>r.gid===a.id),main=rows.find(r=>!r.preview),pv=rows.find(r=>r.preview);
@@ -136,7 +138,7 @@ async function adminView(t=now()){const x=await load(t),list=plan({tx:x.u.tx,cac
  // An empty list must never pass quietly (9 Dec 2026): Payouts showed nothing coming up for Jan 1 while GoAffPro's own figures
  // showed commission earned in the last 30 days. Say so, with what GoAffPro actually answered, so it is checked before the 1st.
  const earned30=(x.cache.orders||[]).filter(o=>(o.created||0)>=t-30*86400&&!/reject|cancel|refund/i.test(String(o.status||''))).reduce((n,o)=>n+(Number(o.commission)||0),0),lines=(x.u.tx||[]).length,seen=x.u.seen||null;
- const warn=!x.u.error&&!lines&&earned30>0?'GoAffPro lists no unpaid commission right now, but it shows '+money(earned30)+' earned in the last 30 days. Open GoAffPro → Payments and check before the 1st'+(seen&&seen.raw===null?' (its answer had no list of lines: '+(seen.keys.join(', ')||'empty')+')':'')+'.':'';
+ const warn=!x.u.error&&!lines&&earned30>0?'GoAffPro lists no unpaid commission right now, but it shows '+money(earned30)+' earned in the last 30 days. Open GoAffPro → Payments and check before payout day'+(seen&&seen.raw===null?' (its answer had no list of lines: '+(seen.keys.join(', ')||'empty')+')':'')+'.':'';
  return{next:nextPayout(t),updated:x.u.at,error:x.u.error||'',warn,lines,earned_30_cents:earned30,cash_min_cents:CASH_MIN,pts_per_dollar:PTS_PER_DOLLAR,
   upcoming:list.filter(r=>r.due_cents>0||r.waiting_cents>0).map(r=>({gid:r.gid,name:r.name+(r.preview?' (preview month)':''),preview:!!r.preview,email:r.email,due_cents:r.due_cents,waiting_cents:r.waiting_cents,method:r.method,via:VIA[r.via]||'',handle:r.handle,points:r.points,points_value_cents:r.points_value_cents,cash_ok:r.cash_ok,chose:r.chose})),
   to_send:hist.filter(r=>r.status==='to_send').map(r=>({id:r.id,name:r.name,cents:r.due_cents,via:VIA[r.via]||'',handle:r.handle,month:r.month})),
