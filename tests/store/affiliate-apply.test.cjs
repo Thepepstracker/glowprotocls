@@ -55,6 +55,11 @@ test('approve works with GoAffPro completely down: our own id, shop link, app em
  assert.equal((await call('/admin/partners/application',{id,decision:'approve'},owner)).status,409,'never twice');gaDown=false});
 
 const put=(id,x)=>transaction(async s=>s.put('partner_applications',id,{id,created:1,status:'pending',name:'X',email:'x@example.test',about:'about me here',...x}));
+test('approving also emails the storefront link and the private photo + saying page, by itself, once',async()=>{
+ await require('../../netlify/functions/lib/store-email.cjs').dispatchPending(20);const m=sent.filter(x=>x.to[0]==='jamie@example.test'&&/photo and favorite saying/.test(x.subject));assert.equal(m.length,1);
+ assert.match(m[0].text,/\/store-next\/jamie-rivers/);assert.match(m[0].text,/\/store-next\/profile\/jamie-rivers#[A-Za-z0-9_-]{43}/);
+ assert.equal((await call('/admin/partners',null,owner)).body.applications.recent.find(x=>x.name==='Jamie Rivers').profile_sent,true)});
+
 test('someone who already has an affiliate record keeps it instead of getting a second one',async()=>{
  await transaction(s=>s.put('affiliates','carla-peace',{slug:'carla-peace',name:'Carla Peace',goaffpro_id:'111',commission_bps:1500,active:1,brand:'glow'}));await partners.refresh(true);
  await put('APP-AAAAAAAAAA',{name:'Carla Peace',email:'carla@example.test'});let r=await call('/admin/partners/application',{id:'APP-AAAAAAAAAA',decision:'approve'},owner);assert.equal(r.body.goaffpro_id,'111');assert.equal(r.body.storefront,'carla-peace');

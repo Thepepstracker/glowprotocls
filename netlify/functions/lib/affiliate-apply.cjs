@@ -41,7 +41,7 @@ async function apply(body,h){
  return{ok:true,message:out.already?'Thanks! We already have your application, and we’ll be in touch soon.':'Thank you! Your application is in. Check your email: we just sent you a note, and we’ll be in touch soon.'}}
 
 function listFor(all){const pending=all.filter(a=>a.status==='pending').sort((a,b)=>b.created-a.created),done=all.filter(a=>a.status!=='pending').sort((a,b)=>(b.decided||0)-(a.decided||0)).slice(0,15);
- const pub=a=>({id:a.id,created:a.created,status:stuck(a)?'error':a.status,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,tiktok:a.tiktok,facebook:a.facebook,website:a.website,audience:a.audience,about:a.about,decided:a.decided||0,decided_by:a.decided_by||'',goaffpro_id:a.goaffpro_id||'',storefront:a.storefront||'',invited:!!a.invited,error:stuck(a)?'The approval did not finish. Tap Approve again.':a.status==='error'&&/GoAffPro/.test(a.error||'')?'This was stopped by GoAffPro before. It is not used any more: tap Approve again.':a.error||''});
+ const pub=a=>({id:a.id,created:a.created,status:stuck(a)?'error':a.status,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,tiktok:a.tiktok,facebook:a.facebook,website:a.website,audience:a.audience,about:a.about,decided:a.decided||0,decided_by:a.decided_by||'',goaffpro_id:a.goaffpro_id||'',storefront:a.storefront||'',invited:!!a.invited,profile_sent:!!a.profile_sent,error:stuck(a)?'The approval did not finish. Tap Approve again.':a.status==='error'&&/GoAffPro/.test(a.error||'')?'This was stopped by GoAffPro before. It is not used any more: tap Approve again.':a.error||''});
  return{pending:pending.map(pub),recent:done.map(pub)}}
 
 const slugify=v=>String(v||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);
@@ -71,8 +71,11 @@ async function decide(body,actor,{noteLocal,invite}){const id=line(body.id,40),d
    await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'approved application',who:app.name,goaffpro_id:gid});return{gid,slug:shop.slug,hasApp:!!(acct&&acct.verified&&!acct.disabled)}});
   // Welcome = the Glow Partners app setup link. Someone already using the app is not sent a password reset.
   let invited=out.hasApp,inviteError='';if(!out.hasApp)try{await noteLocal(out.gid);const r=await transaction(s=>invite(s,{goaffpro_id:out.gid,send_email:true},actor));if(r.job)await emails.safeDispatch(r.job);invited=!!r.emailed}catch(e){inviteError=String(e.message||e).slice(0,160)}
-  await transaction(async s=>{const a=await s.get(COL,id);a.invited=invited;if(inviteError)a.error='App invite: '+inviteError;await s.put(COL,id,a)});
-  return{ok:true,status:'approved',name:app.name,goaffpro_id:out.gid,storefront:out.slug,invited,invite_error:inviteError}
+  // Then their storefront link and the private page for their photo and favorite saying (Heather, 23 Dec 2026: every approval
+  // sends it by itself). Skipped if they were asked in the last week or already have both. A problem here never undoes the approval.
+  let profileSent=false,profileError='';try{profileSent=(await require('./affiliate-profiles.cjs').send({confirm:'SEND',slugs:[out.slug]},actor)).queued>0}catch(e){profileError=String(e.message||e).slice(0,160)}
+  await transaction(async s=>{const a=await s.get(COL,id);a.invited=invited;a.profile_sent=profileSent;if(inviteError)a.error='App invite: '+inviteError;await s.put(COL,id,a)});
+  return{ok:true,status:'approved',name:app.name,goaffpro_id:out.gid,storefront:out.slug,invited,invite_error:inviteError,profile_sent:profileSent,profile_error:profileError}
  }catch(e){await transaction(async s=>{const a=await s.get(COL,id);if(a&&a.status==='approving'){a.status='error';a.error='The approval did not finish. Tap Approve again.';await s.put(COL,id,a)}});throw e}}
 
 module.exports={apply,decide,listFor,COL};
