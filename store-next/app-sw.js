@@ -25,7 +25,7 @@ const OFFLINE = '<!doctype html><meta charset="utf-8"><meta name="viewport" cont
 // Speed (Jonah, 6 Dec 2026: "Face ID + speed"). The app's own files (scripts, styles, fonts, icons, photos) still come from
 // the network every time, so a change shows at once; but when the signal is slow or gone, this phone's last copy is used
 // after 2.5 seconds, so the app still opens. Pages, prices, stock and orders are never cached.
-const FILES = 'glow-files-v1', STATIC = /^\/(store-next\/(app\.js|styles\.css|language\.js|referral\.js|pace\.js|brand-zader\.css|vendor\/[\w.-]+)|img\/[\w\/.-]+\.(png|jpe?g|webp|svg)|fonts\/[\w\/.-]+)$/;
+const FILES = 'glow-files-v1', STATIC = /^\/(store-next\/(app\.js|year-in-glow\.js|glow-art\.js|glow-player\.js|styles\.css|language\.js|referral\.js|pace\.js|brand-zader\.css|vendor\/[\w.-]+)|img\/[\w\/.-]+\.(png|jpe?g|webp|svg)|fonts\/[\w\/.-]+)$/;
 function fileFirst(req) {
   return new Promise(resolve => {
     let done = false; const cached = caches.open(FILES).then(c => c.match(req)).catch(() => null);
