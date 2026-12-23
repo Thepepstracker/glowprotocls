@@ -61,6 +61,7 @@ async function withLedger(pull){const L=require('./glow-ledger.cjs'),full=await 
   data={at:now(),affiliates:aff.filter(a=>['approved','pending'].includes(a.status)).map(cleanAffiliate),orders:ord.map(cleanOrder),traffic:{},errors:{}}}} // after the switch GoAffPro is never asked: its history comes from our copy
  {const who=await transaction(s=>L.contacts(s));for(const a of data.affiliates)if(!a.email&&who.has(a.id))a.email=who.get(a.id)} // GoAffPro stopped sending emails (Dec 2026)
  try{const have=new Set(data.affiliates.map(a=>a.id));for(const a of locals)if(!have.has(a.id))data.affiliates.push(a); // approved after the switch
+  {const gone=await transaction(s=>require('./affiliate-end.cjs').endedIds(s));for(const a of data.affiliates)if(gone.has(a.id))a.status='ended'} // removed by us
   {const [clicks,affs]=await transaction(async s=>[await require('./growth.cjs').affClicks(s),await s.list('affiliates')]);const gidOf=new Map(affs.filter(a=>a.goaffpro_id).map(a=>[a.slug,String(a.goaffpro_id)]));data.traffic=data.traffic||{};
    for(const [slug,c] of Object.entries(clicks)){const g=gidOf.get(slug);if(!g||(!full&&!isMine.has(g)))continue;const t=data.traffic[g]||(data.traffic[g]={d30:0,d7:0});t.d30=Math.max(t.d30,c.d30);t.d7=Math.max(t.d7,c.d7)}} // our own clicks
   await L.reconcile();const mine=await L.cacheOrders(),owed=await L.owed();const seen=new Set(data.orders.map(o=>o.number));
@@ -69,6 +70,12 @@ async function withLedger(pull){const L=require('./glow-ledger.cjs'),full=await 
 // Someone just approved here: put them in the saved list now, so their app invite works without waiting on GoAffPro.
 async function noteLocal(gid){const a=(await require('./glow-ledger.cjs').localAffiliates()).find(x=>x.id===String(gid));if(!a)return;lastChange=Date.now();
  await transaction(async s=>{const c=await s.get('integrations',CACHE_KEY)||{at:0,affiliates:[],orders:[],traffic:{},errors:{}};c.affiliates=[...(c.affiliates||[]).filter(x=>x.id!==a.id),a];await s.put('integrations',CACHE_KEY,c)})}
+// Removed or brought back: show it at once, and never let a pull that started earlier put the old status back.
+async function noteStatus(gid,status){lastChange=Date.now();await transaction(async s=>{const c=await s.get('integrations',CACHE_KEY);if(!c)return;c.affiliates=(c.affiliates||[]).map(a=>a.id===gid?{...a,status}:a);await s.put('integrations',CACHE_KEY,c)})}
+async function endPartner(body,actor){const E=require('./affiliate-end.cjs'),out=await transaction(async s=>{const r=await E.end(s,body,actor);if(await s.get('partner_accounts',r.gid))await revoke(s,r.gid);return r});await noteStatus(out.gid,'ended');
+ let emailed=false;if(body.send_email===true&&out.email&&emails.configuration().ready)try{const owed=(await require('./glow-ledger.cjs').owed()).get(out.gid)||0,m=E.letter(out.name,owed,require('./affiliate-payouts.cjs').nextPayout().text);const job=await transaction(s=>emails.enqueue(s,{id:'partner-ended-'+out.gid+'-'+now(),kind:'partner_ended',brand:'glow',to:out.email,related_id:out.gid,...m}));if(job){emailed=true;await emails.safeDispatch(job)}}catch{}
+ return{ok:true,name:out.name,codes:out.codes,emailed}}
+async function restorePartner(body,actor){const E=require('./affiliate-end.cjs'),gid=E.gidOf(body),r=await transaction(s=>E.restore(s,gid,actor));await noteStatus(gid,'approved');return r}
 async function refresh(force){
  const cached=await transaction(s=>s.get('integrations',CACHE_KEY));if(!force&&cached&&cached.at>now()-CACHE_FRESH)return cached;
  if(force&&refreshing)await refreshing.catch(()=>{}); // a pull started before a change (an approval) would miss it
@@ -98,7 +105,7 @@ async function managerData(s,cache){
  const month=nyMonth(t),rows=[];
  for(const a of (cache.affiliates||[]).filter(a=>a.status==='approved')){const list=byAff.get(a.id)||[],d30=list.filter(o=>o.created>=t-30*DAY),last=list.reduce((m,o)=>Math.max(m,o.created),0),mon=list.filter(o=>nyMonth(o.created)===month),acct=accts.get(a.id),store=byGid.get(a.id),tr=(cache.traffic||{})[a.id]||{d30:0,d7:0};
   const products=new Map();for(const o of d30)for(const i of (storeItems.get(o.number)||o.items))products.set(i.name,(products.get(i.name)||0)+i.qty);
-  rows.push({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,ref_code:a.ref_code,storefront:store?store.slug:'',storefront_active:!!(store&&store.active),joined:a.approved_at||a.created_at,
+  rows.push({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,ref_code:a.ref_code,storefront:store?store.slug:'',storefront_active:!!(store&&store.active),owed_cents:Math.max(0,a.pending||0),joined:a.approved_at||a.created_at,
    sales_30:d30.length,sales_30_cents:d30.reduce((n,o)=>n+o.total,0),commission_30_cents:d30.reduce((n,o)=>n+o.commission,0),sales_month:mon.length,sales_month_cents:mon.reduce((n,o)=>n+o.total,0),sales_all:list.length,sales_all_cents:list.reduce((n,o)=>n+o.total,0),
    last_sale:last,days_quiet:last?Math.floor((t-last)/DAY):null,clicks_30:tr.d30,clicks_7:tr.d7,tier:tierOf(d30.length,last,t),top_products:[...products].sort((x,y)=>y[1]-x[1]).slice(0,3).map(([name,qty])=>({name,qty})),
    nudged:nudges.has(a.id)?{at:nudges.get(a.id).at,kind:nudges.get(a.id).kind}:null,
@@ -109,7 +116,7 @@ async function managerData(s,cache){
  const counts={};for(const r of rows)counts[r.tier.key]=(counts[r.tier.key]||0)+1;
  const program={affiliates:rows.length,selling_30:rows.filter(r=>r.sales_30>0).length,sales_month:rows.reduce((n,r)=>n+r.sales_month,0),sales_month_cents:rows.reduce((n,r)=>n+r.sales_month_cents,0),commission_month_cents:rows.reduce((n,r)=>n+((byAff.get(r.goaffpro_id)||[]).filter(o=>nyMonth(o.created)===month).reduce((m,o)=>m+o.commission,0)),0),clicks_30:rows.reduce((n,r)=>n+r.clicks_30,0)};
  const applications=require('./affiliate-apply.cjs').listFor(await s.list('partner_applications'));
- return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,applications,messages,ledger:!!cache.ledger}}
+ return{at:cache.at,errors:cache.errors||{},email_ready:emails.configuration().ready,program,counts,affiliates:rows,pending,applications,messages,ledger:!!cache.ledger,removed:await require('./affiliate-end.cjs').removedList(s,new Map((cache.affiliates||[]).map(a=>[a.id,a.pending||0])))}}
 
 async function decide(body,actor){const id=str(body.goaffpro_id,40),decision=body.decision;if(!/^\d{1,20}$/.test(id))fail('Which sign-up?');if(!['approved','rejected'].includes(decision))fail('Choose approve or decline.');
  const cache=await refresh(false),a=(cache.affiliates||[]).find(x=>x.id===id);if(!a)fail('That sign-up is not in the list. Refresh and try again.',404);if(a.status!=='pending')fail(a.name+' is already '+a.status+' in GoAffPro.',409);
@@ -256,6 +263,8 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  // Applications from our own form on glowglps.com/affiliate.html (3 Dec 2026). See affiliate-apply.cjs.
  if(path==='/admin/partners/application')return require('./affiliate-apply.cjs').decide(body,actor,{noteLocal,invite});
  if(path==='/admin/partners/invite'){await refresh(false);const r=await transaction(s=>invite(s,body,actor));if(r.job)await emails.safeDispatch(r.job);delete r.job;return r}
+ if(path==='/admin/partners/end')return endPartner(body,actor);
+ if(path==='/admin/partners/restore')return restorePartner(body,actor);
  if(path==='/admin/partners/revoke'){const id=str(body.goaffpro_id,40);return transaction(async s=>{const r=await revoke(s,id);await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'turned off app login',goaffpro_id:id});return r})}
  // Wake up the quiet ones (6 Dec 2026): a starter kit or a we-miss-you email, at most every 14 days. See affiliate-nudge.cjs.
  if(path==='/admin/partners/nudge')return require('./affiliate-nudge.cjs').nudge({ids:body.ids,kind:body.kind,actor});

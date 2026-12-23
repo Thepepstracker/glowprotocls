@@ -58,7 +58,7 @@ async function decide(body,actor,{noteLocal,invite}){const id=line(body.id,40),d
  try{
   const newId=await require('./glow-ledger.cjs').localId();
   const out=await transaction(async s=>{const all=await s.list('affiliates'),glow=all.filter(a=>(a.brand||'glow')==='glow'&&a.provider!=='native'),email=String(app.email||'').toLowerCase();
-   const cache=await s.get('integrations','goaffpro_partners'),member=(cache&&cache.affiliates||[]).find(a=>a.email===email&&a.status==='approved');
+   const cache=await s.get('integrations','goaffpro_partners'),member=(cache&&cache.affiliates||[]).find(a=>a.email===email&&['approved','ended'].includes(a.status));
    const have=glow.find(a=>a.local===true&&a.email===email)||(member&&glow.find(a=>String(a.goaffpro_id||'')===member.id));
    const byHand=have?[]:glow.filter(a=>!a.goaffpro_id&&line(a.name,120).toLowerCase()===app.name.toLowerCase());
    const mine={goaffpro_id:newId,local:true,email,phone:app.phone||'',instagram:app.instagram||'',joined:now()};let shop;
@@ -67,10 +67,11 @@ async function decide(body,actor,{noteLocal,invite}){const id=line(body.id,40),d
    else if(member)shop={slug:'',goaffpro_id:member.id};
    if(!shop||!shop.slug){const {validSlug}=require('./storefronts.cjs'),taken=new Set(all.map(a=>a.slug)),base=slugify(app.name).slice(0,50).replace(/-+$/,'')||'partner';let sl=base,n=2;while(taken.has(sl)||!validSlug(sl))sl=base+'-'+n++;
     shop={slug:sl,name:app.name,bio:'',commission_bps:1500,active:1,management_revision:1,brand:'glow',...(shop?{goaffpro_id:shop.goaffpro_id}:mine)};await s.put('affiliates',sl,shop)}
+   if(shop.ended)await require('./affiliate-end.cjs').restore(s,String(shop.goaffpro_id),actor); // approved again after being removed
    const gid=String(shop.goaffpro_id),acct=await s.get('partner_accounts',gid);const a=await s.get(COL,id);Object.assign(a,{status:'approved',goaffpro_id:gid,storefront:shop.slug,error:''});await s.put(COL,id,a);
-   await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'approved application',who:app.name,goaffpro_id:gid});return{gid,slug:shop.slug,hasApp:!!(acct&&acct.verified&&!acct.disabled)}});
+   await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'approved application',who:app.name,goaffpro_id:gid});return{gid,back:!!shop.ended,slug:shop.slug,hasApp:!!(acct&&acct.verified&&!acct.disabled)}});
   // Welcome = the Glow Partners app setup link. Someone already using the app is not sent a password reset.
-  let invited=out.hasApp,inviteError='';if(!out.hasApp)try{await noteLocal(out.gid);const r=await transaction(s=>invite(s,{goaffpro_id:out.gid,send_email:true},actor));if(r.job)await emails.safeDispatch(r.job);invited=!!r.emailed}catch(e){inviteError=String(e.message||e).slice(0,160)}
+  let invited=out.hasApp,inviteError='';if(!out.hasApp)try{await noteLocal(out.gid);if(out.back)await transaction(async s=>{const c=await s.get('integrations','goaffpro_partners');if(c){c.affiliates=(c.affiliates||[]).map(x=>x.id===out.gid?{...x,status:'approved'}:x);await s.put('integrations','goaffpro_partners',c)}});const r=await transaction(s=>invite(s,{goaffpro_id:out.gid,send_email:true},actor));if(r.job)await emails.safeDispatch(r.job);invited=!!r.emailed}catch(e){inviteError=String(e.message||e).slice(0,160)}
   // Then their storefront link and the private page for their photo and favorite saying (Heather, 23 Dec 2026: every approval
   // sends it by itself). Skipped if they were asked in the last week or already have both. A problem here never undoes the approval.
   let profileSent=false,profileError='';try{profileSent=(await require('./affiliate-profiles.cjs').send({confirm:'SEND',slugs:[out.slug]},actor)).queued>0}catch(e){profileError=String(e.message||e).slice(0,160)}

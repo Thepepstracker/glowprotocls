@@ -27,6 +27,7 @@ async function view({isOwner=true}={}){
  const [aff,orders,pending,payments,coupons,rewards,misc,cache]=await Promise.all([L('affiliates'),L('orders'),L('payments_pending'),L('payments'),L('coupons'),L('rewards'),L('misc'),transaction(s=>s.get('integrations','goaffpro_partners'))]);
  const LG=require('./glow-ledger.cjs'),ledger=await LG.status();
  {const seen=new Set(orders.map(o=>String(o.number)));for(const o of await LG.archiveOrders())if(!seen.has(String(o.number)))orders.push(o);const have=new Set(aff.map(a=>String(a.id)));for(const a of await LG.archiveAffiliates())if(!have.has(a.id))aff.push(a)} // sales counted by us, and affiliates approved here
+ {const gone=await transaction(s=>require('./affiliate-end.cjs').endedIds(s));for(const a of aff)if(gone.has(String(a.id)))a.status='removed'}
  const book=await archive.book();
  const name=new Map(aff.map(a=>[String(a.id),txt(a.name||[a.first_name,a.last_name].filter(Boolean).join(' ')||a.email||a.id,120)]));
  const traffic=(cache&&cache.traffic)||{};
