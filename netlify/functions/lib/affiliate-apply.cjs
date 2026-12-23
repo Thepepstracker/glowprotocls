@@ -46,8 +46,8 @@ function listFor(all){const pending=all.filter(a=>a.status==='pending').sort((a,
 
 const slugify=v=>String(v||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60);
 async function decide(body,actor,{noteLocal,invite}){const id=line(body.id,40),decision=body.decision;if(!/^APP-[A-F0-9]{10}$/.test(id))fail('Which application?');if(!['approve','decline'].includes(decision))fail('Choose approve or decline.');
- const app=await transaction(async s=>{const a=await s.get(COL,id);if(!a)fail('That application is gone. Refresh and try again.',404);if(a.status!=='pending'&&!((a.status==='error'||stuck(a))&&decision==='approve'))fail(a.name+' was already '+a.status+'.',409);
-  a.status=decision==='approve'?'approving':'declined';a.decided=now();a.decided_by=actor;await s.put(COL,id,a);return a});
+ const app=await transaction(async s=>{const a=await s.get(COL,id);if(!a)fail('That application is gone. Refresh and try again.',404);if(a.status!=='pending'&&!(a.status==='error'||stuck(a)))fail(a.name+' was already '+a.status+'.',409);
+  a.status=decision==='approve'?'approving':'declined';a.error='';a.decided=now();a.decided_by=actor;await s.put(COL,id,a);return a});
  const first=app.name.split(' ')[0];
  if(decision==='decline'){const job=await transaction(async s=>{await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'declined application',who:app.name});if(!emails.configuration().ready)return null;
    return emails.enqueue(s,{id:'apply-decline-'+id,kind:'partner_apply',to:app.email,related_id:id,subject:'Your Glow Lab affiliate application',content:emails.template('Thank you for applying',['Hi '+first+',','Thank you so much for your interest in partnering with Glow Lab Protocols, and for taking the time to apply.','We’re not able to add you to the program right now. We truly appreciate you, and you’re always welcome to shop with us.'],null,null)})});

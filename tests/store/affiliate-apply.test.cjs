@@ -95,6 +95,11 @@ test('the full switch later keeps their earlier commission and never reuses an i
  await transaction(async s=>{const o=await s.get('orders','GLP-N1');o.paid=t-86400;await s.put('orders','GLP-N1',o);await s.put('integrations','goaffpro_archive',{id:'goaffpro_archive',finished_at:t,errors:{}})});
  await L.start('Owner');await L.reconcile();assert.equal(await sum(),2700);assert.ok(Number(await L.localId())>Number(before))});
 
+test('an application that got stuck can be declined too: one kind email, no storefront',async()=>{
+ await put('APP-EEEEEEEEEE',{name:'Not Now',email:'notnow@example.test',status:'error',error:'x'});const before=sent.length,n=(await transaction(s=>s.list('affiliates'))).length;
+ const r=await call('/admin/partners/application',{id:'APP-EEEEEEEEEE',decision:'decline'},owner);assert.equal(r.status,200);assert.equal((await transaction(s=>s.get('partner_applications','APP-EEEEEEEEEE'))).status,'declined');
+ assert.deepEqual(sent.slice(before).map(m=>m.to[0]),['notnow@example.test']);assert.equal((await transaction(s=>s.list('affiliates'))).length,n);assert.equal((await call('/admin/partners/application',{id:'APP-EEEEEEEEEE',decision:'approve'},owner)).status,409)});
+
 test('decline: one kind email, nothing added anywhere',async()=>{
  await call('/partner/apply',{...good,name:'Pat Doe',email:'pat@example.test'});const id=(await transaction(s=>s.list('partner_applications'))).find(a=>a.email==='pat@example.test').id,before=sent.length,n=(await transaction(s=>s.list('affiliates'))).length;
  const r=await call('/admin/partners/application',{id,decision:'decline'},owner);assert.equal(r.status,200);assert.equal((await transaction(s=>s.list('affiliates'))).length,n);
