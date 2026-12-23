@@ -175,9 +175,13 @@ header{position:sticky;top:0;z-index:30;background:#fff;box-shadow:0 0 0 100vmax
 header nav a{position:relative;transition:color .15s var(--ease)}
 header nav a:not(.bag-toggle)::after{content:"";position:absolute;left:0;right:0;bottom:-4px;height:1px;background:var(--gold);transform:scaleX(0);transform-origin:left;transition:transform .2s var(--ease)}
 header nav a:not(.bag-toggle):hover::after,header nav a[aria-current=page]::after{transform:scaleX(1)}
-.bag-toggle{border-radius:999px;padding:9px 16px;font-weight:600;transition:background .15s var(--ease),color .15s var(--ease),border-color .15s var(--ease)}
+.bag-toggle{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:9px 15px;font-weight:600;font-size:14px;border:1.5px solid var(--gold);background:#fff;color:#1b1b1b;transition:background .15s var(--ease),color .15s var(--ease),border-color .15s var(--ease)}
+.bag-toggle svg{width:19px;height:19px;flex:none}
+.bag-toggle .bag-n{min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:var(--gold);color:#1b1b1b;font-size:12.5px;font-weight:700;line-height:21px;text-align:center;font-variant-numeric:tabular-nums}
+.bag-toggle:hover{border-color:var(--gold-dark);background:var(--cream);color:#1b1b1b}
 .bag-toggle.has-items{background:#1b1b1b;color:#fff;border-color:#1b1b1b}
-.bag-toggle.has-items:hover{background:var(--gold-dark);border-color:var(--gold-dark)}
+.bag-toggle.has-items .bag-n{background:var(--gold);color:#1b1b1b}
+.bag-toggle.has-items:hover{background:var(--gold-dark);border-color:var(--gold-dark);color:#fff}
 /* Buttons: one consistent feel */
 button,.button{transition:background .15s var(--ease),color .15s var(--ease),transform .12s var(--ease),box-shadow .15s var(--ease)}
 button:not([disabled]):active{transform:translateY(1px) scale(.99)}
@@ -225,7 +229,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold)!important;box-s
  header nav::-webkit-scrollbar{display:none}
  body>header:has(nav.nav-more)::after{content:'';position:absolute;right:0;bottom:6px;width:52px;height:46px;background:linear-gradient(90deg,rgba(255,255,255,0),#fff 80%);pointer-events:none;z-index:1}
  header nav a{white-space:nowrap;font-size:15px}
- header .bag-toggle{position:absolute;top:9px;right:16px;margin:0;padding:8px 14px;font-size:13px;z-index:2}
+ header .bag-toggle{position:absolute;top:9px;right:16px;margin:0;padding:8px 13px;font-size:14px;z-index:3;box-shadow:0 2px 10px rgba(27,27,27,.12)}
+ header .bag-toggle .bag-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ header .bag-toggle svg{width:20px;height:20px}
  header nav{padding-right:4px}header nav .glow-language{margin:0 0 0 4px;flex:none}header nav .glow-language select{padding-top:7px!important;padding-bottom:7px!important;min-height:36px}
  .glow-language{font-size:11px}.glow-language select{min-width:96px!important;padding:6px 22px 6px 8px!important}
 }
