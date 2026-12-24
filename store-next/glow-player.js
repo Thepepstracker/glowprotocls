@@ -86,8 +86,25 @@ function facts(s){
   const topMonth=f(s.months),topDay=f(s.weekdays);
   const table=rows=>'<dl>'+rows.map(([key,val])=>'<div><dt>'+escape(key)+'</dt><dd>'+escape(val)+'</dd></div>').join('')+'</dl>';
   let out='<div class="kicker">Private • '+s.year+'</div><h1>Your year in numbers</h1><p>Paid Glow Lab orders linked to this account through '+d(s.asOf)+', '+s.year+' (Eastern time).</p>';
-  if(!s.orders)return out+'<h2>No matching orders yet</h2><p>If you ordered with a different email, sign in with that one. Orders from our earlier websites count too.</p>';
+  const extras=()=>{let out='';
+  if(s.vip)out+='<h2>VIP membership</h2><p>'+escape(A.vipLine(s.vip))+(s.vip.days!=null?' · '+n(s.vip.days)+' '+(s.vip.days===1?'day':'days')+' on record':'')+'</p>'+(s.vip.days!=null?'<p class="details">This is when Glow recorded your VIP status. Your Skool join date may be earlier.</p>':'');
+  if(s.rewards){
+    const r=s.rewards;
+    out+='<h2>Glow Rewards today</h2>'+table([['Current level',r.tier],['Lifetime level points',n(r.lifetime)],
+      ...(r.available!=null?[['Available Glow Points',n(r.available)]]:[]),
+      ...(r.next?[['Points to '+r.next.name,n(r.next.needed)]]:[]),
+      ...(r.topPercent>0&&r.topPercent<=50?[['By lifetime points','Top '+r.topPercent+'%']]:[]),
+      ...(r.tierPercent>0&&r.tierPercent<100?[['Accounts at '+r.tier,r.tierPercent+'%']]:[])]);
+    out+='<p class="details">Your current level uses lifetime qualifying points. Redeeming points won’t lower it. The points earned on this year’s orders appear separately.</p>';
+    if(A.rankFact(r)||r.topPercent>0&&r.topPercent<=50)out+='<p class="details">Percentages compare verified Glow Rewards accounts. Everyone tied on points gets the same rank. Rankings round up to the next whole percent and may take 15 minutes to refresh.</p>';
+  }
+  if(s.pick)out+='<h2>You might like</h2><p><b>'+escape(s.pick.name)+'</b></p><p>'+escape(s.pick.why)+' '+escape(s.pick.note)+'</p>';
+  if(!s.orders)return out+'<h2>No matching orders yet</h2><p>If you checked out as a guest, sign in with the same verified email you used for your order.</p>';
+  out+='<h2>Your orders</h2>'+table([['Orders',n(s.orders)],['First order',d(s.first)],['Latest order',d(s.last)],['Items ordered',n(s.items)],['Different products',n(s.unique)],['Products ordered again',n(s.repeatProducts)],['Orders with a repeat pick',n(s.repeatOrders)],['Subscription orders',n(s.subscriptions)]]);
+  return out};
+  if(!s.orders)return out+'<h2>No matching orders yet</h2><p>If you ordered with a different email, sign in with that one. Orders from our earlier websites count too.</p>'+extras();
   out+='<h2>Your orders</h2>'+table([['Orders',n(s.orders)],['First order',d(s.first)],['Latest order',d(s.last)],['Items ordered',n(s.items)],['Different products',n(s.unique)],['Products ordered again',n(s.repeatProducts)],['Orders with a repeat pick',n(s.repeatOrders)],['Subscription orders',n(s.subscriptions)],...(s.earlier?[['From our earlier websites',n(s.earlier)]]:[])]);
+  out+=extras();
   if(s.top.length)out+='<h2>Top picks</h2><p>By number of orders, then quantity.</p>'+table(s.top.map(p=>[p.name,p.orders+(p.orders===1?' order':' orders')+' · '+p.quantity+(p.quantity===1?' item':' items')]));
   if(s.duo)out+='<h2>Repeat pairing</h2><p>'+s.duo.names.map(escape).join(' + ')+' appeared together in '+s.duo.orders+' orders.</p>';
   out+='<h2>Your timing</h2>'+table([['Months with orders',s.activeMonths],['Longest monthly streak',s.streak],['Busiest month',topMonth===null?'Tie':A.month[topMonth]],['Busiest day',topDay===null?'Tie':A.day[topDay]],['Peak time (ET)',A.pattern(s).tied?'Tie':A.pattern(s).name]]);
@@ -98,16 +115,20 @@ function facts(s){
 }
 function describe(s,key){
   const p=s.top[0],date=A.date,n=(v,word)=>A.num(v)+' '+word+(v===1?'':'s');
+  if(key==='vip')return 'VIP. '+A.vipLine(s.vip)+(s.vip.days!=null?' · '+s.vip.days+' days on record.':'');
+  if(key==='rewards')return 'Glow Rewards today. '+s.rewards.tier+'. '+s.rewards.lifetime+' lifetime points. '+(s.rewards.available!=null?s.rewards.available+' points available. ':'')+A.nextLine(s.rewards)+'. Spending points won’t lower your level.';
+  if(key==='rank'){const f=A.rankFact(s.rewards);return f.head+' '+f.detail+' among verified Glow Rewards accounts. '+f.extra}
+  if(key==='pick')return 'You might like '+s.pick.name+'. '+s.pick.why+' '+s.pick.note;
   return ({cover:'Your Year in Glow, '+s.year,first:'Your first order was '+date(s.first)+'.'+(s.orders>1?' Your latest was '+date(s.last)+'.':''),
     count:n(s.orders,'order')+', '+n(s.items,'item')+' and '+n(s.unique,'different product')+'.',
     months:n(s.activeMonths,'active month')+'. Longest streak of '+n(s.streak,'month')+'. '+s.months.map((v,i)=>A.month[i]+', '+v).join('. '),
     guess:'Guess your top pick. Which product appeared in the most orders?',favorite:p&&p.name+' appeared in '+n(p.orders,'order')+'.',list:s.top.map(p=>p.name+', '+p.quantity+' total').join('. '),
     duo:s.duo&&s.duo.names.join(' and ')+' appeared together in '+s.duo.orders+' orders.',
-    rhythm:A.pattern(s).line,perks:A.money(s.discounts)+' in discounts. '+n(s.pointsEarned,'point')+' earned. '+n(s.freeShipping,'order')+' with free shipping.',
+    rhythm:A.pattern(s).line+' '+A.rhythmFact(s),perks:A.money(s.discounts)+' in discounts. '+n(s.pointsEarned,'point')+' earned. '+n(s.freeShipping,'order')+' with free shipping.',
     welcome:'No paid orders are linked to this account this year. Your community card is ready.',type:A.persona(s).slice(0,3).join(' ')})[key]||'';
 }
 function open(data,options={}){
-  let s=data,slides=A.slides(s),index=0,playing=false,mode='story',elapsed=0,motion=0,clock=0,raf=0,last=0,frames=0,pace=16,sharp=2,leaving=false,disposed=false;
+  let s=data,slides=A.slides(s),index=0,playing=false,mode='story',elapsed=0,motion=0,clock=0,raf=0,last=0,frames=0,pace=16,start=.5,sharp=2,leaving=false,disposed=false;
   let theme=A.persona(s)[3],withCounts=false,back='story',hold=null,from=null;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const host=document.createElement('div'),shadow=host.attachShadow({mode:'open'});
@@ -116,7 +137,7 @@ function open(data,options={}){
   const demo=options.samples,oldFocus=document.activeElement;
   let guess=null,checked=0,locked=false;
   shadow.innerHTML='<style>'+css+'</style><dialog aria-label="Your Year in Glow"><div class="aura"></div><section class="frame">'+
-    (demo?'<div class="demo"><label for="sample">Sample data</label><select id="sample" aria-label="Preview another customer"><option value="0">Maya · 12 orders</option><option value="1">Simone · 3 orders</option><option value="2">Jo · 1 order</option><option value="3">Alex · No orders</option></select></div>':'')+
+    (demo?'<div class="demo"><label for="sample">Sample data</label><select id="sample" aria-label="Preview another customer"><option value="0">Maya · VIP · 12 orders</option><option value="1">Simone · 3 orders</option><option value="2">Jo · VIP · 1 order</option><option value="3">Alex · No orders</option></select></div>':'')+
     '<div class="bar" aria-hidden="true"></div><header><div class="brand"><canvas width="140" height="112" aria-hidden="true"></canvas>GLOW LAB</div><div class="gap"></div><div id="actions" class="row"></div>'+
     (demo?'':b('close',closeIcon,'icon','Close recap'))+'</header>'+
     '<div class="stage"><canvas width="720" height="1080" aria-hidden="true"></canvas><canvas class="echo" aria-hidden="true"></canvas><div id="picks"></div></div><div class="sr" role="status" aria-live="polite"></div><div class="nav"></div><section class="view" tabindex="-1" hidden></section></section></dialog>';
@@ -132,7 +153,7 @@ function open(data,options={}){
   }
   function clearHold(){clearTimeout(hold);hold=null;from=null}
   function close(){
-    if(disposed)return;disposed=true;clearHold();cancelAnimationFrame(raf);
+    if(disposed)return;disposed=true;clearHold();clearTimeout(ahead);cancelAnimationFrame(raf);
     document.removeEventListener('visibilitychange',visibility);
     window.removeEventListener('resize',placePicks);
     sizeObserver?.disconnect();
@@ -171,7 +192,7 @@ function open(data,options={}){
   }
   const sizeObserver=typeof ResizeObserver==='function'?new ResizeObserver(placePicks):null;
   sizeObserver?.observe(stage);window.addEventListener('resize',placePicks);
-  function duration(){return slides[index]==='guess'?9500:slides[index]==='list'?8700:slides[index]==='type'?7600:6100}
+  function duration(){return slides[index]==='guess'?9500:slides[index]==='list'?8700:['vip','pick','rank','rewards','type'].includes(slides[index])?8000:6100}
   function controls(){
     const rel=shadow.activeElement?.dataset?.do;
     if(mode==='story'){
@@ -191,7 +212,9 @@ function open(data,options={}){
     const r=Math.max(1,Math.min(sharp,k*(window.devicePixelRatio||1))),w=Math.round(W*r),h=Math.round(H*r);
     if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
     ctx.setTransform(r,0,0,r,r*(W-720)/2,r*(H-1080)/2);
-    A.story(ctx,s,slides[index],motion/1000,reduced?Infinity:clock,false,guess);
+    // The bee's flight follows the time spent playing, so pausing never makes it jump.
+    const flight=reduced?.5:Math.min(1,start+(1-start)*motion/duration());
+    A.story(ctx,s,slides[index],motion/1000,reduced?Infinity:clock,false,guess,flight,W);
     const now=bar.children[index-1];if(now)now.firstChild.style.transform='scaleX('+Math.min(1,elapsed/duration())+')';
   }
   function tick(time){
@@ -206,6 +229,13 @@ function open(data,options={}){
   }
   // Text finishes arriving even while the story is paused.
   const moving=()=>playing||(!reduced&&(!index||clock<2400));
+  // Paint the next landscape a layer at a time while this chapter plays, so the change is instant.
+  let ahead=0;
+  function getReady(){
+    clearTimeout(ahead);const n=index+1;
+    const work=()=>{if(disposed||mode!=='story'||n!==index+1||n>=slides.length-1)return;if(!A.prepare(ctx,slides[n]))ahead=setTimeout(work,180)};
+    ahead=setTimeout(work,1300);
+  }
   function animate(){cancelAnimationFrame(raf);last=0;draw();if(moving())raf=requestAnimationFrame(tick)}
   function go(i,play=false){
     clearHold();if(i>=slides.length-1){share();return}
@@ -216,7 +246,7 @@ function open(data,options={}){
       glide(ghost,{opacity:1,transform:'none'},{opacity:0,transform:'translateX('+way*18+'px)'},260);
     }
     if(to!==index||mode!=='story'){glide(cv,{opacity:0},{opacity:1},420);glide($('.brand canvas'),{opacity:.15},{opacity:1},450)}
-    mode='story';index=to;motion=0;clock=0;playing=!!(index&&play);
+    mode='story';index=to;motion=0;clock=0;playing=!!(index&&play);start=playing?0:.5;
     elapsed=playing&&!reduced?0:800;
     const key=slides[index];if(key==='guess'||!index)guess=null;
     $('#picks').replaceChildren();
@@ -224,7 +254,7 @@ function open(data,options={}){
     bar.innerHTML=slides.slice(1,-1).map((k,i)=>'<i><b style="transform:scaleX('+(i<index-1?1:0)+')"></b></i>').join('');
     stage.hidden=nav.hidden=false;view.hidden=true;view.replaceChildren();
     sr.textContent=(key==='favorite'&&guess!==null?(guess?'You called it! ':'Plot twist! '):'')+describe(s,key);
-    controls();animate();placePicks();
+    controls();animate();placePicks();getReady();
   }
   function sheet(name){
     cancelAnimationFrame(raf);clearHold();playing=false;mode=name;colors(A.themes[0]);
@@ -320,7 +350,7 @@ function open(data,options={}){
     else if(!start.held){const r=stage.getBoundingClientRect();act(index&&(e.clientX-r.left)<r.width*.33?'prev':'next')}
   }
   stage.addEventListener('pointerup',release);stage.addEventListener('pointercancel',release);
-  try{dialog.tabIndex=-1;dialog.showModal();dialog.focus({preventScroll:true});document.documentElement.style.overflow='hidden';glide(dialog,{opacity:0},{opacity:1},350);go(0);if(document.hidden)visibility()}catch(error){close();throw error}
+  try{dialog.tabIndex=-1;dialog.showModal();dialog.focus({preventScroll:true});document.documentElement.style.overflow='hidden';glide(dialog,{opacity:0},{opacity:1},350);go(0);if(options.start==='share')share();else if(options.start==='stats')stats();if(document.hidden)visibility()}catch(error){close();throw error}
   return close;
 }
 root.GlowPlayer2026={open};
