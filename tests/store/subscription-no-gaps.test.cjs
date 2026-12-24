@@ -19,9 +19,10 @@ test('canceled by the customer after only the first box: blocked for 90 days, th
 test('a 2nd box that was made but never paid still counts as canceling early',()=>{
  assert.equal(startBlock([sub({orders:['GLP-A','GLP-B'],deliveries:2})],[paid('GLP-A'),unpaid('GLP-B')],me,T).kind,'cooldown');
 });
-test('not blocked: 2 paid boxes, canceled by staff, or a checkout that was never paid',()=>{
+test('not blocked: 2 paid boxes, a checkout that was never paid, or a wait the team waived',()=>{
  assert.equal(startBlock([sub({orders:['GLP-A','GLP-B']})],[paid('GLP-A'),paid('GLP-B')],me,T),null);
- assert.equal(startBlock([sub({canceled_by:'staff'})],[paid('GLP-A')],me,T),null);
+ assert.equal(startBlock([sub({cooldown_waived:true})],[paid('GLP-A')],me,T),null);
+ assert.equal(startBlock([sub({canceled_by:'checkout'})],[paid('GLP-A')],me,T),null);
  assert.equal(startBlock([sub({first_paid_at:0})],[unpaid('GLP-A')],me,T),null);
 });
 test('a second account does not get around it: same door (written differently) or same card',()=>{

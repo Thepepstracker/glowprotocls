@@ -40,7 +40,7 @@ test('Melissa\'s case: paid $136.83 on Stripe, order says $160.98 and was shippe
  await assert.rejects(call('/admin/subscription/update',{id:x.id,action:'clear'},owner),/waiting for its first payment/,'only once');
 });
 
-const staffCloseAll=()=>transaction(async s=>{for(const x of await s.list('subscriptions'))if(['active','paused','needs_card'].includes(x.status)){x.status='canceled';x.canceled_by='staff';x.canceled_at=Math.floor(Date.now()/1000);await s.put('subscriptions',x.id,x)}}); // one subscription at a time (13 Dec 2026)
+const staffCloseAll=()=>transaction(async s=>{for(const x of await s.list('subscriptions'))if(['active','paused','needs_card'].includes(x.status)){x.status='canceled';x.canceled_by='staff';x.cooldown_waived=true;x.canceled_at=Math.floor(Date.now()/1000);await s.put('subscriptions',x.id,x)}}); // one subscription at a time (13 Dec 2026)
 test('Clear refuses when Stripe received less than the subscription price, and changes nothing',async()=>{
  await staffCloseAll();
  const items=[{id:24,quantity:2}];

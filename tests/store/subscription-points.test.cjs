@@ -16,7 +16,7 @@ after(()=>{global.fetch=oldFetch;fs.rmSync(tmp,{recursive:true,force:true})});
 let bal=0;const email='pts.sub@example.test',id=accounts.hash(email);let cookie;
 const shipTo={name:'Pat Points',email,phone:'4045550123',address:'1 Main St',city:'Ball Ground',state:'GA',zip:'30107'};
 const wallet=()=>transaction(s=>accounts.wallet(s,id));
-const staffCloseAll=()=>transaction(async s=>{for(const x of await s.list('subscriptions'))if(['active','paused','needs_card'].includes(x.status)){x.status='canceled';x.canceled_by='staff';x.canceled_at=Math.floor(Date.now()/1000);await s.put('subscriptions',x.id,x)}}); // one subscription at a time (13 Dec 2026)
+const staffCloseAll=()=>transaction(async s=>{for(const x of await s.list('subscriptions'))if(['active','paused','needs_card'].includes(x.status)){x.status='canceled';x.canceled_by='staff';x.cooldown_waived=true;x.canceled_at=Math.floor(Date.now()/1000);await s.put('subscriptions',x.id,x)}}); // one subscription at a time (13 Dec 2026)
 const subscribe=async(points,key)=>{await staffCloseAll();return call('/account/subscribe',{items:[{id:24,quantity:1},{id:141,quantity:1}],every:'1m',customer:shipTo,agree:true,points_redeemed:points,idempotency_key:key},cookie)};
 test('setup',async()=>{await transaction(async s=>{await s.put('settings','main',{demo:false,checkout_enabled:true,tax_mode:'none',shipping_cents:1500,free_shipping_cents:25000,payment_links:{}});
  await s.put('products',24,{id:24,brand:'glow',sku:'aicar-50-mg',name:'AICAR · 50 mg',price:5200,stock:50,active:1});await s.put('products',141,{id:141,brand:'glow',sku:'mots-c-20-mg',name:'MOTS-C · 20 mg',price:6499,stock:50,active:1});

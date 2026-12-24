@@ -121,7 +121,7 @@ test('confirm paid: verified with Stripe, order paid once (source stripe_checkou
  assert.equal(o.status,'paid');assert.equal(o.payment_verification_source,'stripe_checkout');assert.equal(o.payment_reference,'pi_first_'+sid);assert.equal(o.points_earned,Math.floor(8074/100),'first box: her normal 1× now (3 Dec 2026)');assert.equal(o.points_held,Math.floor(8074/100),'Tier 3 = 2×: the other half waits for the 2nd box');
  assert.equal(x.status,'active');assert.equal(x.card.last4,'4242');assert.equal(x.payment_method,'pm_1');assert.equal(x.next_ship_date,subs.addInterval(subs.todayET(),'1m'));assert.equal(x.deliveries,1);
  const paidMails=sent.filter(m=>/payment received/.test(m.subject)).length,ledger=(await transaction(s=>s.list('rewards_ledger'))).filter(e=>e.order_id===firstOrder).length;
- assert(sent.some(m=>m.subject==='You’re subscribed: 15% off every Glow Lab package'));
+ assert(sent.some(m=>m.subject==='You’re subscribed to Glow Lab'));
  for(let i=0;i<2;i++)assert.equal((await call('/account/subscriptions/confirm',{id:firstSub},A.cookie)).body.status,'active');
  await subs.run(10,noonET(subs.todayET()));
  const o2=await transaction(s=>s.get('orders',firstOrder));assert.equal(o2.paid,o.paid,'not marked paid again');
@@ -239,7 +239,7 @@ test('no gaps (13 Dec 2026): canceled after the first box → the bag explains w
  await transaction(async s=>{await s.put('orders','GLP-GAP1',{id:'GLP-GAP1',status:'shipped',paid:t-5*86400,customer:shipTo(J.email),items:[]});
   await s.put('subscriptions','SUB-GAP00001',{id:'SUB-GAP00001',brand:'glow',status:'canceled',canceled_by:'customer',canceled_at:t-86400,first_paid_at:t-5*86400,customer_id:J.id,customer:shipTo(J.email),orders:['GLP-GAP1'],deliveries:1,items:[]})});
  const q=(await call('/subscribe/quote',{items:[{id:26,quantity:1}]},J.cookie)).body;
- assert.equal(q.available,false);assert.equal(q.blocked,'cooldown');assert.match(q.reason,/canceled before its 2nd package can be restarted 90 days later/);
+ assert.equal(q.available,false);assert.equal(q.blocked,'cooldown');assert.match(q.reason,/canceled before its 2nd full package can be restarted 90 days later/);
  await assert.rejects(call('/account/subscribe',{items:[{id:26,quantity:1}],every:'1m',customer:shipTo(J.email),idempotency_key:'key-judy-gap-01',agree:true},J.cookie),/90 days later/);
  const n=await transaction(async s=>(await s.list('subscriptions')).filter(x=>x.customer_id===J.id).length);assert.equal(n,1,'nothing new was made');
 });

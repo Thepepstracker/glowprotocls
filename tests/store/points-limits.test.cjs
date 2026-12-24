@@ -31,14 +31,17 @@ test('canceled before the 2nd box: the extra never lands, and a new subscription
  assert.ok(!pl.points_held);assert.equal(await bal(),281+228+pl.points_earned,'only its own level points (she may have levelled up by now)')});
 
 test('2nd box of the same subscription is paid: the held extra is added once, and the 2nd box earns its own ×4',async()=>{
+ // 24 Dec 2026: a tiny 2nd box (under half the first one) does not unlock the extra.
+ await transaction(s=>s.put('orders','GLP-TINY1',order('GLP-TINY1','SUB-A',{subscription_delivery:2,subtotal:900})));await pay('GLP-TINY1');
+ assert.equal((await transaction(s=>s.get('orders','GLP-FIRST1'))).points_held_released,undefined,'a $9 box releases nothing');
  const before=await bal();
- await transaction(s=>s.put('orders','GLP-SECOND1',order('GLP-SECOND1','SUB-A',{subscription_delivery:2,subtotal:10000})));
- const o2=await pay('GLP-SECOND1');assert.equal(o2.points_earned,400,'repeat boxes keep the full Subscribe & save multiplier');assert.ok(!o2.points_held);
+ await transaction(s=>s.put('orders','GLP-SECOND1',order('GLP-SECOND1','SUB-A',{subscription_delivery:2,subtotal:20000})));
+ const o2=await pay('GLP-SECOND1');assert.equal(o2.points_earned,800,'repeat boxes keep the full Subscribe & save multiplier');assert.ok(!o2.points_held);
  const f=await transaction(s=>s.get('orders','GLP-FIRST1'));assert.equal(f.points_earned,281+843,'the first order now shows everything it earned');assert.ok(f.points_held_released>0);
- assert.equal(await bal(),before+400+843);
+ assert.equal(await bal(),before+800+843);
  const rel=await transaction(s=>s.get('rewards_ledger',id+':sub-held:GLP-FIRST1'));assert.equal(rel.points,843);assert.match(rel.note,/2nd box \(GLP-SECOND1\) is paid/);
  // A 3rd box adds nothing more for the first box.
- await transaction(s=>s.put('orders','GLP-THIRD1',order('GLP-THIRD1','SUB-A',{subscription_delivery:3,subtotal:10000})));await pay('GLP-THIRD1');assert.equal(await bal(),before+400+843+400);
+ await transaction(s=>s.put('orders','GLP-THIRD1',order('GLP-THIRD1','SUB-A',{subscription_delivery:3,subtotal:10000})));await pay('GLP-THIRD1');assert.equal(await bal(),before+800+843+400);
  // SUB-B was never continued: still held.
  assert.equal((await transaction(s=>s.get('orders','GLP-FIRST2'))).points_held_released,undefined)});
 
