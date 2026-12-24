@@ -42,13 +42,14 @@ const REDEEM_PCT=35;function redeemCap(productCents){return Math.floor(Math.floo
 async function creditLeft(s,id){if(!id)return 0;let g=0;for(const e of await s.list('rewards_ledger'))if(e.customer_id===id&&e.kind==='store_credit')g+=e.points||0;if(g<=0)return 0;
  let u=0;for(const o of await (s.listLite?s.listLite('orders'):s.list('orders')))if(o.customer_id===id&&o.is_test===false&&!['canceled','expired','refunded'].includes(o.status))u+=Number(o.credit_points)||0;return Math.max(0,g-u)}
 // 2) The extra Subscribe & save points on a subscription's FIRST box are held, and added when its 2nd box is paid.
+//    24 Dec 2026: that box has to be at least half the size of the first one.
 //    Cancel before the 2nd box and the extra never lands (Judy Hartman started and canceled 4 subscriptions in 2 weeks,
 //    each time keeping ×3–×4 points). Her level's normal points are given right away, as on any order.
 const subFirst=o=>!!o?.subscription_id&&(o.subscription_first===true||Number(o.subscription_delivery)===1);
 function earnSplit(e,o){const held=e.subscription&&subFirst(o)?Math.max(0,e.points-e.normal_points):0;
  return{points:e.points-held,held,multiplier:held?e.normal_multiplier:e.multiplier,note:held?earnNote({...e,subscription:0})+' · '+held+' Subscribe & save bonus points are added when your 2nd box is paid':earnNote(e)}}
-async function releaseHeld(s,id,o){if(!o?.subscription_id||subFirst(o)||!id)return 0;let n=0;
- for(const f of await s.list('orders')){if(f.subscription_id!==o.subscription_id||f.id===o.id||!subFirst(f)||!(f.points_held>0)||f.points_held_released||f.customer_id!==id||!['paid','shipped'].includes(f.status))continue;
+async function releaseHeld(s,id,o){if(!o?.subscription_id||subFirst(o)||!id)return 0;let n=0;const {realBox}=require('./subscriptions.cjs');
+ for(const f of await s.list('orders')){if(!realBox(f,o)||f.subscription_id!==o.subscription_id||f.id===o.id||!subFirst(f)||!(f.points_held>0)||f.points_held_released||f.customer_id!==id||!['paid','shipped'].includes(f.status))continue;
   if(await event(s,id,'sub-held:'+f.id,'earned',f.points_held,0,f.id,'Subscribe & save bonus points from your first box, added now that your 2nd box ('+o.id+') is paid')){f.points_earned=(f.points_earned||0)+f.points_held;f.points_held_released=now();await s.put('orders',f.id,f);n+=f.points_held}}
  return n}
 function referralCode(id){return hash('friend:'+id).slice(0,10)}

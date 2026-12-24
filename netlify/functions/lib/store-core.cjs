@@ -1030,23 +1030,26 @@ async function stripeInvoicePaid(invoiceId){const r=await autoInvoice.paidFromSt
 // stockCheck (default): runs the normal quote too, so stock, active products and the brand are checked like any order,
 // and returns `order`: the quote with the subscription price applied (discount, shipping, total, points kept consistent).
 // Never more than 85% of list for the products; points use max(tier multiplier, the customer's normal multiplier).
-async function subscriptionQuote(s,{items,h={},brand,deliveryNumber=1,bonus_id,streak,stockCheck=true,member_email,extras=[]}){
+async function subscriptionQuote(s,{items,h={},brand,deliveryNumber=1,bonus_id,streak,stockCheck=true,member_email,extras=[],box_min=true,agreed_cents=0}){
  const subs=require('./subscriptions.cjs'),settings=await s.get('settings','main');
  if(!Array.isArray(items)||!items.length||items.length>100)fail('Add at least one product.');
  const lines=items.map(i=>({id:int(i.id,1),quantity:int(i.quantity,1,100)})),m=new Map();
  for(const l of lines){if(m.has(l.id))fail('Duplicate product in the cart.');const p=await s.get('products',l.id);if(!p||!p.active||brands.productBrand(p)!==brand.id)fail('A product is unavailable.');m.set(p.id,p)}
  if(bonus_id&&!m.has(Number(bonus_id))){const bp=await s.get('products',Number(bonus_id));if(bp&&bp.active&&brands.productBrand(bp)===brand.id)m.set(bp.id,bp)}
- let r=subs.priceFor(lines,m,null,deliveryNumber,{bonus_id,settings,streak});if(!r.ok)return r;
- if(!stockCheck)return{...r,points_to_earn:brand.rewards?Math.floor(Math.floor(r.price_cents/100)*r.points_multiplier):0};
+ let r=subs.priceFor(lines,m,null,deliveryNumber,{bonus_id,settings,streak,box_min,agreed_cents});if(!r.ok)return r;
+ // The price of the packages that follow, at today's prices. The first one can be lower (new-subscriber price), and the
+ // customer has to see and agree to both (24 Dec 2026, Dolores W.: agreed to $164.36 a month, renewed at $190.00).
+ const nx=subs.priceFor(lines,m,null,2,{settings,no_bonus:true,box_min}),next={next_total_cents:nx.total_cents,next_savings_cents:nx.savings_cents,next_shipping_saved_cents:nx.shipping_saved_cents};
+ if(!stockCheck)return{...r,...next,points_to_earn:brand.rewards?Math.floor(Math.floor(r.price_cents/100)*r.points_multiplier):0};
  // Add-ons for this package (one-time extras at subscriber price; they never change the tier or shipping).
  const ex=[];for(const e of (Array.isArray(extras)?extras:[]).slice(0,10)){const id=Number(e?.id),qty=Math.floor(Number(e?.quantity)||0);if(!Number.isInteger(id)||qty<1)continue;const p=m.get(id)||await s.get('products',id);if(!p||!p.active||brands.productBrand(p)!==brand.id)fail('An add-on is unavailable.',409);m.set(p.id,p);ex.push({id,quantity:Math.min(qty,5)})}
  const xa=subs.addonsPrice(ex,m),merge=ls=>{const out=new Map();for(const l of [...ls,...ex])out.set(l.id,(out.get(l.id)||0)+l.quantity);return [...out].map(([id,quantity])=>({id,quantity}))};
- const mo={subscription:true,...(member_email?{member_email}:{})};let q;try{q=await quote(s,{items:merge(r.lines)},h,brand,mo)}catch(e){if(!r.bonus)throw e;r=subs.priceFor(lines,m,null,deliveryNumber,{settings,no_bonus:true});q=await quote(s,{items:merge(r.lines)},h,brand,mo)}
+ const mo={subscription:true,...(member_email?{member_email}:{})};let q;try{q=await quote(s,{items:merge(r.lines)},h,brand,mo)}catch(e){if(!r.bonus)throw e;r=subs.priceFor(lines,m,null,deliveryNumber,{settings,no_bonus:true,box_min,agreed_cents});q=await quote(s,{items:merge(r.lines)},h,brand,mo)}
  if(q.subtotal!==r.list_cents+xa.list_cents)fail('Prices changed. Refresh and try again.',409);
  const normal=q.points_multiplier||(brand.rewards?1:0),mult=brand.rewards?Math.max(r.points_multiplier,normal):0;
  q.subscription_discount=q.subtotal-(r.price_cents+xa.price_cents);q.discount=q.subscription_discount;q.coupon_discount=0;q.rewards_discount=0;q.points_redeemed=0;q.shipping=r.shipping_cents;q.total=q.subtotal-q.discount+q.shipping;
  q.points_multiplier=mult;q.points_to_earn=brand.rewards?Math.floor(Math.floor((q.subtotal-q.discount)/100)*mult):0;q.commission=0;
- return{...r,addons:xa.lines,addons_cents:xa.price_cents,normal_points_multiplier:normal,points_multiplier:mult,points_to_earn:q.points_to_earn,items:q.items,order:q}}
+ return{...r,...next,addons:xa.lines,addons_cents:xa.price_cents,normal_points_multiplier:normal,points_multiplier:mult,points_to_earn:q.points_to_earn,items:q.items,order:q}}
 function subscriptionFields(r,n){return{subscription_tier:r.tier.id,subscription_points_multiplier:r.tier.points_multiplier,subscription_delivery:n,subscription_bonus:r.bonus||null,subscription_perks:{early_access:r.tier.early_access,packed_first:r.tier.packed_first}}}
 // Builds one repeat order for a subscription (stock reserved, staff alert; auto-pay: charged by subscriptions.charge).
 // Price: the tier price for its items (see subscriptionQuote). An older staff-started subscription too big for any tier
@@ -1056,10 +1059,10 @@ async function subscriptionOrder(s,sub,cycle){
  const settings=await s.get('settings','main');if(!(settings&&settings.demo===false&&settings.checkout_enabled===true&&settings.tax_mode==='none'))fail('Live checkout is off, so no repeat order was made.',503);
  const subs=require('./subscriptions.cjs'),brand=brands.get(sub.brand||'glow'),customer=checkoutCustomer(sub.customer),n=subs.deliveriesDone(sub)+1,lines=sub.items.map(i=>({id:i.id,quantity:i.quantity}));
  // Add-ons ride along; if one cannot be filled (sold out, turned off) the package still goes out without it.
- const base={items:lines,h:{},brand,deliveryNumber:n,bonus_id:sub.bonus_id,streak:(Number(sub.t5_run)||0)+1,member_email:sub.customer?.email};let sq,dropped='';
+ const base={items:lines,h:{},brand,deliveryNumber:n,bonus_id:sub.bonus_id,streak:(Number(sub.t5_run)||0)+1,member_email:sub.customer?.email,box_min:sub.box_min===true,agreed_cents:subs.agreedFor(sub)};let sq,dropped='';
  if((sub.addons||[]).length){try{sq=await subscriptionQuote(s,{...base,extras:sub.addons})}catch(e){dropped=String(e&&e.message||e).slice(0,160);sq=null}}
  if(!sq)sq=await subscriptionQuote(s,base);let q,extra;
- if(sq.ok){q=sq.order;extra=subscriptionFields(sq,n)}
+ if(sq.ok){q=sq.order;extra={...subscriptionFields(sq,n),...(sq.agreed_off_cents>0?{agreed_price_cents:subs.agreedFor(sub)}:{})}}
  else if(sq.slots>subs.MAX_SLOTS){q=await quote(s,{items:lines},{},brand,{subscription:true,...(sub.customer?.email?{member_email:sub.customer.email}:{})});const pct=Math.min(50,Math.max(0,Number(sub.discount_pct)||15)),off=Math.round((q.subtotal-q.discount)*pct/100);q.discount+=off;q.subscription_discount=off;q.total=q.subtotal-q.discount+q.shipping;if(q.points_to_earn)q.points_to_earn=Math.floor(Math.floor((q.subtotal-q.discount)/100)*(q.points_multiplier||1));extra={subscription_tier:null,subscription_delivery:n}}
  else fail(sq.error||'This subscription could not be priced.',409);
  const autopay=sub.pay==='autopay',inv=!autopay&&autoInvoice.invoiced('card_invoice',settings),id=brand.order_prefix+'-'+crypto.randomBytes(5).toString('hex').toUpperCase(),token=crypto.randomBytes(32).toString('base64url');
@@ -1101,7 +1104,7 @@ async function subscriptionFirstOrder(s,{account,customer:input,items,every,bran
   await s.put('orders',id,o);await s.put('idempotency',key,{id});await audit(s,'created_subscription_first_order',id);
  const sub={id:subId,brand:brand.id,status:'pending_first_payment',pay:'autopay',source:'customer',every,tier:sq.tier.id,customer:{name:customer.name,email:customer.email,phone:customer.phone||'',address:customer.address,address2:'',city:customer.city,state:customer.state,zip:customer.zip},customer_id:account.id,
   items:q.items.map(i=>({id:i.id,quantity:i.quantity,name:i.name})),first_order:id,source_order:id,orders:[],deliveries:0,created:clock(),created_by:'customer'};
- await s.put('subscriptions',subId,sub);return{sub,order:o,token}}
+ await s.put('subscriptions',subId,sub);return{sub,order:o,token,next_total_cents:sq.next_total_cents}}
 // Stripe Checkout confirmed the first box was paid (checked by subscriptions.settleFirst). Same as a paid Stripe invoice.
 async function subscriptionCheckoutPaid(s,o,pi,sess){o.payment_reference=pi.id;o.stripe_checkout={session:sess.id,payment_intent:pi.id,amount:sess.amount_total,paid_at:clock()};await markPaid(s,o,{by:'stripe_checkout',source:'stripe_checkout'});await s.put('orders',o.id,o);return[await emails.queueUpdate(s,o),...await emails.queueStaffAlert(s,o)].filter(Boolean)}
 // An unfinished first-box checkout: items go back into stock.

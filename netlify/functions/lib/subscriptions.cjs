@@ -21,7 +21,13 @@ const SLOT_MAX_CENTS=6500,CHARGE_DAYS_BEFORE=2,REMIND_DAYS_BEFORE_CHARGE=3,FAIR_
 // A declined box waits this long for a new card, then it is skipped and its items go back into stock (Jonah, 8 Nov 2026).
 const AUTO_SKIP_DAYS=5;
 // The Subscribe & save terms customers tick at checkout (terms.html#subscribe-and-save). Change the date when the terms change.
-const TERMS_VERSION='2026-12-13'; // 13 Dec 2026: one subscription at a time, 90-day wait after canceling before the 2nd package
+// 24 Dec 2026: box minimum for free shipping and the bigger perks, a 2nd package has to be at least half the first one,
+// and the checkbox states the real price of the packages that follow.
+const TERMS_VERSION='2026-12-24';
+// Box minimum (24 Dec 2026): slots alone gave 3 BAC Waters ($9) free shipping and 12 of them ($36) 4x points. A box whose
+// products come to less than this gets Tier 2 perks (2x points, standard shipping) however many slots it fills.
+// Subscriptions started before this keep what they signed up for until the customer changes the items (sub.box_min).
+const BOX_MIN_CENTS=7500;
 const TIERS=[
  {id:'T1',level:1,name:'Tier 1',slots:1,price:3399,free_shipping:false,points:2,early_access:false,packed_first:false,bonus_every:0},
  {id:'T2',level:2,name:'Tier 2',slots:2,price:6499,free_shipping:false,points:2,early_access:false,packed_first:false,bonus_every:0},
@@ -50,7 +56,7 @@ function pickBonus(lines,m,bonusId){const ok=p=>p&&p.active!==false&&slotsOf(p)=
 function priceFor(items,products,tier=null,deliveryNumber=1,opts={}){
  const m=productMap(products),lines=cleanItems(items);if(!lines.length)return{ok:false,error:'Add at least one product.',slots:0};
  for(const l of lines)if(!m.get(l.id))return{ok:false,error:'A product is unavailable.',slots:0};
- const slots=slotsFor(lines,m),wanted=typeof tier==='string'?tierById(tier):tier,t=wanted&&wanted.slots>=slots?wanted:tierFor(slots);
+ const slots=slotsFor(lines,m),wanted=typeof tier==='string'?tierById(tier):tier;let t=wanted&&wanted.slots>=slots?wanted:tierFor(slots);
  if(!t)return{ok:false,error:'A subscription package holds up to '+MAX_SLOTS+' slots. Each slot covers up to $65 of an item’s price. Remove some items or buy the rest as a one-time order.',slots,max_slots:MAX_SLOTS};
  // Exactly 15% off list on every box (Jonah, 6 Nov 2026: "it's gotta be 15% nothing more"). Tiers decide slots and perks only;
  // their old fixed prices ($33.99 to $229.99) gave up to ~32% off and are no longer used for the price.
@@ -61,14 +67,17 @@ function priceFor(items,products,tier=null,deliveryNumber=1,opts={}){
  // pays 40% off the regular price on 30%-off items ("For this first purchase only"). Renewals use the normal rule above.
  const bfFirst=deliveryNumber===1&&opts.settings?.black_friday?.on===true;
  for(const l of lines){const p=m.get(l.id),reg=Math.max(Number(p.regular_price)||0,p.price);if(p.black_friday==='fixed')sale+=p.price*l.quantity;else if(bfFirst&&p.black_friday==='pct'&&reg>p.price)sale+=Math.min(p.price,Math.floor(reg*60/100))*l.quantity;else if(reg>p.price)sale+=Math.min(p.price,Math.floor(reg*FAIR_PCT/100))*l.quantity;else full+=p.price*l.quantity}
- const cap=Math.floor(full*FAIR_PCT/100)+sale,price=cap;
+ const cap=Math.floor(full*FAIR_PCT/100)+sale;let price=cap;
+ const small=opts.box_min===true&&t.level>2&&price<BOX_MIN_CENTS;if(small)t={...TIERS[1],slots:t.slots};
  // Tier 5 bonus: every 4th package IN A ROW at Tier 5 (opts.streak), so nobody can jump to Tier 5 for one package to collect it.
  const bp=!opts.no_bonus&&bonusDelivery(t,opts.streak!=null?opts.streak:deliveryNumber)?pickBonus(lines,m,opts.bonus_id):null;
  const all=lines.map(l=>({...l}));if(bp){const hit=all.find(l=>l.id===Number(bp.id));if(hit)hit.quantity++;else all.push({id:Number(bp.id),quantity:1})}
  const listAll=list+(bp?bp.price:0),shipping=shippingFor(t,price,opts.settings);
+ // Never more than the customer agreed to for these same items (see agreedFor). The shipping stays as it is; the products give.
+ const over=Number(opts.agreed_cents)>0?Math.min(price,Math.max(0,price+shipping-Number(opts.agreed_cents))):0;price-=over;
  const standardShipping=shippingFor(null,listAll,opts.settings);
  return{ok:true,tier:publicTier(t),slots,capacity:t.slots+(bp?1:0),open_slots:Math.max(0,t.slots-slots),list_cents:listAll,regular_list_cents:list,price_cents:price,discount_cents:listAll-price,savings_cents:listAll-price,shipping_cents:shipping,shipping_saved_cents:Math.max(0,standardShipping-shipping),total_cents:price+shipping,
-  fair_cap_applied:cap<t.price,points_multiplier:t.points,delivery_number:deliveryNumber,bonus:bp?{id:Number(bp.id),name:String(bp.name||''),list_cents:bp.price}:null,lines:all,
+  fair_cap_applied:cap<t.price,box_short_cents:small?BOX_MIN_CENTS-price:0,box_min_cents:BOX_MIN_CENTS,agreed_off_cents:over,points_multiplier:t.points,delivery_number:deliveryNumber,bonus:bp?{id:Number(bp.id),name:String(bp.name||''),list_cents:bp.price}:null,lines:all,
   nudge:null}}
 function count(lines){return (lines||[]).reduce((n,l)=>n+(Number(l.quantity)||0),0)}
 // One line at subscriber price: 15% off, or the sale price if that is lower (never both).
@@ -101,8 +110,21 @@ function origin(){return String(process.env.STORE_ORIGIN||'https://glowglps.com'
 function publicSub(x){return{id:x.id,status:x.status,pay:x.pay||'invoice',every:x.every,every_label:EVERY[x.every]?.label||x.every,discount_pct:x.discount_pct,next_date:shipDate(x),next_ship_date:shipDate(x),charge_date:chargeDate(x),customer:{name:x.customer?.name||'',email:x.customer?.email||'',phone:x.customer?.phone||'',city:x.customer?.city||'',state:x.customer?.state||''},items:x.items,source_order:x.source_order,orders:x.orders||[],created:x.created,problem:x.problem||'',last_run:x.last_run||0,card:x.card?{brand:x.card.brand,last4:x.card.last4}:null,card_link:x.status==='needs_card'&&x.card_session&&(x.card_session.expires||0)>now()+600?x.card_session.url:'',card_link_expires:x.card_session?.expires||0,source:x.source||'staff',deliveries:deliveriesDone(x),addons:(x.addons||[]).map(a=>({id:a.id,quantity:a.quantity,name:a.name||''})),cancel_reason:x.cancel_reason||'',cancel_note:x.cancel_note||'',canceled_at:x.canceled_at||0}}
 async function productsOf(s){return productMap(await s.list('products'))}
 // Tier and price of the NEXT delivery, for the admin and customer screens (no stock check; the order itself checks stock).
+// The agreed price (Jonah, 24 Dec 2026: honor it). Until 24 Dec the checkbox said "$X today, then $X every month", but the first
+// box could carry a new-subscriber price, so the next one cost more (Dolores W.: $164.36 agreed, $190.00 charged). Everyone who
+// ticked that box never pays more than $X (shipping included, before points) while their items stay the same as in the first box.
+// If today's price is lower, they pay the lower one. Agreements since then show both prices and are not capped.
+const itemsKey=items=>cleanItems((items||[]).filter(i=>i&&i.price!==0)).map(i=>i.id+'x'+i.quantity).sort().join(',');
+function agreedFor(x){const a=x?.agreed;return a&&a.cents>0&&a.items===itemsKey(x.items)?a.cents:0}
+function agreementOf(x,first){const c=x?.consent;if(!c||c.next_charge_cents!=null||!(c.amount_cents>0)||!first)return null;const items=itemsKey(first.items);return items?{cents:c.amount_cents,items}:null}
+// Written once per subscription, before any charge or reminder of this run.
+async function lockAgreed(){return transaction(async s=>{let n=0;for(const x of await s.list('subscriptions')){if(x.agreed!==undefined||!['active','paused'].includes(x.status)||!x.consent||x.consent.next_charge_cents!=null)continue;
+  const first=await s.get('orders',x.first_order||x.source_order||'');x.agreed=agreementOf(x,first)||null;await s.put('subscriptions',x.id,x);if(x.agreed)n++}return n})}
+// A declined box made at the higher price: brought down to the agreed price before the card is tried again.
+function capOrder(o,x){const a=agreedFor(x);if(!a||(o.subscription_addons||[]).length||!(o.total>a))return 0;const d=Math.min(o.total-a,Math.max(0,(o.subtotal||0)-(o.discount||0)));
+ o.discount=(o.discount||0)+d;o.subscription_discount=(o.subscription_discount||0)+d;o.total-=d;o.agreed_price_cents=a;if(o.points_to_earn)o.points_to_earn=Math.floor(Math.floor((o.subtotal-o.discount)/100)*(Number(o.subscription_points_multiplier)||1));return d}
 function streakOf(x){return (Number(x.t5_run)||0)+1}
-function pricingOf(x,m,settings){try{const r=priceFor(x.items,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings,streak:streakOf(x)});if(r.ok)return{tier:r.tier,slots:r.slots,price_cents:r.price_cents,shipping_cents:r.shipping_cents,total_cents:r.total_cents,list_cents:r.list_cents,bonus:r.bonus};return{tier:null,slots:r.slots,error:r.error}}catch(e){return{tier:null,slots:0,error:String(e.message)}}}
+function pricingOf(x,m,settings){try{const r=priceFor(x.items,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings,streak:streakOf(x),box_min:x.box_min===true,agreed_cents:agreedFor(x)});if(r.ok)return{tier:r.tier,slots:r.slots,price_cents:r.price_cents,shipping_cents:r.shipping_cents,total_cents:r.total_cents,list_cents:r.list_cents,bonus:r.bonus};return{tier:null,slots:r.slots,error:r.error}}catch(e){return{tier:null,slots:0,error:String(e.message)}}}
 async function list(brand){return transaction(async s=>{const m=await productsOf(s),settings=await s.get('settings','main');return(await s.list('subscriptions')).filter(x=>!brand||(x.brand||'glow')===brand).map(x=>({...publicSub(x),pricing:pricingOf(x,m,settings)})).sort((a,b)=>(a.status==='canceled'?1:0)-(b.status==='canceled'?1:0)||String(a.next_date).localeCompare(String(b.next_date)))})}
 // Management dashboard numbers (Jonah, 8 Nov 2026). Everything is read from the store's own records.
 // Monthly recurring revenue is an estimate: each active subscription's next package total × packages per month.
@@ -181,7 +203,7 @@ async function update({id,action,every,next_date,items,address,reason,note,toget
   if(['active','paused'].includes(was))jobs=[await queueCanceled(s,x),...await staffAlert(s,{id:'sub-canceled-'+x.id,brand:x.brand,subject:'Subscription canceled'+(customer?' by the customer':'')+' · '+(x.customer?.name||x.id)+' · '+x.id,lines:[(x.customer?.name||'A customer')+' canceled '+x.id+'.','Items: '+(x.items||[]).map(i=>(i.name||'Product')+' × '+i.quantity).join(', ')+'.','How often: '+(EVERY[x.every]?.label||x.every)+'.','Packages so far: '+deliveriesDone(x)+'.',...(x.cancel_reason?['Reason: '+CANCEL_REASONS[x.cancel_reason]+'.']:[]),...(x.cancel_note?['They wrote: “'+x.cancel_note+'”']:[])]})]}
  else if(action==='skip'){let next=addInterval(shipDate(x),x.every);while(addDays(next,-CHARGE_DAYS_BEFORE)<today)next=addInterval(next,x.every);setShip(x,next)}
  else if(action==='date'){if(!validDate(next_date)||next_date<today)bad('Choose a date from today on.');if(customer&&addDays(next_date,-CHARGE_DAYS_BEFORE)<today)bad('Choose a ship date at least 2 days from today.');setShip(x,next_date)}
- else if(action==='items'){const m=await productsOf(s),lines=await validItems(s,items,x.brand||'glow',m);const r=priceFor(lines,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings:await s.get('settings','main'),streak:streakOf(x)});if(!r.ok)bad(r.error,409);x.items=lines.map(l=>({id:l.id,quantity:l.quantity,name:m.get(l.id).name}));x.tier=r.tier.id}
+ else if(action==='items'){const m=await productsOf(s),lines=await validItems(s,items,x.brand||'glow',m);const r=priceFor(lines,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings:await s.get('settings','main'),streak:streakOf(x),box_min:customer||x.box_min===true});if(!r.ok)bad(r.error,409);if(customer)x.box_min=true;x.items=lines.map(l=>({id:l.id,quantity:l.quantity,name:m.get(l.id).name}));x.tier=r.tier.id}
  else if(action==='address'){x.customer=shipTo(x,address);x.address_changed_at=now()}
  // Ship with my other package: move this one's next ship date onto another active subscription's, same person, same door.
  else if(action==='together'){const y=await s.get('subscriptions',String(together_with||'').slice(0,20));if(!y||y.id===x.id||y.status!=='active'||(owner&&!owns(y,owner))||!sameDoor(x.customer,y.customer))bad('That package can’t ship with this one.',409);
@@ -231,7 +253,7 @@ async function review(orderId,message){const jobs=await transaction(async s=>{co
 // After a new card: charge the declined box again (a new attempt, a new idempotency key). Only a box that was
 // definitely declined and is still waiting is charged; anything else is left alone.
 async function retryFailed(subId){const ids=await transaction(async s=>{const out=[];for(const o of await (s.listLite?s.listLite('orders'):s.list('orders'))){if(o.subscription_id!==subId||o.payment_method!=='card_autopay'||o.status!=='order_received'||o.autopay?.status!=='failed')continue;
-   const c=await s.get('orders',o.id);c.autopay={status:'charging',started:now(),attempt:(Number(c.autopay?.attempt)||1)+1,previous:c.autopay?.message||''};await s.put('orders',c.id,c);out.push(c.id)}return out});
+   const c=await s.get('orders',o.id);c.autopay={status:'charging',started:now(),attempt:(Number(c.autopay?.attempt)||1)+1,previous:c.autopay?.message||''};capOrder(c,await s.get('subscriptions',subId));await s.put('orders',c.id,c);out.push(c.id)}return out});
  const results=[];for(const id of ids)results.push(await charge(id));
  if(results.length&&results.every(r=>r.status==='paid'))await transaction(async s=>{const y=await s.get('subscriptions',subId);if(y){y.problem='';delete y.payment_issue;await s.put('subscriptions',y.id,y)}});
  return{charged:results.filter(r=>r.status==='paid').length,failed:results.filter(r=>r.status==='failed').length,tried:results.length}}
@@ -280,7 +302,7 @@ const COPY={
  pending:'Your first payment is still being confirmed. Refresh in a minute.',
  paid_late:'Your payment arrived after this checkout had closed. We will contact you to sort it out. Please do not pay again.',
  one_at_a_time:'You already have a Subscribe & save. You can change its products, tier or schedule under My account → Subscriptions. You can still check out normally any time.',
- cooldown:d=>'A subscription canceled before its 2nd package can be restarted 90 days later, on '+d+'. You can still check out normally any time.'
+ cooldown:d=>'A subscription canceled before its 2nd full package can be restarted 90 days later, on '+d+'. You can still check out normally any time.'
 };
 // No gaps in Subscribe & save (Jonah, 13 Dec 2026: "we need no gaps in our subscribe and save"). Judy Hartman started 23
 // subscriptions in a month and canceled 10 of them right after the first box, keeping the 15% off and free shipping each time.
@@ -290,12 +312,21 @@ const COPY={
 // second account at the same door does not get around it. Staff can still start one for a customer from an order.
 const COOLDOWN_DAYS=90;
 const nrm=v=>String(v||'').trim().toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-const doorOf=c=>{const a=nrm(c?.address),z=String(c?.zip||'').replace(/\D/g,'').slice(0,5);return a&&z?a+'|'+nrm(c?.address2)+'|'+z:''};
+// One door, however it is typed (24 Dec 2026: "Rd" got around "Road"): street words are shortened, apartment words dropped,
+// and the apartment counts the same on line 1 or line 2.
+const STREET={road:'rd',street:'st',avenue:'ave',av:'ave',drive:'dr',lane:'ln',court:'ct',boulevard:'blvd',circle:'cir',place:'pl',terrace:'ter',trail:'trl',parkway:'pkwy',highway:'hwy',square:'sq',north:'n',south:'s',east:'e',west:'w',northeast:'ne',northwest:'nw',southeast:'se',southwest:'sw'};
+const UNIT=new Set(['apt','apartment','unit','suite','ste','no']);
+const doorOf=c=>{const z=String(c?.zip||'').replace(/\D/g,'').slice(0,5),a=nrm(String(c?.address||'')+' '+String(c?.address2||'')).split(' ').filter(w=>w&&!UNIT.has(w)).map(w=>STREET[w]||w).join(' ');return a&&z?a+'|'+z:''};
 function samePerson(x,who){if(!x||!who)return false;if(who.id&&x.customer_id===who.id)return true;const e=String(x.customer?.email||'').trim().toLowerCase();
  if(who.email&&e&&e===who.email)return true;if(who.door&&doorOf(x.customer)===who.door)return true;return !!(who.card&&x.card?.fingerprint&&x.card.fingerprint===who.card)}
 const boxPaid=o=>!!o&&(o.paid||0)>0&&!['canceled','expired','refunded'].includes(o.status);
-function paidBoxes(x,byOrder){return (x.source_order&&boxPaid(byOrder.get(x.source_order))?1:0)+(x.orders||[]).filter(id=>id!==x.source_order&&boxPaid(byOrder.get(id))).length}
-function earlyCancel(x,byOrder){if(x.status!=='canceled'||x.canceled_by==='staff'||!x.canceled_at||x.cooldown_waived)return false;const n=paidBoxes(x,byOrder);return n>=1&&n<2}
+// Two real boxes (24 Dec 2026). A later box only counts when its products come to at least half of the first box, so nobody
+// takes a big first box, swaps to a $3 item for the 2nd one and starts over. Canceling by email counts the same as canceling
+// online; a first box that was refunded is not a paid box, so nobody is blocked for our mistake.
+const boxCents=o=>Math.max(0,(Number(o?.subtotal)||0)-(Number(o?.subscription_discount)||0));
+const realBox=(first,o)=>!boxCents(first)||boxCents(o)*2>=boxCents(first);
+function realBoxes(x,byOrder){const ids=[...new Set([x.source_order,...(x.orders||[])].filter(Boolean))].map(id=>byOrder.get(id)).filter(boxPaid);return ids.length?1+ids.slice(1).filter(o=>realBox(ids[0],o)).length:0}
+function earlyCancel(x,byOrder){if(x.status!=='canceled'||x.canceled_by==='checkout'||!x.canceled_at||x.cooldown_waived)return false;const n=realBoxes(x,byOrder);return n>=1&&n<2}
 function dateText(t){return new Date(t*1000).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'long',day:'numeric',year:'numeric'})}
 function startBlock(subs,orders,who,t=now(),skip=''){
  for(const x of subs)if(x.id!==skip&&['active','paused','needs_card'].includes(x.status)&&samePerson(x,who))return{kind:'one',id:x.id,message:COPY.one_at_a_time};
@@ -326,7 +357,7 @@ async function startCheckout(h,body,brand){
   const r=await core.subscriptionFirstOrder(s,{account:a,customer:body.customer,items:body.items,every,brand,h,gift:{bag:body.gift_bag,kit_id:body.gift_kit_id},points:body.points_redeemed});
   if(r.order.veterans_day)r.sub.veterans_day={tiers:r.order.veterans_day.tiers,bag:r.order.veterans_day.bag,kit_id:r.order.veterans_day.kit_id};
   // What they agreed to, kept with the subscription (proof for a dispute): the terms version, the price and how often.
-  r.sub.consent={terms_version:TERMS_VERSION,agreed_at:now(),amount_cents:r.order.total+(r.order.rewards_discount||0),first_charge_cents:r.order.total,...(r.order.points_redeemed?{points_used:r.order.points_redeemed}:{}),every,user_agent:String(h['user-agent']||'').slice(0,200)};r.sub.t5_run=0;await s.put('subscriptions',r.sub.id,r.sub);
+  r.sub.consent={terms_version:TERMS_VERSION,agreed_at:now(),amount_cents:r.order.total+(r.order.rewards_discount||0),first_charge_cents:r.order.total,next_charge_cents:r.next_total_cents,...(r.order.points_redeemed?{points_used:r.order.points_redeemed}:{}),every,user_agent:String(h['user-agent']||'').slice(0,200)};r.sub.t5_run=0;r.sub.box_min=true;await s.put('subscriptions',r.sub.id,r.sub);
   await s.put('idempotency','subscribe-'+key,{id:r.sub.id});return{sub:r.sub,order:r.order,account:a}});
  const {sub,order,account}=made,st=pay().stripe;
  try{let customer=account.stripe_customer;
@@ -408,8 +439,8 @@ async function skipStale(ts){const core=require('./store-core.cjs');
 async function closeFirst(id,why){const core=require('./store-core.cjs');await transaction(async s=>{const x=await s.get('subscriptions',id);if(!x||x.status!=='pending_first_payment')return;const o=x.first_order&&await s.get('orders',x.first_order);if(o&&o.status==='order_received')await core.subscriptionRelease(s,o,'expired');x.status='canceled';x.canceled_at=now();x.canceled_by='checkout';x.problem='';x.closed_reason=why;await s.put('subscriptions',x.id,x)})}
 async function queueWelcome(s,x,o){const emails=require('./store-email.cjs');const c=welcomeEmail(x,o);return emails.enqueue(s,{id:'sub-welcome-'+x.id,kind:'subscription_started',brand:x.brand||'glow',to:x.customer.email,related_id:x.id,subject:c.subject,content:emails.template(c.title,c.lines,manageLink(),c.button)})}
 function manageLink(){return (require('./store-email.cjs').configuration().origin||origin())+'/store-next/account#subscriptions'}
-function welcomeEmail(x,o){const n=count(o.items);return{subject:'You’re subscribed: 15% off every Glow Lab package',title:'You’re in. 15% off every package from here on.',button:'Manage your subscription',
- lines:['Hi '+(String(x.customer?.name||'').trim().split(/\s+/)[0]||'there')+',','Thank you for subscribing. Your first package is paid and in our packing queue.','You saved $'+((Number(o.subscription_discount)||0)/100).toFixed(2)+' on it, and you save 15% on every package after it. You never have to reorder or worry about running out.','How often: '+(EVERY[x.every]?.label||x.every)+'.','Next package ships on: '+longDay(shipDate(x))+'.','Package: '+n+' item'+(n===1?'':'s')+'.','We charge your saved card 2 days before each ship date, and we email you 3 days before every charge.','Once a package is charged it is final and ships. If anything arrives damaged or missing, just reply to this email.','You can skip a package, change your items or how often it arrives, pause or cancel any time from your account.']}}
+function welcomeEmail(x,o){const n=count(o.items);return{subject:'You’re subscribed to Glow Lab',title:'You’re in. Subscriber pricing on every package.',button:'Manage your subscription',
+ lines:['Hi '+(String(x.customer?.name||'').trim().split(/\s+/)[0]||'there')+',','Thank you for subscribing. Your first package is paid and in our packing queue.','You saved $'+((Number(o.subscription_discount)||0)/100).toFixed(2)+' on it. Every package after it is 15% off, or the sale price when that is lower.',...(x.consent?.next_charge_cents?['Your next package at today’s prices: $'+(x.consent.next_charge_cents/100).toFixed(2)+(x.consent.next_charge_cents>(x.consent.amount_cents||0)?'. Your first package had a new-subscriber price.':'.')]:[]),'You never have to reorder or worry about running out.','How often: '+(EVERY[x.every]?.label||x.every)+'.','Next package ships on: '+longDay(shipDate(x))+'.','Package: '+n+' item'+(n===1?'':'s')+'.','We charge your saved card 2 days before each ship date, and we email you 3 days before every charge.','Once a package is charged it is final and ships. If anything arrives damaged or missing, just reply to this email.','You can skip a package, change your items or how often it arrives, pause or cancel any time from your account.']}}
 // Sent when the saved card is declined for a box. One function, so the owner can approve the wording.
 function declinedEmail({name,card,items,amount_cents,skip_date}){const n=count(items),cd=card&&card.last4?String(card.brand||'card').replace(/^./,c=>c.toUpperCase())+' ending in '+card.last4:'your saved card';return{subject:'Action needed: update your card for your Glow Lab package',title:'We couldn’t charge your card.',button:'Update your card',
  lines:['Hi '+(String(name||'').trim().split(/\s+/)[0]||'there')+',','We tried to charge '+cd+' for your next subscription package, but it did not go through. Nothing was charged.','Package: '+n+' item'+(n===1?'':'s')+'.','Amount: $'+((amount_cents||0)/100).toFixed(2)+' (shipping included).','To keep this package on schedule, update your card on your Subscriptions page. We charge the new card right away and your package ships.','If your card isn’t updated by '+skip_date+', we’ll stop delivering this package. Your subscription stays on.','Questions? Just reply to this email.']}}
@@ -425,7 +456,7 @@ async function remind(limit=20,t=Date.now()){const emails=require('./store-email
  const jobs=await transaction(async s=>{if(!await switchOn(s))return null;if(!emails.configuration().ready)return[];const today=todayET(t),m=await productsOf(s),settings=await s.get('settings','main'),out=[];
   for(const x of (await s.list('subscriptions')).filter(x=>x.status==='active'&&x.pay==='autopay').slice(0,500)){if(out.length>=limit)break;const cd=chargeDate(x),cycle=shipDate(x);
    if(!cd||!(today>=addDays(cd,-REMIND_DAYS_BEFORE_CHARGE)&&today<cd)||x.reminded_for===cycle||x.payment_issue)continue;
-   const r=priceFor(x.items,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings,streak:streakOf(x)});if(!r.ok)continue;
+   const r=priceFor(x.items,m,null,deliveriesDone(x)+1,{bonus_id:x.bonus_id,settings,streak:streakOf(x),box_min:x.box_min===true,agreed_cents:agreedFor(x)});if(!r.ok)continue;
    const ad=addonsPrice(x.addons||[],m);const c=reminderEmail({name:x.customer?.name,items:[...r.lines,...ad.lines],amount_cents:r.total_cents+ad.price_cents,charge_date:cd,ship_date:cycle,saved_cents:(r.discount_cents||0)+(r.shipping_saved_cents||0)+(ad.list_cents-ad.price_cents)});
    const job=await emails.enqueue(s,{id:'sub-remind-'+x.id+'-'+cycle,kind:'subscription_reminder',brand:x.brand||'glow',to:x.customer.email,related_id:x.id,subject:c.subject,content:emails.template(c.title,c.lines,manageLink(),c.button)});
    if(!job)continue;x.reminded_for=cycle;x.reminded_at=now();await s.put('subscriptions',x.id,x);out.push(job)}
@@ -462,7 +493,7 @@ async function customerRoute(path,body,h,method){
  if(path==='/account/subscriptions/confirm'&&method==='POST'){const a=await me(),x=await mine(a,body.id);const r=await settleFirst(x.id);return ok({status:r.status,message:r.status==='active'?'':r.status==='pending'||r.status==='needs_review'?COPY.pending:''})}
  if(path==='/account/subscriptions/abandon'&&method==='POST'){const a=await me(),x=await mine(a,body.id);if(x.status==='pending_first_payment')await settleFirst(x.id,{close:true});return ok({ok:true})}
  if(path==='/account/subscriptions/preview'&&method==='POST'){const a=await me(),x=await mine(a,body.id);
-  return ok(await transaction(async s=>{const m=await productsOf(s),lines=await validItems(s,body.items,x.brand||'glow',m);return require('./store-core.cjs').subscriptionQuote(s,{items:lines,h:{},brand:brands.get(x.brand||'glow'),deliveryNumber:deliveriesDone(x)+1,bonus_id:x.bonus_id,streak:streakOf(x),stockCheck:false})}))}
+  return ok(await transaction(async s=>{const m=await productsOf(s),lines=await validItems(s,body.items,x.brand||'glow',m);return require('./store-core.cjs').subscriptionQuote(s,{items:lines,h:{},brand:brands.get(x.brand||'glow'),deliveryNumber:deliveriesDone(x)+1,bonus_id:x.bonus_id,streak:streakOf(x),stockCheck:false,box_min:true})}))}
  if(path==='/account/subscriptions/update'&&method==='POST'){const a=await me(),x=await mine(a,body.id),action=String(body.action||'').slice(0,10);if(!['every','skip','pause','resume','cancel','items','address','together'].includes(action))bad('Choose what to change.');
   await update({id:x.id,action,every:String(body.every||'').slice(0,4),items:body.items,address:body.address,reason:String(body.reason||'').slice(0,20),note:typeof body.note==='string'?body.note.slice(0,400):'',together_with:String(body.together_with||'').slice(0,20)},{customer:true,owner:a});
   return ok(await transaction(async s=>customerView(await s.get('subscriptions',x.id),await productsOf(s),await s.get('settings','main'),await (s.listLite?s.listLite('orders'):s.list('orders')))))}
@@ -483,6 +514,7 @@ async function customerRoute(path,body,h,method){
 async function run(limit=10,t=Date.now()){
  const ts=Math.floor(t/1000),out={status:'ok',made:0,paid:0,failed:0,cards:0,started:0,reminded:0,skipped:0};
  if(!pay().stripeReady())return{status:'stripe_not_connected',made:0};
+ await lockAgreed(); // must succeed: a box is never charged before its agreed price is known
  const firsts=await transaction(async s=>(await s.list('subscriptions')).filter(x=>x.status==='pending_first_payment').map(x=>({id:x.id,old:ts-(x.created||ts)>25*3600})));
  for(const f of firsts){try{if((await settleFirst(f.id,{close:f.old})).status==='active')out.started++}catch{}}
  const waiting=await transaction(async s=>(await s.list('subscriptions')).filter(x=>x.status==='needs_card'&&x.card_session?.id).map(x=>x.id));
@@ -514,7 +546,7 @@ async function run(limit=10,t=Date.now()){
  try{out.reminded=(await remind(20,t)).sent||0}catch{}
  return out;
 }
-module.exports={startBlock,doorOf,COOLDOWN_DAYS,sameDoor,CANCEL_REASONS,TERMS_VERSION,EVERY,CUSTOMER_EVERY,DISCOUNT_PCT,TIERS,SLOT_MAX_CENTS,MAX_SLOTS,CHARGE_DAYS_BEFORE,REMIND_DAYS_BEFORE_CHARGE,FAIR_PCT,COPY,
+module.exports={agreedFor,agreementOf,lockAgreed,capOrder,BOX_MIN_CENTS,boxCents,realBox,startBlock,doorOf,COOLDOWN_DAYS,sameDoor,CANCEL_REASONS,TERMS_VERSION,EVERY,CUSTOMER_EVERY,DISCOUNT_PCT,TIERS,SLOT_MAX_CENTS,MAX_SLOTS,CHARGE_DAYS_BEFORE,REMIND_DAYS_BEFORE_CHARGE,FAIR_PCT,COPY,
  slotsOf,slotsFor,tierFor,tierById,priceFor,bonusDelivery,shippingFor,publicTier,addInterval,addDays,todayET,shipDate,chargeDate,deliveriesDone,
  list,create,update,cardLink,checkCard,charge,run,remind,publicSub,owns,offerOpen,customerRoute,startCheckout,settleFirst,checkoutBody,reminderEmail,welcomeEmail,
  stats,pricingOf,productsOf,PER_MONTH,AUTO_SKIP_DAYS,ADDON_MAX_LINES,ADDON_MAX_QTY,addonsPrice,subLinePrice,cardUpdateLink,checkCardUpdate,retryFailed,skipStale,declinedEmail,canceledEmail,customerView};
