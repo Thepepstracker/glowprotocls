@@ -30,6 +30,8 @@ const LITE_SQL="SELECT CASE WHEN length(payload::jsonb->>'receipt')>0 THEN ((pay
 function liteRecord(o){if(o&&typeof o==='object'&&o.receipt)o.receipt=true;return o}
 function localStore(db){return{
  // Read only the signed-in customer's orders. Never write these projections back.
+ recapVerified:async()=>db.prepare("SELECT key AS id FROM glow_store_records WHERE kind='customers' AND json_type(payload,'$.verified')='true' AND key=json_extract(payload,'$.id')").all().map(row=>row.id),
+ recapLedger:async id=>db.prepare("SELECT json_extract(payload,'$.customer_id') AS customer_id,json_extract(payload,'$.kind') AS kind,json_extract(payload,'$.points') AS points,json_extract(payload,'$.level_points') AS level_points,json_extract(payload,'$.created') AS created FROM glow_store_records WHERE kind='rewards_ledger' AND (? IS NULL OR json_extract(payload,'$.customer_id')=?)").all(id,id),
  recapOrders:async id=>db.prepare("SELECT json_remove(payload, '$.receipt') AS payload FROM glow_store_records WHERE kind='orders' AND json_extract(payload, '$.customer_id')=?").all(id).map(r=>JSON.parse(r.payload)),
  get:async(kind,key)=>{const r=db.prepare('SELECT payload FROM glow_store_records WHERE kind=? AND key=?').get(kind,String(key));return r?JSON.parse(r.payload):null},
  list:async kind=>db.prepare('SELECT payload FROM glow_store_records WHERE kind=? ORDER BY key').all(kind).map(r=>JSON.parse(r.payload)),
@@ -40,6 +42,8 @@ function localStore(db){return{
 function remoteStore(c){return{
  // Parameterized, account-scoped read. Strip payment images before transport. The plain text check runs first, so only
  // this customer's orders are parsed (parsing every order means unpacking every payment screenshot).
+ recapVerified:async()=>(await c.query("SELECT key AS id FROM glow_store_records WHERE kind='customers' AND payload::jsonb->'verified'='true'::jsonb AND key=(payload::jsonb->>'id')")).rows.map(row=>row.id),
+ recapLedger:async id=>(await c.query("SELECT payload::jsonb->>'customer_id' AS customer_id,payload::jsonb->>'kind' AS kind,payload::jsonb->'points' AS points,payload::jsonb->'level_points' AS level_points,payload::jsonb->'created' AS created FROM glow_store_records WHERE kind='rewards_ledger' AND ($1::text IS NULL OR payload::jsonb->>'customer_id'=$1)",[id])).rows,
  recapOrders:async id=>(await c.query("SELECT (payload::jsonb - 'receipt')::text AS payload FROM glow_store_records WHERE kind='orders' AND CASE WHEN strpos(payload,$1)>0 THEN payload::jsonb->>'customer_id'=$1 ELSE false END",[id])).rows.map(r=>JSON.parse(r.payload)),
  get:async(kind,key)=>{const r=await c.query('SELECT payload FROM glow_store_records WHERE kind=$1 AND key=$2',[kind,String(key)]);return r.rows.length?JSON.parse(r.rows[0].payload):null},
  list:async kind=>(await c.query('SELECT payload FROM glow_store_records WHERE kind=$1 ORDER BY key',[kind])).rows.map(r=>JSON.parse(r.payload)),

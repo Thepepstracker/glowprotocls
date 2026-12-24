@@ -11,7 +11,8 @@ async function passwordMatches(v,stored){const derived=await passwordHash(typeof
 const cookieName='glow_next_customer';
 function cookie(token='',age=604800){return`${cookieName}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${process.env.STORE_LOCAL?'':'; Secure'}`}
 async function session(s,h,required=false){const token=(h.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith(cookieName+'='))?.slice(cookieName.length+1);const record=token&&await s.get('customer_sessions',hash(token)),a=record&&record.expires>now()&&await s.get('customers',record.customer_id);if(!a||!a.verified||record.auth_version!==a.auth_version){if(required)fail('Sign in to your customer account.',401);return null}return a}
-async function newSession(s,a){const token=crypto.randomBytes(32).toString('base64url');await s.put('customer_sessions',hash(token),{customer_id:a.id,auth_version:a.auth_version,expires:now()+604800});return cookie(token)}
+// age: a sign-in from a personal app link lasts longer (app-link.cjs); every other sign-in lasts 7 days.
+async function newSession(s,a,age=604800){const token=crypto.randomBytes(32).toString('base64url');await s.put('customer_sessions',hash(token),{customer_id:a.id,auth_version:a.auth_version,expires:now()+age});return cookie(token,age)}
 async function rate(kind,key,limit,seconds){const allowed=await transaction(async s=>{const k=hash(kind+':'+key),old=await s.get('customer_limits',k),r=old?.until>now()?old:{count:0,until:now()+seconds};if(r.count>=limit)return false;r.count++;await s.put('customer_limits',k,r);return true});if(!allowed)fail('Too many requests. Please try again later.',429)}
 async function wallet(s,id){return await s.get('rewards_wallets',id)||{customer_id:id,balance:0,reserved:0}}
 // Glow Points levels (Jonah, 23 Oct 2026): set by lifetime points EARNED (orders, bonuses, referrals, adjustments — redeeming never lowers it),

@@ -164,13 +164,15 @@ async function restoreSub(s,o){if(!o?.subscription_id)return null;const x=await 
 const BOT=/bot|crawl|spider|slurp|preview|facebookexternalhit|headless|lighthouse|pingdom|monitor/i;
 // Glow Lab app (Jonah, 15 Nov 2026: "can we also see how many people got the app"). The home-screen app says "installed"
 // once per phone (the first time it opens) and "opened" once per launch. Counts only: nothing personal is kept.
+// A signed-in customer opened the Glow Lab app: note that they have it (23 Dec 2026, so "get the app" emails leave them out).
+async function appOwner(s,h){if(!h.cookie||require('./brands.cjs').fromHeaders(h).id!=='glow')return;const a=await require('./customer-accounts.cjs').session(s,h);if(a)await require('./app-link.cjs').seen(s,a)}
 async function appEvent(s,e){const id='app-stats',r=await s.get('integrations',id)||{id,installs:0,days:{}},day=etDay(),d=r.days[day]||(r.days[day]={installs:0,opens:0});
  if(e==='app_install'){r.installs++;d.installs++}else d.opens++;
  for(const k of Object.keys(r.days))if(k<new Date(Date.parse(day+'T12:00:00Z')-90*864e5).toISOString().slice(0,10))delete r.days[k];await s.put('integrations',id,r)}
 async function appStats(s){const r=await s.get('integrations','app-stats')||{installs:0,days:{}},day=etDay(),week=new Date(Date.parse(day+'T12:00:00Z')-6*864e5).toISOString().slice(0,10);
  const sum=(k,from)=>Object.entries(r.days).filter(([d])=>d>=from&&d<=day).reduce((n,[,v])=>n+(v[k]||0),0),alerts=await s.list('cust_push_subs');
  return{installs:r.installs,installs_today:r.days[day]?.installs||0,installs_week:sum('installs',week),opens_today:r.days[day]?.opens||0,opens_week:sum('opens',week),alerts_on:alerts.length}}
-async function event(s,body,h){const e=String(body.e||''),src=SOURCES.test(String(body.src||''))?body.src:'direct';if(BOT.test(String(h['user-agent']||'')))return;if(e==='app_install'||e==='app_open')return appEvent(s,e);if(!EVENTS.includes(e))return;
+async function event(s,body,h){const e=String(body.e||''),src=SOURCES.test(String(body.src||''))?body.src:'direct';if(BOT.test(String(h['user-agent']||'')))return;if(e==='app_install'||e==='app_open'){await appOwner(s,h);return appEvent(s,e)}if(!EVENTS.includes(e))return;
  const bid=require('./brands.cjs').fromHeaders(h).id,key=bid==='glow'?src:bid+':'+src;
  if(e==='visit'&&bid==='glow')try{await affClick(s,h)}catch{} // our own influencer click count (10 Dec 2026)
  const id='day-'+etDay(),d=await s.get('analytics',id)||{id,day:etDay(),s:{}};const row=d.s[key]||(d.s[key]={visit:0,bag:0,checkout:0});if(Object.keys(d.s).length>60&&!d.s[key])return;row[e]=(row[e]||0)+1;await s.put('analytics',id,d)}
@@ -234,4 +236,4 @@ async function route(path,body,h,method,{session}){
  if(path==='/admin/review'&&method==='POST'){await transaction(s=>session(s,h));const action=String(body.action||'');if(!['approve','hide','pending'].includes(action))bad('Choose approve or hide.');
   return ok(await transaction(async s=>{const r=await s.get('reviews',String(body.id||'').slice(0,40));if(!r)bad('Review not found.',404);r.status=action==='approve'?'approved':action==='hide'?'hidden':'pending';if(action==='approve')r.approved_at=now();await s.put('reviews',r.id,r);return r}))}
  return null}
-module.exports={affClicks,affClick,checkouts,checkoutEmail,unfinishedKind,nudgeDue,NUDGE,appStats,appEvent,RULES,route,reorders,bags,reviews,saveBag,bagItems,funnel,event,reviewSummary,flagsOf,makeRef,readRef,reorderEmail,bagEmail,reviewEmail,reviewDue,emailKey};
+module.exports={affClicks,affClick,checkouts,checkoutEmail,unfinishedKind,nudgeDue,NUDGE,appStats,appEvent,RULES,route,reorders,bags,reviews,saveBag,bagItems,funnel,event,reviewSummary,flagsOf,makeRef,readRef,reorderEmail,bagEmail,reviewEmail,reviewDue,emailKey,footer,ready};

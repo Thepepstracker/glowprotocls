@@ -168,7 +168,7 @@ async function editStore(s,o){const copy={...o,items:[]};for(const line of o.ite
 const safeWord=(v,max)=>String(v||'').normalize('NFKC').replace(/[^\p{L}\p{N} .'-]/gu,'').replace(/\s+/g,' ').trim().slice(0,max);
 function handle(args){const b=args&&args.body||{};return inventory.run({path:args&&args.path,ref:String(b.id||b.order_id||'').slice(0,40)},()=>handleInner(args))}
 async function handleInner({path,method='GET',headers={},body={}}){
- let h=Object.fromEntries(Object.entries(headers).map(([k,v])=>[k.toLowerCase(),v]));let setCookie,emailJob,invoiceJob,payFirstJob;const staffJobs=[],bulkJobs=[]; // staff new-order alerts queued in this request; sent right after it (Sevalla has no email worker)
+ let h=Object.fromEntries(Object.entries(headers).map(([k,v])=>[k.toLowerCase(),v]));let setCookie,emailJob,invoiceJob,payFirstJob;const staffJobs=[],bulkJobs=[];let bulkPace=0; // staff new-order alerts queued in this request; sent right after it (Sevalla has no email worker)
  if(!['GET','POST'].includes(method))fail('Method not allowed.',405);
  if(method==='POST'){
   if(h['x-store-request']!=='1')fail('Request protection header required.',403);
@@ -228,6 +228,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Supplier sites (6 Dec 2026): shanghaipeptides.store, beijingpeptides.com, b2bpeptides.store. See supply-sites.cjs.
  if(path.startsWith('/supply/')){const out=await require('./supply-sites.cjs').publicRoute(path,body,h,method);if(out)return out;fail('Not found.',404)}
  // Continue with Google (Jonah, 15 Nov 2026).
+ if(path==='/account/app-link/new'&&method==='POST')return require('./app-link.cjs').mine(h);
+ if(path==='/account/app-link'&&method==='POST')return require('./app-link.cjs').redeem(body,h);
  if(path.startsWith('/account/google/')&&method==='POST'){const out=await require('./google-signin.cjs').route(path,body,h);if(out)return out}
  const accountAuth=await accounts.authRoute(path,body,h,method);if(accountAuth)return accountAuth;
  // Glow Lab customer app alerts (web-push.cjs): key, turn on/off, status. Subscribing needs a signed-in customer.
@@ -238,7 +240,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  // Skool member perks (Jonah, 5 Nov 2026): the account's member section, choosing perks, and "Link" (own email only).
  // Management: staff can look; only the owner can switch it on, change settings or change the list. See skool-members.cjs.
  const memberRoute=await members.customerRoute(path,body,h,method);if(memberRoute)return memberRoute;
- if(path==='/account/year-in-glow'&&method==='GET')return require('./year-in-glow.cjs').readRecap(h,{transaction,accounts,brands});
+ if(path==='/account/year-in-glow'&&method==='GET')return require('./year-in-glow.cjs').readRecap(h,{transaction,accounts,brands,members,levels:require('./glow-levels.cjs')});
  // Free VIP peptide in every subscription box (Jonah, 13 Nov 2026). See vip-gift.cjs.
  const vipGiftRoute=await require('./vip-gift.cjs').route(path,method,h,body,{transaction,accounts,staffSession:session});if(vipGiftRoute)return vipGiftRoute;
  // "Ship my free peptide by itself" (10 Dec 2026): one tap makes this month's $0 VIP order to the address on her most recent
@@ -842,6 +844,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
     if(mode==='dispatch'){for(const j of await s.list('email_outbox'))if(j.kind==='points_moved'&&['pending','retry'].includes(j.status))bulkJobs.push(j.id);return{ok:true,mode,waiting:bulkJobs.length}}
     if(mode==='status'){const j=(await s.list('email_outbox')).filter(x=>x.kind==='points_moved');const by={};for(const x of j)by[x.status]=(by[x.status]||0)+1;return{ok:true,mode,total:j.length,by_status:by,waiting_to_send:(await s.list('rewards_imports')).filter(r=>!r.claimed&&!r.held&&r.points>0).length}}
     fail('Choose test, send, dispatch or status.')}
+   // "Your Year in Glow is here" (Jonah, 23 Dec 2026): everyone who ever paid for a Glow order. Owner only. See year-in-glow-email.cjs.
+   if(path==='/admin/year-in-glow/email'&&method==='POST'){if(!owner||affiliateManager)fail('Owner only.',403);const r=await require('./year-in-glow-email.cjs').route(s,body);bulkJobs.push(...r.jobs);bulkPace=350;if(r.audit)await audit(s,'year_in_glow_email_queued',String(r.audit));return r.result}
    // Flight-stop delay notice (13 Nov 2026). See delay-notice.cjs. Owner only; preview shows order ids and services, no customer details.
    if(path==='/admin/orders/delay-notice'&&method==='POST'){if(!owner||affiliateManager)fail('Owner only.',403);const dn=require('./delay-notice.cjs'),mode=body.mode,day=/^\d{4}-\d{2}-\d{2}$/.test(String(body.day||''))?String(body.day):dn.DAY(clock()),list=dn.orders(await s.list('orders'),day),expires=clock()+2*86400;
     const make=(o,to,id,test)=>{const c=dn.content(o),sh=o.shipment||{};return emails.enqueue(s,{id,kind:test?'delay_notice_test':'delay_notice',brand:o.brand||'glow',to,related_id:test?'test':o.id,subject:(test?'[TEST] ':'')+c.subject,content:emails.template(c.title,c.lines,sh.tracking_url||null,'Track your package',emails.viewLink(o),'View your order',{eyebrow:'Order '+o.id}),expires})};
@@ -985,7 +989,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
  });
  if(emailJob){const delivery=await emails.safeDispatch(emailJob);if(result&&typeof result==='object')result.email=delivery}
  for(const id of new Set(staffJobs))await emails.safeDispatch(id);
- if(bulkJobs.length){const started=Date.now();let sent=0,left=0;for(const id of bulkJobs){if(Date.now()-started>20000){left++;continue}const r=await emails.safeDispatch(id);if(r?.status==='accepted')sent++}if(result&&typeof result==='object'){result.sent=sent;result.left_for_next_dispatch=left}}
+ if(bulkJobs.length){const started=Date.now();let sent=0,left=0;for(const id of bulkJobs){if(Date.now()-started>20000){left++;continue}if(bulkPace&&sent)await new Promise(r=>setTimeout(r,bulkPace));const r=await emails.safeDispatch(id);if(r?.status==='accepted')sent++}if(result&&typeof result==='object'){result.sent=sent;result.left_for_next_dispatch=left}}
  if(path==='/admin/giveaway/send'&&result&&result.push_to!==undefined){const to=result.push_to;delete result.push_to;if(!result.already)result.pushed=await require('./giveaway.cjs').push(to,{id:result.order_id},result.prize||[])}
  if(payFirstJob){try{const r=await require('./pay-first.cjs').open(payFirstJob);result.pay_url=r.url}catch(e){return{status:e.status||502,headers:{},body:{error:e.message}}}}
  if(invoiceJob){let r;try{r=await autoInvoice.sendFor(invoiceJob)}catch(e){r={status:'failed'}}if(result&&typeof result==='object')result.invoice={status:r.status,via:r.via||null}}
