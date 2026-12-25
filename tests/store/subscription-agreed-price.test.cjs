@@ -31,3 +31,28 @@ test('a declined box made at the higher price comes down before the card is trie
  const x=(await load())['SUB-OLD'],o={subtotal:19000,discount:0,subscription_discount:0,shipping:0,total:19000,points_to_earn:760,subscription_points_multiplier:4};
  assert.equal(S.capOrder(o,x),2564);assert.equal(o.total,16436);assert.equal(o.subscription_discount,2564);assert.equal(o.points_to_earn,656);assert.equal(S.capOrder(o,x),0,'only once');
 });
+// Jonah, 25 Dec 2026, "fix her price": signed up before the checkbox, so her price is set by hand.
+test('the one price set by hand: $63.75 for the same 3 NAD+, nobody else touched',async()=>{
+ const nad={id:7,name:'NAD+ 500 mg',sku:'p7',brand:'glow',active:true,stock:50,price:2500,regular_price:2500,black_friday:'fixed'},its=q=>[{id:7,quantity:q,name:'NAD+ 500 mg'}];
+ await transaction(async s=>{await s.put('products',7,nad);
+  await s.put('subscriptions','SUB-C36E6B0A',mk('SUB-C36E6B0A',{consent:undefined,items:its(3),deliveries:2,t5_run:0}));
+  await s.put('subscriptions','SUB-SAME',mk('SUB-SAME',{consent:undefined,items:its(3),deliveries:2,t5_run:0}))});
+ assert.equal(await S.lockAgreed(),1);assert.equal(await S.lockAgreed(),0,'once');
+ const x=await load(),m=new Map([[7,nad]]),h=x['SUB-C36E6B0A'];
+ assert.equal(S.pricingOf(h,m,settings).total_cents,6375);assert.equal(S.pricingOf(x['SUB-SAME'],m,settings).total_cents,7500);assert.equal(x['SUB-SAME'].agreed,undefined);
+ const o=(await transaction(s=>core.subscriptionOrder(s,h,'2027-01-07'))).order;assert.equal(o.total,6375);assert.equal(o.subtotal,7500);assert.equal(o.shipping,0);assert.equal(o.agreed_price_cents,6375);
+ assert.equal(S.agreedFor({...h,items:its(4)}),0,'changing the items ends it');
+});
+// Jonah, 25 Dec 2026: "sub it in for gluta 1500 so charge at the 600 price".
+test('a product off the site is swapped by hand and the price stays $217.99',async()=>{
+ const mkp=(id,name,price,regular_price,black_friday,active=true)=>({id,name,sku:'q'+id,brand:'glow',active,stock:50,price,regular_price,intro_price:price,intro_active:regular_price>price,black_friday});
+ const Q=[mkp(4,'BAC',300,300,'fixed'),mkp(23,'KLOW',5200,8699,'fixed'),mkp(24,'AICAR',3600,5200,'pct'),mkp(132,'Glutathione 600',2300,3299,'pct',false),mkp(19,'Glutathione 1500',4100,5900,'pct'),mkp(106,'3R',5900,9799,'fixed'),mkp(103,'2T',5000,8399,'fixed')];
+ const its=[[4,2],[23,1],[24,1],[132,1],[106,1],[103,1]].map(([id,quantity])=>({id,quantity,name:'Q'+id})),agreed={cents:21799,items:'103x1,106x1,132x1,23x1,24x1,4x2'};
+ await transaction(async s=>{for(const p of Q)await s.put('products',p.id,p);
+  await s.put('subscriptions','SUB-5FCE7C85',mk('SUB-5FCE7C85',{items:its,agreed}));await s.put('subscriptions','SUB-OTHER',mk('SUB-OTHER',{items:its,agreed}))});
+ await assert.rejects(transaction(async s=>core.subscriptionOrder(s,await s.get('subscriptions','SUB-5FCE7C85'),'2026-12-28')),/unavailable/);
+ await S.lockAgreed();await S.lockAgreed();
+ const x=await load(),f=x['SUB-5FCE7C85'];assert.deepEqual(f.items.map(i=>i.id+'x'+i.quantity),['4x2','23x1','24x1','19x1','106x1','103x1']);assert.equal(f.items[3].name,'Glutathione 1500');
+ assert.deepEqual(x['SUB-OTHER'].items,its,'nobody else is swapped');
+ const o=(await transaction(s=>core.subscriptionOrder(s,f,'2026-12-27'))).order;assert.equal(o.total,21799);assert.equal(o.agreed_price_cents,21799);assert.ok(o.items.some(i=>i.id===19)&&!o.items.some(i=>i.id===132));
+});
