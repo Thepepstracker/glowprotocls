@@ -117,8 +117,21 @@ async function productsOf(s){return productMap(await s.list('products'))}
 const itemsKey=items=>cleanItems((items||[]).filter(i=>i&&i.price!==0)).map(i=>i.id+'x'+i.quantity).sort().join(',');
 function agreedFor(x){const a=x?.agreed;return a&&a.cents>0&&a.items===itemsKey(x.items)?a.cents:0}
 function agreementOf(x,first){const c=x?.consent;if(!c||c.next_charge_cents!=null||!(c.amount_cents>0)||!first)return null;const items=itemsKey(first.items);return items?{cents:c.amount_cents,items}:null}
+// Set by hand: signed up before the checkbox existed, so there is no saved agreement to read.
+// SUB-C36E6B0A (Jonah, 25 Dec 2026: "fix her price"): 3 NAD+ 500 mg, first box $63.75 on 7 Nov, second charged $75.00 on 5 Dec.
+const HAND_AGREED={'SUB-C36E6B0A':{cents:6375,items:'7x3'}};
+// A product we stopped selling, swapped by hand for another one at the price the customer agreed to.
+// SUB-5FCE7C85 (Jonah, 25 Dec 2026: "sub it in for gluta 1500 so charge at the 600 price"): Glutathione 600 mg is off the site.
+// The swap and the price are saved together, so the box can never be charged at the higher price in between.
+const HAND_SWAP={'SUB-5FCE7C85':{from:132,to:19,cents:21799}};
+function handSwap(x,to){const w=HAND_SWAP[x.id];if(!w||!to?.active||agreedFor(x)!==w.cents||x.items.some(i=>i.id===w.to)||!x.items.some(i=>i.id===w.from))return false;
+ x.items=x.items.map(i=>i.id===w.from?{id:w.to,quantity:i.quantity,name:to.name}:i);x.agreed={cents:w.cents,items:itemsKey(x.items)};x.swapped={from:w.from,to:w.to,at:now()};return true}
 // Written once per subscription, before any charge or reminder of this run.
-async function lockAgreed(){return transaction(async s=>{let n=0;for(const x of await s.list('subscriptions')){if(x.agreed!==undefined||!['active','paused'].includes(x.status)||!x.consent||x.consent.next_charge_cents!=null)continue;
+async function lockAgreed(){return transaction(async s=>{let n=0;for(const x of await s.list('subscriptions')){if(!['active','paused'].includes(x.status))continue;
+  if(HAND_SWAP[x.id]&&handSwap(x,await s.get('products',HAND_SWAP[x.id].to)))await s.put('subscriptions',x.id,x);
+  if(x.agreed!==undefined)continue;
+  const hand=HAND_AGREED[x.id];if(hand&&!x.consent){x.agreed={...hand};await s.put('subscriptions',x.id,x);n++;continue}
+  if(!x.consent||x.consent.next_charge_cents!=null)continue;
   const first=await s.get('orders',x.first_order||x.source_order||'');x.agreed=agreementOf(x,first)||null;await s.put('subscriptions',x.id,x);if(x.agreed)n++}return n})}
 // A declined box made at the higher price: brought down to the agreed price before the card is tried again.
 function capOrder(o,x){const a=agreedFor(x);if(!a||(o.subscription_addons||[]).length||!(o.total>a))return 0;const d=Math.min(o.total-a,Math.max(0,(o.subtotal||0)-(o.discount||0)));
