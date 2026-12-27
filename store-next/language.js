@@ -301,6 +301,7 @@
  "Account email": "Correo de tu cuenta",
  "Email setup / reset link": "Enviar enlace de configuración o restablecimiento",
  "Back to the store": "Volver a la tienda",
+ "Back to all products": "Volver a todos los productos",
  "Your customer account": "Tu cuenta de cliente",
  "Available points": "Puntos disponibles",
  "Available discount": "Descuento disponible",

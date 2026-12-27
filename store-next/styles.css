@@ -1181,6 +1181,8 @@ html.lvx-open{overflow:hidden}
 .card-title-link:hover{text-decoration:underline;text-underline-offset:3px}
 a.vial-photo-frame{display:block}
 .card-notify{white-space:nowrap}
+.pp-back{margin:0 0 12px}
+.pp-back a.button{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:8px 16px;text-decoration:none}
 .pp-crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--muted,#6f6a61);margin:6px 0 18px}
 .pp-crumbs a{color:var(--gold-dark,#806020);text-decoration:none;font-weight:600}
 .pp-crumbs span:last-child{color:#1b1b1b;font-weight:600}
