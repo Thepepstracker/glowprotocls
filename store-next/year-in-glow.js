@@ -323,7 +323,8 @@ li small{display:block;color:#d9c9b4;font-size:14px;margin-top:2px}
     if(account)return home(appRoot.querySelector('#glow-card'));
     const store=appRoot.querySelector('.storefront-content');
     if(store){
-      invite(store);
+      // On the website its spot belongs to Heather's guide and the menu has the link; the app still shows it here.
+      if(inApp())invite(store);
       // First time in the app since the premiere: open the door once.
       if(inApp()&&!note(SEEN)&&!/^#(?:bag|order=)/.test(location.hash)&&!state.order)setTimeout(premiere,2300)
       return;

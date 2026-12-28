@@ -2171,3 +2171,32 @@ small.ships-later{font-size:12px}
 .dv .dv-bar{grid-column:1/-1;height:10px;background:#f1ece0;border-radius:0 4px 4px 0;overflow:hidden}.dv .dv-bar i{display:block;height:100%;background:var(--champagne);border-radius:0 4px 4px 0}.dv summary:hover .dv-bar i{background:var(--champagne-deep)}
 .dv .dv-in{padding:0 0 18px}.dv .dv-go{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.dv .dv-fine{font-size:13px;margin-top:16px}
 
+
+/* The top of glowprotocols.com on the Glow Lab store (Jonah, 27 Dec 2026: "copy the glowprotocols.com website but only the top").
+   html.gp is set on Glow's own pages, never on Zader or Management. The phone app keeps its own header. */
+.gp:not(.app-mode-store) .demo{background:#f0dfc0;color:#7a5718;font-family:var(--serif);font-style:italic;font-weight:500;font-size:18px;line-height:1.3;padding:8px 14px}
+.gp:not(.app-mode-store) body>header{max-width:none;background:#fff8ee;padding:14px 28px;border-bottom:1px solid #c9a24b;box-shadow:none;clip-path:none}
+.gp:not(.app-mode-store) header .brand img{content:url(/img/glow-bee.webp);height:34px;width:auto}
+.gp:not(.app-mode-store) header .brand-wordmark{font-size:0;letter-spacing:0}.gp:not(.app-mode-store) header .brand-wordmark small{display:none}
+.gp:not(.app-mode-store) header .brand-wordmark::after{content:"Glow Lab Protocols";font-family:var(--serif);font-weight:500;font-size:26px;line-height:1;color:#2a1c0c;white-space:nowrap}
+.gp:not(.app-mode-store) header nav{gap:22px}.gp:not(.app-mode-store) header nav a{color:#2a1c0c;white-space:nowrap}
+@media(min-width:741px) and (max-width:1250px){.gp:not(.app-mode-store) body>header{flex-wrap:wrap;gap:12px 20px;position:relative}.gp:not(.app-mode-store) body>header nav{width:100%;flex-wrap:wrap;gap:10px 18px;justify-content:flex-start}}
+@media(max-width:360px){.gp:not(.app-mode-store) header .brand-wordmark::after{font-size:19px}}
+.gp-hero{min-height:min(calc(100vh - 105px),820px);display:grid;place-items:center;background:#f6ead4}
+.gp-hero .hero-banner{position:absolute;inset:0;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:cover;object-position:50% 45%}
+.gp-hero::before{content:"";position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse 58% 52% at 50% 56%,rgba(255,250,240,.9),rgba(255,248,236,.62) 48%,rgba(255,248,236,0))}
+.gp-in{position:relative;z-index:2;text-align:center;padding:48px 22px;color:#2a1c0c;display:grid;justify-items:center}
+.gp-in>img{width:clamp(96px,11vw,136px);height:auto;margin-bottom:14px}
+.gp-in h2{font-family:var(--serif);font-weight:500;font-size:clamp(50px,8.4vw,104px);line-height:1;letter-spacing:.005em;margin:0;color:#2a1c0c}.gp-in h2 em{font-style:italic;font-weight:500}
+.gp-in p{font-family:var(--serif);font-weight:500;font-size:clamp(21px,2vw,25px);line-height:1.3;max-width:17em;margin:20px 0 28px;text-wrap:balance}
+.gp-go{display:inline-flex;align-items:center;min-height:58px;padding:0 36px;background:#1a120a;color:#fff8ee;text-decoration:none;font-size:17px;font-weight:500;letter-spacing:.01em}.gp-go:hover{background:#3a2a16;color:#fff8ee}.gp-go:focus-visible{outline:3px solid #7a5718;outline-offset:3px}
+.gp-fly{position:absolute;z-index:3;left:0;top:24%;width:46px;height:auto;pointer-events:none;animation:gp-fly 26s linear infinite}
+@keyframes gp-fly{0%{transform:translate(-80px,40px) rotate(18deg)}18%{transform:translate(18vw,-30px) rotate(-8deg)}36%{transform:translate(38vw,34px) rotate(16deg)}54%{transform:translate(62vw,-46px) rotate(-10deg)}72%{transform:translate(84vw,20px) rotate(14deg)}86%,100%{transform:translate(calc(100vw + 90px),-40px) rotate(-6deg)}}
+@media(prefers-reduced-motion:reduce){.gp-fly{display:none}}
+.guide-banner{display:flex;align-items:center;gap:26px;max-width:1180px;margin:0 auto 34px;padding:22px 28px;border:1px solid #c9a24b;background:linear-gradient(100deg,#fbf3e2,#f3e3c0);color:#2a1c0c;text-decoration:none}
+.guide-banner:hover{filter:none;background:#f3e3c0;color:#2a1c0c}.guide-banner:focus-visible{outline:3px solid #7a5718;outline-offset:3px}
+.guide-banner img{width:112px;height:auto;flex:none;box-shadow:0 8px 22px rgba(70,45,10,.28)}.guide-banner span{flex:1;min-width:0;display:grid;gap:4px}
+.guide-banner small{font-size:14px;color:#6b4c14;font-weight:600}.guide-banner b{font-family:var(--serif);font-weight:600;font-size:clamp(28px,4vw,42px);line-height:1.05}.guide-banner em{font-style:normal;font-size:16px;color:#4a3820}
+.guide-banner i{font-style:normal;font-weight:500;background:#1a120a;color:#fff8ee;padding:14px 24px;white-space:nowrap}
+@media(max-width:740px){.gp:not(.app-mode-store) body>header{padding:10px 16px!important}.gp:not(.app-mode-store) header .brand-wordmark::after{font-size:23px}.gp:not(.app-mode-store) .demo{font-size:16px}.gp-hero{min-height:min(calc(100svh - 150px),640px)}.gp-hero .hero-banner{object-position:36% 50%}.gp-hero::before{background:radial-gradient(ellipse 92% 50% at 50% 56%,rgba(255,250,240,.93),rgba(255,248,236,.7) 55%,rgba(255,248,236,0))}
+.guide-banner{flex-wrap:wrap;gap:16px;padding:18px}.guide-banner img{width:84px}.guide-banner i{flex:1 1 100%;text-align:center}}
