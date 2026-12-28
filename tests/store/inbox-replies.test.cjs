@@ -365,3 +365,14 @@ test('important() picks the right emails',()=>{
  assert.equal(inbox.important({needs_jonah:false},{action:'send'},'I had a reaction to the serum'),true);
  assert.equal(inbox.important({needs_jonah:false},{action:'hold'},'hi'),true);
  assert.equal(inbox.important({no_reply:true},{action:'send'},'refund'),false)});
+
+test('Beijing, Shanghai and B2B mail is never answered as Glow Lab, even from a Glow buyer (Jonah, 27 Dec 2026)',async()=>{
+ mail={};threads={};sent.length=0;drafts.length=0;const calls=claudeCalls.length,T=NOON+4000;const from='Dan Moss <dan@example.org>',d=(T-600)*1000;
+ mail.sup1=msg('sup1','tsup1',{from,date:d,subject:'Re: Beijing Peptides: payment received (BJP-7B5422AF53)',text:'Hi checking on the status of my order any update?'});
+ mail.sup2=msg('sup2','tsup2',{from:'Bob Stone <bob@example.org>',date:d,subject:'any update?',text:'Any news?\n\nOn Tue, Dec 22, 2026 at 11:36 AM Shanghai Peptides <support@glowglps.com> wrote:\n> Payment received.'});
+ mail.sup3=msg('sup3','tsup3',{from:'New Person <new@example.org>',date:d,subject:'Hello',text:'When does it ship?',headers:[{name:'To',value:'orders@beijingpeptides.com'}]});
+ for(const k of ['sup1','sup2','sup3'])threads['t'+k]=[k];
+ const r=await inbox.run({t:T});assert.equal(r.status,'ok');assert.equal(sent.length,0);assert.equal(drafts.length,0);assert.equal(claudeCalls.length,calls,'Claude is not even asked');
+ for(const [k,site] of [['sup1','Beijing Peptides'],['sup2','Shanghai Peptides'],['sup3','Beijing Peptides']])assert.equal(inbox.supplySite(mail[k]),site);
+ assert.equal(inbox.supplySite(msg('g','tg',{from,subject:'Re: Glow Lab GLP-DAN0000001',text:'Is this a peptide from Beijing? Where is my order'})),'');
+ await inbox.run({t:T+120});assert.equal(sent.length,0)});
