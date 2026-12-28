@@ -5,7 +5,7 @@
 //  - before buying, recent Shippo labels are searched for this order's tag (metadata "GLOW:<order>");
 //  - if a purchase may have reached Shippo but the answer was lost, the order stops for review.
 // Secrets live only in Netlify: SHIPPO_API_TOKEN and the ship-from address SHIPPO_FROM_*.
-const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs'),emails=require('./store-email.cjs'),tracker=require('./order-tracking.cjs');
+const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs'),emails=require('./store-email.cjs'),tracker=require('./order-tracking.cjs'),guard=require('./box-protect.cjs');
 const now=()=>Math.floor(Date.now()/1000),fail=(m,extra={})=>{throw Object.assign(new Error(m),{status:502},extra)}; // status: show the reason to staff instead of a generic error
 const API='https://api.goshippo.com';
 // soft_cap_cents: Jonah's price check (24 Oct 2026: $15; 23 Nov 2026: "anything to 15.99 can be bought", so $15.99). A label over it is never bought unless the owner signs off (override).
@@ -22,7 +22,7 @@ const voided=o=>!!(o?.label_refund&&(!o.shippo_transaction_id||o.label_refund.tr
 const labelGen=o=>o.label_gen||(o.label_refund?2:1),labelTag=o=>tag(o.id)+(labelGen(o)>1?':G'+labelGen(o):'');
 const money=c=>'$'+(c/100).toFixed(2);
 const svcName=r=>((r?.provider||'')+' '+(r?.servicelevel?.name||r?.servicelevel?.token||'')).trim();
-function priceCheck(cents,cfg,override,rate){if(cents>cfg.soft_cap_cents&&!override)fail('Price check: this label costs '+money(cents)+' ('+svcName(rate)+'), over the '+money(cfg.soft_cap_cents)+' limit. Nothing was bought. The owner can override.',{definite:true,price_check:true,cents,service:svcName(rate)})}
+function priceCheck(cents,cfg,override,rate,o=null){const g=guard.on(o),fee=g?guard.feeCents(rate):0;if(cents>cfg.soft_cap_cents&&!override)fail('Price check: this label costs '+money(cents)+' ('+svcName(rate)+')'+(g?' with a signature'+(fee?' and '+guard.money(o.protect.insure_cents)+' of insurance ('+money(fee)+' of the price)':''):'')+', over the '+money(cfg.soft_cap_cents)+' limit. Nothing was bought. The owner can override.',{definite:true,price_check:true,cents,service:svcName(rate)})}
 function fromAddress(){const e=process.env;if(!e.SHIPPO_FROM_STREET1||!e.SHIPPO_FROM_CITY||!e.SHIPPO_FROM_STATE||!e.SHIPPO_FROM_ZIP)return null;return{name:e.SHIPPO_FROM_NAME||'Glow Lab',...(e.SHIPPO_FROM_COMPANY?{company:e.SHIPPO_FROM_COMPANY}:{}),street1:e.SHIPPO_FROM_STREET1,...(e.SHIPPO_FROM_STREET2?{street2:e.SHIPPO_FROM_STREET2}:{}),city:e.SHIPPO_FROM_CITY,state:e.SHIPPO_FROM_STATE,zip:e.SHIPPO_FROM_ZIP,country:'US',phone:e.SHIPPO_FROM_PHONE||'',email:fromEmail()}}
 // USPS refuses a label without a sender email; fall back to the store's reply-to / from address (24 Oct 2026).
 function fromEmail(){const e=process.env;for(const v of [e.SHIPPO_FROM_EMAIL,e.STORE_EMAIL_REPLY_TO,e.STORE_EMAIL_FROM]){const m=String(v||'').match(/[^\s<>@"]+@[^\s<>@"]+\.[^\s<>@"]+/);if(m)return m[0]}return ''}
@@ -44,14 +44,14 @@ const eligible=o=>!o?.box_into&&o?.is_test===false&&o.status==='paid'&&!!o.paid&
 // A voided label (refund asked) can be replaced by a staff click, never by the automatic buyers (4 Dec 2026).
 const eligibleByHand=o=>eligible({...o,shippo_transaction_id:voided(o)?'':o?.shippo_transaction_id});
 function toAddress(o){const c=o.customer;return{name:String(o.gift?.to_name||c.name||'').slice(0,100),street1:String(c.address||'').slice(0,100),...(c.address2?{street2:String(c.address2).slice(0,100)}:{}),city:String(c.city||'').slice(0,60),state:String(c.state||'').slice(0,30),zip:String(c.zip||'').slice(0,20),country:'US',...(c.phone?{phone:String(c.phone).slice(0,30)}:{}),email:String(c.email||'').slice(0,120)}}
-function shipmentBody(o,cfg){const p=cfg.parcel;return{address_from:fromAddress(),address_to:toAddress(o),parcels:[{length:String(p.length),width:String(p.width),height:String(p.height),distance_unit:'in',weight:String(p.weight_lb),mass_unit:'lb'}],metadata:tag(o.id),async:false}}
+function shipmentBody(o,cfg){const p=cfg.parcel;return{address_from:fromAddress(),address_to:toAddress(o),parcels:[{length:String(p.length),width:String(p.width),height:String(p.height),distance_unit:'in',weight:String(p.weight_lb),mass_unit:'lb'}],metadata:tag(o.id),async:false,...guard.extra(o)}}
 // Labels already bought for this order (searched by tag in the most recent Shippo labels).
 async function existingLabels(id,meta=tag(id)){const found=[];for(let page=1;page<=3;page++){const r=await request('/transactions/?results=100&page='+page);if(!Array.isArray(r.results))fail('Shippo label list needs review.',{uncertain:true});for(const t of r.results)if(t.metadata===meta&&t.status==='SUCCESS')found.push(t);if(!r.next)break}return found}
 // USPS (manual only, e.g. P.O. boxes UPS cannot reach) uses Shippo's USPS account, not the chosen UPS account.
 const isUsps=t=>/^usps_/.test(String(t||''));
 const pickRate=(rates,cfg)=>rates.find(r=>r.servicelevel?.token===cfg.servicelevel&&(isUsps(cfg.servicelevel)?/usps/i.test(String(r.provider||'usps')):(!r.carrier_account||r.carrier_account===cfg.carrier_account)));
 function record(o,t,rate){const amount=Math.round(Number(rate?.amount||0)*100),svc=rate?.servicelevel?.token||rate?.servicelevel_token||'ups_second_day_air';return tracker.fromShippo(isUsps(svc)?'usps':'ups',svc,t.tracking_number,{ship_date:new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}),source:'shippo',shippo_transaction_id:t.object_id,label_url:t.label_url||'',label_cost_cents:amount||null})}
-async function finish(id,t,rate){let job=null;const more=[];await transaction(async s=>{const stored=await s.get('orders',id);if(!stored||stored.status!=='paid')return;stored.status='shipped';stored.tracking=String(t.tracking_number).trim();stored.shipment=record(stored,t,rate);stored.shippo_status='label_bought';stored.shippo_message='';stored.shippo_transaction_id=t.object_id;stored.shippo_label_url=t.label_url||'';await s.put('orders',id,stored);job=await emails.queueUpdate(s,stored);for(const x of await require('./box-groups.cjs').follow(s,stored)){const j=await emails.queueUpdate(s,x);if(j)more.push(j)}});if(job)await emails.safeDispatch(job);for(const j of more)await emails.safeDispatch(j);return{status:'label_bought',tracking:t.tracking_number,label_url:t.label_url}}
+async function finish(id,t,rate,protection=null){let job=null;const more=[];await transaction(async s=>{const stored=await s.get('orders',id);if(!stored||stored.status!=='paid')return;stored.status='shipped';stored.tracking=String(t.tracking_number).trim();stored.shipment=record(stored,t,rate);if(protection)stored.shipment.protection=protection;stored.shippo_status='label_bought';stored.shippo_message='';stored.shippo_transaction_id=t.object_id;stored.shippo_label_url=t.label_url||'';await s.put('orders',id,stored);job=await emails.queueUpdate(s,stored);for(const x of await require('./box-groups.cjs').follow(s,stored)){const j=await emails.queueUpdate(s,x);if(j)more.push(j)}});if(job)await emails.safeDispatch(job);for(const j of more)await emails.safeDispatch(j);return{status:'label_bought',tracking:t.tracking_number,label_url:t.label_url}}
 // manual:true is a staff click on one order. It works while automatic buying is paused, so staff can
 // pick which orders get labels; the every-minute worker still only buys when Shippo is turned on.
 const MANUAL_SERVICES=['ups_second_day_air','ups_ground','ups_ground_saver','ups_3_day_select','ups_next_day_air_saver','ups_next_day_air','usps_priority','usps_ground_advantage'];
@@ -62,6 +62,7 @@ async function buy(id,{manual=false,servicelevel='',override=false,cap_cents=0,a
  const claim=await transaction(async s=>{
   const integration=await s.get('integrations','shippo'),st=status(integration);if(!st.enabled&&!(manual&&st.connected&&st.carrier_account&&st.accounts.some(a=>a.id===st.carrier_account)))return{status:'not_connected',message:manual?'Check the Shippo connection and choose the UPS account first.':'Connect and turn on Shippo in Shipping first.'};
   const o=await s.get('orders',id);if(!(eligible(o)||manual&&!auto&&eligibleByHand(o)))return{status:'blocked',message:'Only live, staff-verified paid orders without a label can get one.'};
+  if(guard.on(o)&&(!manual||auto))return{status:'blocked',message:'Signature required is on for this order. Buy its label by hand on Packing Check.'};
   const own=require('./own-contact.cjs').match(o.customer);if(own){o.shippo_status='needs_review';o.shippo_message='Not bought: the ship-to '+own+' is Glow Lab’s own. Fix the customer’s '+own+' first.';await s.put('orders',id,o);return{status:'needs_review',message:o.shippo_message}}
   const today=new Date().toLocaleDateString('en-CA',{timeZone:'America/New_York'}),count=await s.get('integrations','shippo-count-'+today)||{n:0};if(count.n>=st.daily_limit)return{status:'paused',message:'Daily label limit reached ('+st.daily_limit+'). Raise it in Shipping to buy more today.'};
   const key='shippo-'+id,q=await s.get('outbox',key)||{id:key,provider:'shippo',order_id:id,attempts:0};
@@ -78,15 +79,16 @@ async function buy(id,{manual=false,servicelevel='',override=false,cap_cents=0,a
   if(already.length>1)outcome={status:'needs_review',message:'Shippo already has '+already.length+' labels for this order. Void the extra one in Shippo.'};
   else if(already.length===1){outcome=await finish(id,already[0],already[0].rate&&typeof already[0].rate==='object'?already[0].rate:null);outcome.status='synced'}
   else{
-   const shipment=await request('/shipments/',shipmentBody(o,cfg));
+   const shipment=await request('/shipments/',shipmentBody(o,withParcel(cfg,o.protect)));
    const rates=Array.isArray(shipment.rates)?shipment.rates:[];
    const rate=pickRate(rates,cfg);
    if(!rate){const why=(shipment.messages||[]).map(m=>m.text).filter(Boolean).join(' ').slice(0,300);fail('No '+cfg.servicelevel.replace(/_/g,' ')+' rate for this address.'+(why?' Shippo: '+why:''),{definite:true,review:true})}
-   const cents=Math.round(Number(rate.amount)*100);if(!(cents>0)||cents>cfg.max_label_cents)fail('Label price $'+(cents/100).toFixed(2)+' is over the $'+(cfg.max_label_cents/100).toFixed(2)+' limit. Raise the limit in Shipping or buy this one by hand.',{definite:true,review:true});
-   priceCheck(cents,cfg,manual&&override,rate);
+   const missing=guard.problem(o,shipment,rate);if(missing)fail(missing+' Nothing was bought.',{definite:true,review:true});
+   const cents=Math.round(Number(rate.amount)*100);if(!(cents>0)||cents-(guard.on(o)?guard.feeCents(rate):0)>cfg.max_label_cents)fail('Label price $'+(cents/100).toFixed(2)+' is over the $'+(cfg.max_label_cents/100).toFixed(2)+' limit. Raise the limit in Shipping or buy this one by hand.',{definite:true,review:true});
+   priceCheck(cents,cfg,manual&&override,rate,o);
    await save({purchase_started:true,rate_id:rate.object_id,rate_cents:cents});started=true;
    const t=await request('/transactions/',{rate:rate.object_id,label_file_type:'PDF_4x6',metadata:labelTag(o),async:false});
-   if(t.status==='SUCCESS'&&t.tracking_number){outcome=await finish(id,t,rate);outcome.status='synced';await transaction(async s=>{const k='shippo-count-'+today,c=await s.get('integrations',k)||{id:k,n:0};c.n++;await s.put('integrations',k,c)})}
+   if(t.status==='SUCCESS'&&t.tracking_number){outcome=await finish(id,t,rate,guard.on(o)?guard.summary(o,rate):null);outcome.status='synced';await transaction(async s=>{const k='shippo-count-'+today,c=await s.get('integrations',k)||{id:k,n:0};c.n++;await s.put('integrations',k,c)})}
    else if(t.status==='ERROR'){await save({purchase_started:false});started=false;fail('Shippo could not buy the label: '+((t.messages||[]).map(m=>m.text).filter(Boolean).join(' ').slice(0,300)||'no reason given'),{definite:true,review:true})}
    else fail('Shippo has not finished the label yet ('+(t.status||'unknown')+'). It will be checked again.',{uncertain:true});
   }
@@ -102,7 +104,7 @@ async function dryRun(limit=25){
  for(const o of orders){const row={id:o.id,name:o.customer?.name||'',city:o.customer?.city||'',state:o.customer?.state||'',zip:o.customer?.zip||''};
   try{const own=require('./own-contact.cjs').match(o.customer);if(own){row.result='would_stop';row.message='Ship-to '+own+' is Glow Lab’s own.';out.push(row);continue}
    const have=labels.filter(t=>t.metadata===labelTag(o)&&t.status==='SUCCESS');if(have.length){row.result='label_exists';row.message='Shippo already has '+have.length+' label(s); the store would reuse it, not buy.';row.tracking=have[0].tracking_number;out.push(row);continue}
-   const shipment=await request('/shipments/',shipmentBody(o,cfg));const rates=Array.isArray(shipment.rates)?shipment.rates:[];
+   const shipment=await request('/shipments/',shipmentBody(o,withParcel(cfg,o.protect)));const rates=Array.isArray(shipment.rates)?shipment.rates:[];
    const rate=rates.find(r=>r.servicelevel?.token===cfg.servicelevel&&(!r.carrier_account||r.carrier_account===cfg.carrier_account));
    const why=(shipment.messages||[]).map(m=>m.text).filter(Boolean).join(' ').slice(0,300);
    if(!rate){row.result='would_stop';row.message='No '+cfg.servicelevel.replace(/_/g,' ')+' rate.'+(why?' Shippo: '+why:'');row.services=rates.map(r=>r.servicelevel?.token).filter(Boolean);row.ups=rates.filter(r=>/^ups_/.test(r.servicelevel?.token||'')).map(r=>({service:r.servicelevel.token,cents:Math.round(Number(r.amount)*100),days:r.estimated_days??r.days??null})).sort((a,b)=>a.cents-b.cents);out.push(row);continue}
@@ -134,7 +136,7 @@ async function replacement(id,{note='',key='',override=false}={}){
  if(claim.done)return{...claim.done,status:'already_bought'};
  const{o,cfg,n,today}=claim,meta=tag(id)+':R'+n;let started=false;
  try{
-  const body=shipmentBody(o,cfg);body.metadata=meta;
+  const body=shipmentBody({...o,protect:null},cfg);body.metadata=meta;
   const shipment=await request('/shipments/',body);const rates=Array.isArray(shipment.rates)?shipment.rates:[];
   const rate=rates.find(r=>r.servicelevel?.token===cfg.servicelevel&&(!r.carrier_account||r.carrier_account===cfg.carrier_account));
   if(!rate)fail('No '+cfg.servicelevel.replace(/_/g,' ')+' rate for this address.',{definite:true});
@@ -151,7 +153,7 @@ async function replacement(id,{note='',key='',override=false}={}){
 async function retry(id,opts={}){await transaction(async s=>{const o=await s.get('orders',id);if(!o)fail('Order not found.');o.shippo_needs_review=false;o.shippo_message='';o.shippo_status='queued';await s.put('orders',id,o);const q=await s.get('outbox','shippo-'+id);if(q){q.purchase_started=false;q.status='failed';q.next_attempt=0;q.lease_until=0;await s.put('outbox',q.id,q)}});return buy(id,opts)}
 async function enabled(){return transaction(async s=>status(await s.get('integrations','shippo')).enabled)}
 async function pending(limit=3){
- const batch=await transaction(async s=>{if(!status(await s.get('integrations','shippo')).enabled)return[];const outbox=await s.list('outbox');return(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(eligible).filter(o=>!require('./waiting-on.cjs').fullyHeld(o)).filter(o=>{const q=outbox.find(x=>x.id==='shippo-'+o.id);return !(q?.purchase_started&&q.status!=='failed')&&(q?.next_attempt||0)<=now()}).sort((a,b)=>(a.paid||0)-(b.paid||0)).slice(0,limit).map(o=>o.id)});
+ const batch=await transaction(async s=>{if(!status(await s.get('integrations','shippo')).enabled)return[];const outbox=await s.list('outbox');return(await (s.listLite?s.listLite('orders'):s.list('orders'))).filter(eligible).filter(o=>!require('./waiting-on.cjs').fullyHeld(o)).filter(o=>!guard.on(o)).filter(o=>{const q=outbox.find(x=>x.id==='shippo-'+o.id);return !(q?.purchase_started&&q.status!=='failed')&&(q?.next_attempt||0)<=now()}).sort((a,b)=>(a.paid||0)-(b.paid||0)).slice(0,limit).map(o=>o.id)});
  const results=[];for(const id of batch)results.push(await buy(id));return{processed:batch.length,results};
 }
 // Manual shipments (Jonah, 6 Nov 2026): a box that is not a store order (a missing item, a resend, a gift), made on the

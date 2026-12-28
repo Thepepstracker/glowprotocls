@@ -103,6 +103,12 @@ function said(m){const subj=String(hdr(m,'Subject')||'').replace(/\s+/g,' ').tri
  const own=!subj||OUR_SUBJECT.test(subj)&&!/[?]/.test(subj.replace(/^.*?(GLP-[0-9A-F]{10}|glow lab)/i,''));
  if(!body)return subj&&!own?'(The email body is empty. Their message is the subject line: "'+subj.replace(/^(re|fwd?|fw)\s*:\s*/i,'')+'")':subj?'(The email body is empty. Subject line: "'+subj+'")':'';
  return own?body:'Subject: '+subj+'\n'+body}
+// The supplier sites (Beijing, Shanghai and B2B Peptides) are their own stores, but their mail lands in this inbox (Jonah, 27 Dec
+// 2026: "stop the email before glow responds to Belen"). An email about one of them is never answered as Glow Lab, even when the
+// person is a Glow buyer too: it is left for Jonah, who gets an alert. Looks at who it was sent to, the subject and the whole
+// text, quoted mail included, because "any update?" says nothing by itself.
+const SUPPLY=[['Beijing Peptides',/\bBJP-[A-F0-9]{6,}\b|\bbeijing\s*peptides?\b/i],['Shanghai Peptides',/\bSHP-[A-F0-9]{6,}\b|\bshanghai\s*peptides?\b/i],['B2B Peptides',/\bB2B-[A-F0-9]{6,}\b|\bb2b\s*peptides?\b/i]];
+function supplySite(m){const all=[...['To','Cc','Delivered-To','X-Forwarded-To','Subject'].map(h=>hdr(m,h)),bodyText(m.payload)].join('\n');const hit=SUPPLY.find(([,re])=>re.test(all));return hit?hit[0]:''}
 function isAutomatic(m){const auto=lower(hdr(m,'Auto-Submitted'));if(auto&&auto!=='no')return true;if(/^(bulk|list|junk|auto_reply)$/.test(lower(hdr(m,'Precedence'))))return true;
  if(hdr(m,'List-Id')||hdr(m,'List-Unsubscribe')||hdr(m,'X-Autoreply')||hdr(m,'X-Autorespond'))return true;
  return /^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?|bounce|auto)/i.test(addressOf(hdr(m,'From')).split('@')[0])}
@@ -479,7 +485,7 @@ async function summary({t=now(),force=false}={}){const h=etHour(t),day=etDay(t);
 async function seen(id,rec){await transaction(s=>s.put(SEEN,id,{id,at:now(),...rec}))}
 async function alertJonah(rows){if(!rows.length)return;rows=[...rows].sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0));const hot=rows.filter(r=>r.urgent).length;
  await push((hot?'URGENT: ':'')+'Buyer emails need you ('+rows.length+')',rows.map(r=>(r.urgent?'URGENT ':'')+(r.name||r.to).split(' ')[0]+': '+(r.reason||'needs a look')).join(' · '));try{const emails=require('./store-email.cjs');if(!emails.configuration().ready)return;
- const lines=['These buyers got a reply already, and each one needs you to do something:'];
+ const lines=[rows.some(r=>/^NOT ANSWERED/.test(r.reason||''))?'Each of these needs you. The ones marked NOT ANSWERED got no reply:':'These buyers got a reply already, and each one needs you to do something:'];
  for(const r of rows){lines.push('• '+(r.urgent?'URGENT · ':'')+(r.name||r.to)+' ('+r.to+'): '+(r.reason||'needs a look')+' · "'+r.subject+'"');
   // The senior check's brief (18 Dec 2026): decide in ten seconds; the follow-up is waiting as a Gmail draft in the thread.
   const b=r.senior;if(b)lines.push(...['   What happened: '+b.what_happened,'   Checked: '+b.checked,'   You decide: '+(b.decision||'—'),'   I would: '+(b.recommend||'—'),b.follow_up_draft?'   A follow-up is saved as a Gmail draft in their thread: open it, change anything, and send.':''].filter(Boolean))}
@@ -504,6 +510,7 @@ async function run({limit=6,t=now()}={}){
   // Only mail from the day before Gmail was connected onward: older threads were already handled by hand.
   if(Number(m.internalDate||0)/1000<(conn.connected||0)-86400){await seen(id,{skip:'before connecting',from});continue}
   if(isAutomatic(m)){await seen(id,{skip:'automatic',from});continue}
+  const site=supplySite(m);if(site){await seen(id,{skip:'supplier site',site,from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'NOT ANSWERED. This is about '+site+', so Glow Lab stayed out of it. Please answer yourself, as '+site+'.'});continue}
   cands.push({id,m,from,at:Math.floor(Number(m.internalDate||0)/1000)})}
  // 2. ONE reply per person (Jonah, 6 Dec 2026: "only one message is sent when needed"). People often send two or three
  //    emails in a row (Elizabeth: 3 emails, 3 replies in 6 minutes on 4 Dec). Wait until they have been quiet for
@@ -627,4 +634,4 @@ async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/i
  if(path==='/admin/inbox/preview')return ok(await preview({skip:Math.max(0,Math.min(40,Number(body.skip)||0)),count:Number(body.count)||2}));
  bad('Not found.',404)}
 
-module.exports={important,senior,SENIOR,tryQuestion,_said:said,REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}},preorderFacts};
+module.exports={supplySite,important,senior,SENIOR,tryQuestion,_said:said,REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}},preorderFacts};

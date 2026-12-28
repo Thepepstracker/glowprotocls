@@ -9,7 +9,7 @@
 // Still nothing under $15.99 → the cheapest of those, up to $19.99 (Jonah, 4 Dec 2026). Over $20 → sent to Jonah at once.
 // Out of stock never stops a label (Jonah, 4 Dec 2026: "everything … should not be held because of out of stock").
 // Only orders the team deliberately stopped are skipped: money owed, a review flag, or a staff note saying DO NOT SHIP
-// (cleared by a later note saying OK TO SHIP). The label prints from Packing Check as it lands, like any label. At 3:00 and 3:45 PM anything still without a label is
+// (cleared by a later note saying OK TO SHIP), or signature required being on (box-protect.cjs). The label prints from Packing Check as it lands, like any label. At 3:00 and 3:45 PM anything still without a label is
 // sent to the team (email + phone alert) with the reason.
 const {transaction}=require('./store-db.cjs');
 const now=()=>Math.floor(Date.now()/1000);
@@ -33,7 +33,7 @@ function doNotShip(o){let stop=false;for(const n of (o.staff_notes||[]).slice().
 // Which paid orders need a label, and which ones the team stopped on purpose (with why).
 function sort(orders){const todo=[],stopped=[];
  for(const o of orders){if(o?.is_test!==false||o.status!=='paid'||!o.paid||hasLabel(o)||o.replacement||o.manual||o.box_into)continue;
-  const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':(o.shippo_needs_review||o.shippo_status==='needs_review')&&!billingStop(o)&&!carrierStop(o)?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
+  const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':require('./box-protect.cjs').on(o)?'Signature required is on: buy its label by hand on its card':(o.shippo_needs_review||o.shippo_status==='needs_review')&&!billingStop(o)&&!carrierStop(o)?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
   (why?stopped:todo).push(why?{o,why}:o)}
  todo.sort((a,b)=>(a.paid||0)-(b.paid||0));return{todo,stopped}}
 const SECOND_CAP=1999;
