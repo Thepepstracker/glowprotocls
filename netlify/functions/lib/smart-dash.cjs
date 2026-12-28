@@ -35,7 +35,7 @@ function leadTimes(shipments){const by={};for(const x of shipments||[]){if(!x.or
 
 function restock({products,orders,shipments,sources,t=now()}){
  const byId=new Map(products.map(p=>[p.id,p])),pools=new Map();
- for(const p of products){if((p.brand||'glow')!=='glow')continue;const k=poolKey(p);let x=pools.get(k);
+ for(const p of products){if((p.brand||'glow')!=='glow'||p.made_to_order)continue;const k=poolKey(p);let x=pools.get(k);
   if(!x){x={key:k,name:p.name,product_id:p.id,store:Number(p.stock)||0,active:false,named:false,s7:0,s14:0,s30:0,incoming:0,eta:'',supplier:''};pools.set(k,x)}
   if(p.active)x.active=true;if(!(Number(p.units)>1)&&!(p.components||[]).length&&!x.named){x.name=p.name;x.product_id=p.id;x.store=Number(p.stock)||0;x.named=true}}
  for(const o of orders){if(!sale(o))continue;const age=t-(o.paid||o.created||0);if(age>30*DAY)continue;

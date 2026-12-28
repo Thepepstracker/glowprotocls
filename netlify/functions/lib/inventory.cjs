@@ -33,7 +33,7 @@ function current(){return ctx.getStore()||{}}
 async function logMove(s,p,from,to){if(from===to)return;const c=current(),t=now(),id=t+'-'+Math.random().toString(36).slice(2,8);
  await s.put('stock_log',id,{id,at:t,product_id:p.id,name:p.name,pool:poolKey(p),from,to,delta:to-from,reason:c.reason||reasonOf(c.path),ref:c.ref||'',by:c.actor||'',note:c.note||''})}
 
-function poolsOf(products){const pools=new Map();for(const p of products){const k=poolKey(p);let x=pools.get(k);if(!x){x={key:k,name:p.name,stock:Number(p.stock)||0,ids:[],active:false,single:null};pools.set(k,x)}
+function poolsOf(products){const pools=new Map();for(const p of products){if(p.made_to_order)continue;const k=poolKey(p);let x=pools.get(k);if(!x){x={key:k,name:p.name,stock:Number(p.stock)||0,ids:[],active:false,single:null};pools.set(k,x)}
  x.ids.push(p.id);if(p.active)x.active=true;if(p.brand!=='zader'&&!(Number(p.units)>1)&&!(p.components||[]).length&&!x.single){x.single=p.id;x.name=p.name;x.stock=Number(p.stock)||0}}return pools}
 // Vials still on the shelf that the store has already taken off the count: orders placed but not sent yet.
 function waiting(orders,manuals,t=now()){const need=new Map(),add=(id,q)=>need.set(id,(need.get(id)||0)+q);

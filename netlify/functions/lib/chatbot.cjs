@@ -92,7 +92,7 @@ function facts(settings,t=now()){
   '- Certificates of analysis: glowglps.com/coa.html. FAQ: glowglps.com/faq.html. Email: support@glowglps.com.',
   '- Reconstitution help (mixing a vial, how much BAC water): we don\'t give amounts or steps ourselves. Point them to our free reference guide at https://pepguide.me/reconstitution (sponsored by Glow Lab), or to join our Skool community below, where members help each other.',
   '- Skool community "Glow with Heather Peptides": join at https://www.skool.com/glow-lab-inner-circle-2611 . Levels: Standard (free), Premium ($10 a month or $100 a year) and VIP ($49 a month). Joining and upgrading happen on Skool itself.',
-  bfOn?'- BLACK FRIDAY SALE is on until '+when(bf.end_at)+': Black Friday catalog items have special prices and most other items are 30% off. The prices find_products returns already include the sale. Codes can\'t be added on top of sale prices.':'- No store-wide sale is running right now.'].join('\n')}
+  bfOn?'- STORE SALE is on'+(bf.end_at?' until '+when(bf.end_at):'')+': most items are 30% off and some have their own sale price. The Christmas catalog is no longer on the website. The prices find_products returns already include the sale. Codes can\'t be added on top of sale prices.':'- No store-wide sale is running right now.'].join('\n')}
 
 function system(settings,customer){return [{type:'text',text:RULES+'\n\nTHE SITE\'S FAQ (use it for policy answers)\n'+faqText(),cache_control:{type:'ephemeral'}},{type:'text',text:facts(settings)+'\n'+(customer?'- This shopper is SIGNED IN as '+first(customer.name)+'. Greet them by first name once, and use my_account for their orders and points.':'- This shopper is not signed in.')}]}
 

@@ -26,7 +26,7 @@ function check({orders,subs,emails,printLog,manuals},brand,t=now()){
   .map(j=>({id:j.id,kind:j.kind||'email',why:String(j.message||'Email was not sent.').slice(0,140)}));
  const emailStuck=emails.filter(j=>(j.brand||'glow')===brand&&(j.created||0)>t-DAY&&j.status==='retry'&&(j.attempts||0)>=3&&!isTestAddress(j.to)).length;
  // ---- tomorrow (normal work, nothing breaks overnight) ----
- const toLabel=live.filter(o=>o.status==='paid'&&!o.tracking&&!o.shipment?.tracking);
+ const toLabel=live.filter(o=>o.status==='paid'&&!o.tracking&&!o.shipment?.tracking&&!require('./boards.cjs').boardsOnly(o));
  const notPrinted=[...live.filter(o=>o.status==='shipped'&&o.shipment?.label_created_at>t-3*DAY&&!o.delivery?.first_scan_at&&!printed(o.id)).map(o=>({id:o.id,name:name(o)})),
   ...manuals.filter(m=>mine(m)&&m.status!=='canceled'&&m.tracking&&(m.label_created_at||m.created||0)>t-3*DAY&&!printed(m.id)).map(m=>({id:m.id,name:name(m)}))];
  const toVerify=live.filter(o=>o.status==='payment_submitted');

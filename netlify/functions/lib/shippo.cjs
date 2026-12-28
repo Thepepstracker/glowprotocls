@@ -40,7 +40,7 @@ async function check(){
  const r=await request('/carrier_accounts/?results=100');if(!Array.isArray(r.results))fail('Shippo returned an unexpected carrier list.');
  return{fingerprint:fingerprint(),checked_at:now(),accounts:r.results.filter(a=>a.active!==false&&String(a.carrier||'').toLowerCase()==='ups').map(a=>({id:String(a.object_id),name:'UPS'+(a.account_id?' · '+String(a.account_id).slice(-6):'')+(a.carrier_name&&a.carrier_name!=='UPS'?' · '+String(a.carrier_name).slice(0,40):'')}))};
 }
-const eligible=o=>!o?.box_into&&o?.is_test===false&&o.status==='paid'&&!!o.paid&&!o.balance_due_cents&&!o.refund_due_cents&&!o.shipstation_needs_review&&!o.shippo_needs_review&&!o.shippo_transaction_id;
+const eligible=o=>!o?.box_into&&!require('./boards.cjs').boardsOnly(o)&&o?.is_test===false&&o.status==='paid'&&!!o.paid&&!o.balance_due_cents&&!o.refund_due_cents&&!o.shipstation_needs_review&&!o.shippo_needs_review&&!o.shippo_transaction_id;
 // A voided label (refund asked) can be replaced by a staff click, never by the automatic buyers (4 Dec 2026).
 const eligibleByHand=o=>eligible({...o,shippo_transaction_id:voided(o)?'':o?.shippo_transaction_id});
 function toAddress(o){const c=o.customer;return{name:String(o.gift?.to_name||c.name||'').slice(0,100),street1:String(c.address||'').slice(0,100),...(c.address2?{street2:String(c.address2).slice(0,100)}:{}),city:String(c.city||'').slice(0,60),state:String(c.state||'').slice(0,30),zip:String(c.zip||'').slice(0,20),country:'US',...(c.phone?{phone:String(c.phone).slice(0,30)}:{}),email:String(c.email||'').slice(0,120)}}

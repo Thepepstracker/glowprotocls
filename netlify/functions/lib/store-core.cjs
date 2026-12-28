@@ -30,6 +30,7 @@ const productOffers=require('./product-offers.cjs');
 const businessReports=require('./business-reports.cjs');
 const inventory=require('./inventory.cjs');
 const {ensureMerchCatalog}=require('./merch-catalog.cjs');
+const boards=require('./boards.cjs');
 const {withProductPhotos}=require('./product-photos.cjs');const brands=require('./brands.cjs');
 const photoUrl=slug=>'/api/storefronts/'+encodeURIComponent(slug)+'/photo';
 const clock=()=>Math.floor(Date.now()/1000),hash=s=>crypto.createHash('sha256').update(s).digest('hex');
@@ -66,7 +67,7 @@ function checkoutCustomer(input){const body={customer:input},customer={};for(con
 async function setSoldOut(s,id,on){const p=await s.get('products',id);if(!p)fail('Product not found.',404);const all=p.stock_pool?(await s.list('products')).filter(x=>x.stock_pool===p.stock_pool):[p],ids=[];for(const x of all){const cur=x.id===p.id?p:x;if((cur.sold_out===true)!==on){const nx={...cur};if(on)nx.sold_out=true;else delete nx.sold_out;await s.put('products',cur.id,nx)}ids.push(cur.id)}return{ok:true,on,ids}}
 async function setStock(s,p,stock,{allowShort=false}={}){if(allowShort){if(!Number.isSafeInteger(stock)||stock<-100000||stock>10000000)fail('Enter a valid whole number.')}else int(stock);{const before=Number(p.stock)||0;if(before!==stock)await inventory.logMove(s,p,before,stock)}const members=p.stock_pool?(await s.list('products')).filter(x=>x.stock_pool===p.stock_pool&&x.id!==p.id):[];for(const x of [...members,p]){x.stock=stock;await s.put('products',x.id,x)}}
 // A line takes stock from its draws: a bundle draws from the products inside it, anything else from itself (units per item).
-async function moveStock(s,line,sign){for(const d of lineDraws(line)){const p=await s.get('products',d.id);if(!p)fail('A product on this order is missing. Review inventory first.',409);await setStock(s,p,p.stock+sign*line.quantity*d.qty,{allowShort:true})}}
+async function moveStock(s,line,sign){for(const d of lineDraws(line)){const p=await s.get('products',d.id);if(!p)fail('A product on this order is missing. Review inventory first.',409);if(p.made_to_order)continue;await setStock(s,p,p.stock+sign*line.quantity*d.qty,{allowShort:true})}}
 // What goes in a replacement box, taken from stock (the Packing page, and the automatic replacements from buyer emails and
 // the website chat, 4 Dec 2026). Changing the list first puts the old items back.
 async function replacementItems(s,id,n,items){const o=await s.get('orders',id);if(!o)fail('Order not found.',404);const r=(o.replacements||[]).find(x=>x.n===n);if(!r)fail('Replacement not found.',404);if(!Array.isArray(items)||!items.length||items.length>20)fail('List what goes in the replacement box.');
@@ -101,8 +102,8 @@ async function quote(s,b,h={},brand=brands.fromHeaders(h),opts={}){
   // No doubling up on a sale (Jonah, 8 Nov 2026): an item at a sale price (intro price below its regular price) takes no promo
   // code and no member % on top. Same rule as subscriptions: the better deal, never both. Glow Points still work (stored value).
   const on_sale=!!p.intro_active&&Number(p.regular_price)>p.price;
-  const gc=giftCards.isGift(p);if(gc&&opts.subscription)fail('Gift cards can’t be a Subscribe & save item.');
-   items.push({id,name:p.name,sku:p.sku,quantity,price:p.price,amount,...(gc?{gift_card:true}:{}),...(p.preorder===true?{preorder:true}:{}),promo_excluded:!!p.promo_excluded||on_sale||gc,...(on_sale?{on_sale:true}:{}),...(p.promo_excluded?{no_codes:true}:{}),...(p.black_friday==='fixed'?{bf_fixed:true}:{}),...(u>1?{units:u}:{}),...(draws?{draws}:{}),...(shipsLater?{ships_later:true}:{})})}
+  const gc=giftCards.isGift(p);if(gc&&opts.subscription)fail('Gift cards can’t be a Subscribe & save item.');if(p.board_size&&opts.subscription)fail('Vision boards can’t be a Subscribe & save item.');
+   items.push({id,name:p.name,sku:p.sku,quantity,price:p.price,amount,...(gc?{gift_card:true}:{}),...(p.board_size?{board:p.board_size}:{}),...(p.preorder===true?{preorder:true}:{}),promo_excluded:!!p.promo_excluded||on_sale||gc,...(on_sale?{on_sale:true}:{}),...(p.promo_excluded?{no_codes:true}:{}),...(p.black_friday==='fixed'?{bf_fixed:true}:{}),...(u>1?{units:u}:{}),...(draws?{draws}:{}),...(shipsLater?{ships_later:true}:{})})}
  if(vipBag)items.push(vipBag.line);
  // Gift cards (14 Dec 2026, gift-cards.cjs): their own order, no shipping, no codes, no points either way, no Zelle %, no commission.
  const giftN=items.filter(i=>i.gift_card).length,giftOnly=giftN>0;if(giftN&&giftN!==items.length)fail(giftCards.NOT_ALONE,409);
@@ -268,6 +269,8 @@ async function handleInner({path,method='GET',headers={},body={}}){
  if(path==='/account/giveaway/seen'){const gr=await require('./giveaway.cjs').route(path,body,h,method);if(gr)return gr}
  // Website features (Jonah, 16 Nov 2026): goes-well-with, back-in-stock alerts. See shop-extras.cjs.
  const extrasRoute=await require('./shop-extras.cjs').route(path,body,h,method,{session});if(extrasRoute)return extrasRoute;
+ // Vision boards (27 Dec 2026): print file upload and the board order screen. See boards.cjs.
+ if(path.startsWith('/boards/')||path.startsWith('/admin/boards')){const br=await boards.route(path,body,h,method,{session});if(br)return br}
  // Waiting on (Jonah, 17 Nov 2026): products we are waiting on, and the orders held for them. See waiting-on.cjs.
  const waitingRoute=await require('./waiting-on.cjs').route(path,body,h,method,{session});if(waitingRoute)return waitingRoute;
  // Gift lists (Jonah, 18 Nov 2026). See gift-registry.cjs.
@@ -609,7 +612,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
   const settings=await s.get('settings','main');if(!settings)fail('Store data has not been initialized.',503);if(settings.demo===false&&settings.payment_links?.zelle==='9742418176'&&!await s.get('migrations','zelle-recipient-20261007')){settings.payment_links.zelle='943-241-8176';settings.zelle_recipient_name='Heather Zader';await s.put('settings','main',settings);await s.put('migrations','zelle-recipient-20261007',{applied:clock()});await audit(s,'zelle_recipient_corrected');}if(settings.demo===false&&String(settings.payment_links?.zelle||'').replace(/\D/g,'')==='9432418176'&&!settings.zelle_recipient_name){settings.zelle_recipient_name='Heather Zader';await s.put('settings','main',settings);}await expire(s);
   if(!await s.get('migrations','nad-promo-excluded-20261014')){const nad=await s.get('products',7);if(nad&&nad.sku==='nad-500-mg'&&brands.productBrand(nad)==='glow'){nad.promo_excluded=true;await s.put('products',nad.id,nad);await s.put('migrations','nad-promo-excluded-20261014',{applied:clock(),product_id:nad.id});await audit(s,'nad_promo_exclusion_enabled');}}
   if(reqBrand.id==='zader')await brands.ensureZaderCatalog(s,validSlug);
-  await ensureMerchCatalog(s);
+  await ensureMerchCatalog(s);await boards.ensureBoards(s);
   {const bf=require('./black-friday.cjs');if(await bf.tick(s,settings,clock()))Object.assign(settings,await s.get('settings','main'))}
   if(path==='/catalog'&&method==='GET'){const mctx=await members.context(s,(await accounts.session(s,h))?.email,reqBrand.id);return{products:await (async()=>{const all=await s.list('products'),byId=new Map(all.map(x=>[x.id,x])),out=[];for(const p of all.filter(p=>p.active&&brands.productBrand(p)===reqBrand.id&&members.visible(mctx,p)))out.push(productLimits.publicLimits(orderable(brands.publicProduct(heldOut(withProductPhotos(await bundleStock(async id=>byId.get(id),p))),settings.demo===false),sellWhenOut(settings))));return out})(),...(reqBrand.id==='glow'?{bf_upcoming:await (async()=>{const out=[];for(const p of await require('./black-friday.cjs').upcomingProducts(s,settings))out.push(productLimits.publicLimits(brands.publicProduct(withProductPhotos(await bundleStock(async id=>s.get('products',id),p)),settings.demo===false)));return out})()}:{}),brand:brands.publicBrand(reqBrand),settings:{...settings,...autoInvoice.publicFlags(settings),bitcoin_auto:await btcAuto(s),email_enabled:emails.configuration().ready,google_signin:require('./google-signin.cjs').configured(),subscribe_open:!(await require('./subscriptions.cjs').offerOpen(s,reqBrand)),...(reqBrand.waitlist?{checkout_enabled:false,waitlist:true}:{})},...(mctx?{members_on:true}:{})}}
   if(path.startsWith('/native-affiliates')){
@@ -654,6 +657,7 @@ async function handleInner({path,method='GET',headers={},body={}}){
    if(vipOnly){Object.assign(o,{status:'paid',paid:clock(),checkout_stage:'paid',proof_required:false,expires:null,payment_reference:'VIP monthly gift',source:'vip_gift',comped:{at:clock(),by:'vip_gift',note:'Free VIP monthly peptide',total_cents:0}})}
    if(gift)gifts.stamp(o,gift);
    if(q.gift_only)o.gift_card_to=giftCards.recipient(body.gift_card_to,customer); // who the gift card is for
+   await boards.attach(s,o,body.boards); // vision boards: every board needs its design (27 Dec 2026)
    if(body.ship_together===true&&q.items.some(i=>i.preorder)&&q.items.some(i=>!i.preorder))o.ship_together=true; // Jonah, 15 Dec 2026: one box when the pre-order arrives (waiting-on.cjs holds the rest)
    o.goaffpro_affiliate_id=q.affiliate?(await s.get('affiliates',q.affiliate)).goaffpro_id||'':null;
    const beneficiary=assisted?await s.get('customers',accounts.hash(accounts.email(customer.email))):a;
@@ -664,11 +668,11 @@ async function handleInner({path,method='GET',headers={},body={}}){
    await s.put('orders',id,o);await s.put('idempotency',key,{id});await audit(s,'created',id);emailJob=vipOnly?null:pointsPaid?await emails.queueUpdate(s,o):await emails.queueOrder(s,o,token);if(!o.proof_required)staffJobs.push(...await emails.queueStaffAlert(s,o));if(!assisted&&!a&&o.is_test===false&&reqBrand.rewards){const sj=await accounts.checkoutAccount(s,customer.email,customer.name,o,reqBrand.id);if(sj)staffJobs.push(sj)}if(autoInvoice.eligible(o,settings))invoiceJob=o.id;return{order:gifts.buyerView(publicOrder(o)),token};
   }
   const edit=path.match(/^\/orders\/([A-Z0-9-]+)\/(edit-context|edit-quote|edit)$/);
-  if(edit){const o=await orderAuth(s,edit[1],h);if(o.split?.card_paid_at)fail('Part of this order is already paid by card, so it can’t be changed here. Contact us and we’ll update it for you.',409);editable(o);const available=await editStore(s,o);
+  if(edit){const o=await orderAuth(s,edit[1],h);if(o.split?.card_paid_at)fail('Part of this order is already paid by card, so it can’t be changed here. Contact us and we’ll update it for you.',409);if(o.boards)fail('This order has a vision board, so it can’t be changed here. Contact us and we’ll update it for you.',409);editable(o);const available=await editStore(s,o);
    if(edit[2]==='edit-context'&&method==='GET'){const products=[];for(const p of await s.list('products'))if(p.active&&brands.productBrand(p)===brands.orderBrand(o).id)products.push(orderable(brands.publicProduct(heldOut(withProductPhotos(await bundleStock(id=>available.get('products',id),await available.get('products',p.id)))),settings.demo===false),sellWhenOut(settings)));return{products,settings:{...settings,...autoInvoice.publicFlags(settings),bitcoin_auto:await btcAuto(s),email_enabled:emails.configuration().ready},order:gifts.buyerView(publicOrder(o))}}
    if(method!=='POST')fail('Method not allowed.',405);
    if(body.points_redeemed&&o.order_for_customer)fail('Customer rewards cannot be redeemed from a staff login.');
-   const q=await quote(available,body,o.order_for_customer?{}:h,brands.orderBrand(o),memberOpts(o));
+   const q=await quote(available,body,o.order_for_customer?{}:h,brands.orderBrand(o),memberOpts(o));if(q.items.some(i=>i.board))fail('Please place your vision board as a new order.',409);
    if(edit[2]==='edit-quote')return q;
    if(body.not_paid!==true)fail('Confirm you have not paid before changing this draft.');
    if(body.expected_revision!==(o.revision||0))fail('This checkout changed in another tab. Reopen your order before editing.',409);
