@@ -1577,7 +1577,7 @@ html.scan-lock,html.scan-lock body{overflow:hidden}
 @keyframes op-pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 @keyframes op-breathe{0%,100%{transform:scale(.92);opacity:.8}50%{transform:scale(1.06);opacity:1}}
 @media(prefers-reduced-motion:reduce){.op,.op *{animation:none!important}}
-/* Holiday front page + falling Christmas trees (21 Nov 2026 – 6 Jan 2027). */
+/* Holiday front page + falling Christmas trees (21 Nov – 27 Dec 2026). */
 .xm-hero .hero-banner{aspect-ratio:1672/750;object-position:center}
 .xm-shop{position:absolute;left:8.5%;top:76%;width:13.5%;height:8%;border-radius:8px;z-index:2}
 .xm-shop:focus-visible{outline:2px solid #fff;outline-offset:2px}
