@@ -88,8 +88,6 @@ async function tick(){
  try{
   // Waiting on: hold new orders that have a product we are waiting on. Always runs (no switch); only the emails have one.
   try{await require('./waiting-on.cjs').sweep()}catch(e){console.error('Waiting-on sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
-  // Vision boards (27 Dec 2026): delete old print files (7 days if never ordered, 60 days after shipping).
-  try{await require('./boards.cjs').tick()}catch(e){console.error('Board clean-up failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Pay first (3 Dec 2026): settle paid checkouts whose customer never came back; give back stock for expired ones. Always runs.
   try{await require('./pay-first.cjs').sweep()}catch(e){console.error('Pay-first sweep failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // 4 PM label guarantee (3 Dec 2026): 1:00–3:55 PM Eastern, every paid order gets a label. Always runs; no switch.

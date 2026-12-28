@@ -33,7 +33,6 @@ function doNotShip(o){let stop=false;for(const n of (o.staff_notes||[]).slice().
 // Which paid orders need a label, and which ones the team stopped on purpose (with why).
 function sort(orders){const todo=[],stopped=[];
  for(const o of orders){if(o?.is_test!==false||o.status!=='paid'||!o.paid||hasLabel(o)||o.replacement||o.manual||o.box_into)continue;
-  if(require('./boards.cjs').boardsOnly(o))continue; // only vision boards: the printer ships them
   const why=o.label_refund?'Its label was voided: tap Buy label on its card if it still ships':o.balance_due_cents>0||o.refund_due_cents>0?'Balance or refund due: settle it first':o.shipstation_needs_review?'Changed after it went to ShipStation: confirm the review in Management':doNotShip(o)?'Staff note says DO NOT SHIP':(o.shippo_needs_review||o.shippo_status==='needs_review')&&!billingStop(o)&&!carrierStop(o)?'Needs a look in Shippo first'+(o.shippo_message?': '+String(o.shippo_message).slice(0,120):''):'';
   (why?stopped:todo).push(why?{o,why}:o)}
  todo.sort((a,b)=>(a.paid||0)-(b.paid||0));return{todo,stopped}}

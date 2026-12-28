@@ -34,7 +34,7 @@ async function edit(s,o,b,actor,setStock){
  Object.assign(o,{items,subtotal,coupon_discount,discount,shipping,tax,total,points_to_earn:Math.floor((subtotal-discount)/100),commission:Math.floor((subtotal-discount)*rate/10000),commission_bps:rate,revision:(o.revision||0)+1,updated:now()});
  if(!paid){o.reservation_version=Math.max(o.reservation_version||0,o.revision-1)+1;await accounts.reserve(s,o)}
  else {o.balance_due_cents=Math.max(0,total-o.verified_payment_cents);o.refund_due_cents=Math.max(0,o.verified_payment_cents-total);await syncRewards(s,o)}
- for(const {p,delta} of changes.values())if(delta&&!p.made_to_order)await setStock(s,p,p.stock+delta);
+ for(const {p,delta} of changes.values())if(delta)await setStock(s,p,p.stock+delta);
  if(o.shipstation_order_id){o.shipstation_needs_review=true;o.shipstation_status='needs_review';o.shipstation_message='Order changed. Update the existing order in ShipStation and confirm review before shipping.';}
  if(o.goaffpro_status==='synced'||o.goaffpro_remote_id){o.goaffpro_needs_review=true;o.goaffpro_status='needs_review';o.goaffpro_message='Order changed. Review the existing sale and commission in GoAffPro.';}
  o.adjustments=[...(o.adjustments||[]),{created:now(),actor,reason:b.reason.trim(),before,after:{items,total,subtotal,discount,shipping,tax},revision:o.revision}];

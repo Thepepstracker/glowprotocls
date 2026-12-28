@@ -12,7 +12,7 @@ const bad=(m,status=400)=>{const e=new Error(m);e.status=status;throw e};
 const norm=v=>String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const door=c=>[c?.address,c?.address2,c?.city,c?.state,String(c?.zip||'').slice(0,5)].map(norm).join('|');
 const hasLabel=o=>!!(o.tracking||o.shipment?.tracking||o.shippo_transaction_id&&!o.label_refund);
-const open=o=>o&&!require('./boards.cjs').boardsOnly(o)&&o.is_test===false&&o.status==='paid'&&!!o.paid&&!hasLabel(o)&&!o.manual&&!o.replacement;
+const open=o=>o&&o.is_test===false&&o.status==='paid'&&!!o.paid&&!hasLabel(o)&&!o.manual&&!o.replacement;
 
 function suggest(orders){
  const by=new Map();

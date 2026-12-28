@@ -43,12 +43,12 @@ async function sweepIn(s,t=now()){const list=await active(s);if(!list.length)ret
 // arrives. While any real waiting line is held, every other line is held too (waiting_id 'together'); when the last real
 // line is released or removed, those come off with it. Returns true when it changed the hold.
 const TOGETHER='together';
-function together(o,h){if(!o.ship_together)return false;const real=h.lines.filter(l=>!l.together&&l.waiting_id!=='printer');if(!real.length)return false;let changed=false;
+function together(o,h){if(!o.ship_together)return false;const real=h.lines.filter(l=>!l.together);if(!real.length)return false;let changed=false;
  for(const i of o.items||[]){const id=Number(i.id),q=Math.max(1,Number(i.quantity)||1),have=h.lines.filter(l=>l.id===id).reduce((n,l)=>n+l.quantity,0);
   if(have<q){h.lines.push({id,name:String(i.name||''),quantity:q-have,waiting_id:TOGETHER,together:true,since:now()});changed=true}}
  return changed}
 // The together lines that should come off now that no real line is waiting (empty while one still is).
-function lonelyTogether(h){return h.lines.some(l=>!l.together&&l.waiting_id!=='printer')?[]:h.lines.filter(l=>l.together)}
+function lonelyTogether(h){return h.lines.some(l=>!l.together)?[]:h.lines.filter(l=>l.together)}
 async function sweep(){return transaction(s=>sweepIn(s))}
 
 function log(s,action,id){return s.get('audit','log').then(l=>{l=l||[];l.push({created:now(),action,order_id:id});return s.put('audit','log',l.slice(-5000))})}
@@ -64,7 +64,7 @@ async function add(s,{product_id,reason,expected},by){const p=await s.get('produ
 async function arrived(s,id,by){const w=await s.get('waiting_on',id);if(!w)bad('Not found.',404);if(w.status!=='waiting')bad('This one is already '+(w.status==='arrived'?'marked as here':'removed')+'.',409);
  const orders=s.listLite?await s.listLite('orders'):await s.list('orders');let released=0,shipments=0;
  for(const lite of orders){if(!heldLines(lite).some(l=>l.waiting_id===id))continue;const o=await s.get('orders',lite.id);const h=shape(o.hold),lines=h.lines.filter(l=>l.waiting_id===id);if(!lines.length)continue;
-  h.lines=h.lines.filter(l=>l.waiting_id!==id);if(o.ship_together&&h.lines.some(l=>!l.together&&l.waiting_id!=='printer')){/* one box: another pre-order is still on the way, so this one waits with the rest */h.lines.push(...lines.map(l=>({...l,waiting_id:TOGETHER,together:true,arrived_from:id})));if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};o.hold=h;await s.put('orders',o.id,o);released++;continue}const extra=lonelyTogether(h);if(extra.length){h.lines=h.lines.filter(l=>!l.together);lines.push(...extra)}const live=['paid','shipped'].includes(o.status),gone=boxGone(o);let sid=null;
+  h.lines=h.lines.filter(l=>l.waiting_id!==id);if(o.ship_together&&h.lines.some(l=>!l.together)){/* one box: another pre-order is still on the way, so this one waits with the rest */h.lines.push(...lines.map(l=>({...l,waiting_id:TOGETHER,together:true,arrived_from:id})));if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};o.hold=h;await s.put('orders',o.id,o);released++;continue}const extra=lonelyTogether(h);if(extra.length){h.lines=h.lines.filter(l=>!l.together);lines.push(...extra)}const live=['paid','shipped'].includes(o.status),gone=boxGone(o);let sid=null;
   if(live&&gone){sid='SHIP-'+crypto.createHash('sha256').update('hold:'+o.id+':'+id).digest('hex').slice(0,10).toUpperCase();
    if(!await s.get('manual_shipments',sid)){const c=o.customer||{},items=[];
     for(const l of lines){const p=await s.get('products',l.id),same=items.find(x=>x.id===l.id);if(same){same.quantity+=l.quantity;continue}

@@ -10,7 +10,7 @@ async function request(route,body){
  try{return await r.json()}catch{fail('ShipStation returned an unexpected response.')}
 }
 async function check(){const stores=await request('/stores?showInactive=false');if(!Array.isArray(stores))fail('ShipStation returned an unexpected store list.');return{fingerprint:fingerprint(),checked_at:now(),stores:stores.filter(x=>x.active===true&&x.marketplaceId===0&&Number.isSafeInteger(x.storeId)).map(x=>({id:x.storeId,name:String(x.storeName).slice(0,150)}))}}
-const eligible=o=>!require('./boards.cjs').boardsOnly(o)&&o?.is_test===false&&o.status==='paid'&&!!o.paid&&!o.balance_due_cents&&!o.refund_due_cents&&!o.shipstation_needs_review;
+const eligible=o=>o?.is_test===false&&o.status==='paid'&&!!o.paid&&!o.balance_due_cents&&!o.refund_due_cents&&!o.shipstation_needs_review;
 function payload(o,storeId,images){
  if(storeId!=null&&(!Number.isSafeInteger(storeId)||storeId<1))fail('Select a verified ShipStation manual store.');
  const sum=o.items.reduce((n,i)=>n+i.amount,0);if(sum!==o.subtotal||o.discount<0||o.discount>sum||o.total!==sum-o.discount+o.shipping+o.tax)fail('Review order totals before shipping.');
