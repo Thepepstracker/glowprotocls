@@ -662,7 +662,7 @@ function isDone(o){return units(o)>0&&tickCount(o)>=units(o)}
 function setTick(o,key,on){var was=isDone(o),s=saved[o.id];if(!s||!sameFp(s.fp,o))s={fp:fp(o),t:serverPacked(o)?allTicks(o):{}};if(on&&!s.start)s.start=Math.min(Date.now(),targetSince[o.id]||Date.now());s.t[key]=on;if(isDoneWith(o,s)){if(!s.at)s.at=Date.now()}else delete s.at;saved[o.id]=s;save(saved);
   var now=isDone(o);if(!o.replacement&&now&&!was)syncPacked(o,true,s.start?(s.at-s.start)/1000:null);else if(!o.replacement&&was&&!now&&o.packed)syncPacked(o,false)}
 function syncPacked(o,on,secs){if(on)o.packed={at:Math.floor(Date.now()/1000),by:'you',fp:fp(o),seconds:secs?Math.round(secs):null};else delete o.packed;
-  fetch(o.manual?'/api/admin/manual-shipment/packed':'/api/admin/order/packed',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:o.id,packed:!!on,fp:fp(o),seconds:secs||null})}).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(d){if(d&&d.packed)o.packed=d.packed;render();if(on&&d&&d.packed&&!clean)toast('📦 Packed — '+((o.customer&&o.customer.name)||'the customer').split(' ')[0]+'\'s tracking page now says '+(o.status==='shipped'?'Packed and labeled':'Packed'))},function(){toast(on?'Saved on this computer — could not tell the store it is packed yet':'Could not clear packed in the store')})}
+  fetch(o.manual?'/api/admin/manual-shipment/packed':'/api/admin/order/packed',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:o.id,packed:!!on,fp:fp(o),seconds:secs||null})}).then(function(r){return r.ok?r.json():Promise.reject(r.status)}).then(function(d){if(d&&d.packed)o.packed=d.packed;render();if(on&&o.hold&&(o.hold.lines||[]).length)scanQuestions();if(on&&d&&d.packed&&!clean)toast('📦 Packed — '+((o.customer&&o.customer.name)||'the customer').split(' ')[0]+'\'s tracking page now says '+(o.status==='shipped'?'Packed and labeled':'Packed'))},function(){toast(on?'Saved on this computer — could not tell the store it is packed yet':'Could not clear packed in the store')})}
 function isDoneWith(o,s){var n=0;Object.keys(s.t).forEach(function(k){if(s.t[k])n++});return n>=units(o)}
 function hasLabel(o){return !!(o.shipment&&(o.shipment.label_url||o.shipment.shippo_transaction_id))} // a Shippo purchase whose link never arrived still has a label: Send to printer reads it back (Andrea Carey, 15 Nov 2026)
 // What the customer's order page says right now. Packing a box updates it straight away.
@@ -1384,7 +1384,10 @@ function manualCards(list){var cut=nowS()-5*86400;return list.filter(function(m)
 function manualCard(m){return {id:m.id,manual:m,brand:'glow',is_test:false,customer:m.to,paid:m.created,created:m.created,status:m.tracking?'shipped':'paid',
   items:(m.items&&m.items.length)?m.items:[{id:'note',name:m.note||'See note',quantity:1}],shipment:m.tracking?{label_url:m.label_url,shippo_transaction_id:m.shippo_transaction_id,service:m.service,label_created_at:m.label_created_at,carrier:m.carrier}:null,tracking:m.tracking||'',packed:m.packed||null}}
 var snStops={};
-function manualBuyBox(o){var m=o.manual,def=svcChoice[o.id]||defaultService(o),ps=snStops[o.id];
+// An extra box for something that was on hold: no Buy button until somebody says whether it already went in the main box (28 Dec 2026).
+function manualBuyBox(o){var m=o.manual;if(m.reason==='waiting'&&!m.owed_ok){var q=(qs.questions||[]).find(function(x){return x.kind==='held_box'&&x.id.indexOf(o.id)>=0});
+  return '<div class="ship buy"><b>❓ Did this already go in the main box?</b> '+(q?q.options.map(function(p){return '<button class="mini" data-qa="'+esc(q.id)+'" data-qk="'+esc(p.key)+'">'+esc(p.label)+'</button>'}).join(' '):'<span class="buywarn">Answer it at the top of this page. No label can be bought before that.</span>')+'</div>'}
+  var def=svcChoice[o.id]||defaultService(o),ps=snStops[o.id];
   var opts=BUY_SERVICES.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===def?' selected':'')+'>'+esc(x[1])+'</option>'}).join('');
   return '<div class="ship buy"><select class="svc" data-svc="'+esc(o.id)+'" aria-label="Shipping service">'+opts+'</select><button class="mini buybtn" data-snbuy="'+esc(o.id)+'"'+(m.label_status==='needs_review'?' disabled':'')+'>🏷️ Buy label</button>'
    +(m.label_status==='needs_review'?'<span class="buywarn">⚠️ A label may already be in Shippo (look for GLOW:'+esc(o.id)+'). Check Shippo before doing anything else.</span>':'')
@@ -1809,6 +1812,8 @@ function shirtBox(){var el=document.getElementById('shirts');if(!el)return;if((v
   var rows=shirtLives().filter(function(L){return shirtList.some(function(o){return shirtMap[o.id].live===L.name})}).map(function(L){return '<tr><td colspan="4"><b>'+esc(L.name)+'</b></td></tr>'+shirtList.filter(function(o){return shirtMap[o.id].live===L.name}).map(function(o){var x=shirtMap[o.id],c=o.customer||{};
     return '<tr><td>#'+x.rank+'</td><td>'+esc(c.name||'')+'</td><td>'+esc(o.id)+'<br><span class="small">ordered '+esc(new Date(o.created*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}))+'</span></td><td>'+(inQ[o.id]?'<span class="go2">In the box (on this list)</span>':'<span class="mail">Already shipped · mail it</span>')+'</td></tr>'}).join('')}).join('');
   el.innerHTML='<details class="shirts"><summary>👕 Free shirts · first '+SHIRT.per+' from each live'+((SHIRT.windows||[]).length?' + every order in your shirt windows':'')+' · '+pack.length+' go in boxes here · '+mail.length+' already shipped, mail separately</summary><table><tbody>'+rows+'</tbody></table></details>'}
+// The card was declined at Shippo: every other label would fail the same way, so buying stops there (28 Dec 2026).
+var BILL_RE=/billing|payment method/i;
 function buyAllBox(){var el=document.getElementById('buyAll');if(!el)return;
   if(view!=='todo'&&view!=='all'){el.innerHTML='';return}
   var L=buyAllLists(),h='';
@@ -1820,7 +1825,7 @@ function buyAllBox(){var el=document.getElementById('buyAll');if(!el)return;
   if(L.ready.length){var by={};L.ready.forEach(function(o){var v=baStart(o);by[v]=(by[v]||0)+1});
     h+='<button class="primary" data-buyall="1">🏷️ Buy all '+L.ready.length+' label'+(L.ready.length===1?'':'s')+'</button> <span class="small">'+esc(Object.keys(by).map(function(v){return by[v]+' × '+svcName(v)}).join(' · '))+' · over $16 → UPS Ground → USPS Priority · labels + slips print as they land</span>'}
   else if(!buyAllLast&&!L.retry.length)h+='<span class="small">Every order that can get a label already has one.</span>';
-  if(L.retry.length){var bill=L.retry.filter(function(x){return /billing/i.test(x.why)}).length;
+  if(L.retry.length){var bill=L.retry.filter(function(x){return BILL_RE.test(x.why)}).length;
     h+='<div class="ba-retry"><button class="primary" data-buyretry="1">🔁 Try again: buy the '+L.retry.length+' that weren’t bought</button> <span class="small">'+(bill?(bill===L.retry.length?'All ':bill+' of them ')+'stopped on a Shippo billing issue. Pay the bill in Shippo first, then tap this.':'Same price rule: up to $15.99 bought, $16+ → UPS Ground → USPS Priority.')+'</span></div>'}
   if(L.needs.length)h+='<div class="ba-needs"><b>⚠️ '+L.needs.length+' need you before a label:</b><ul>'+L.needs.map(function(n){var c=n.o.customer||{};return '<li><a href="#" data-bafind="'+esc(n.o.id)+'">'+esc(c.name||n.o.id)+'</a> <span class="small">'+esc(n.o.id)+(c.state?' · '+esc(c.state):'')+'</span> — '+esc(n.why)+'</li>'}).join('')+'</ul></div>';
   el.innerHTML=h+'</div>'}
@@ -1849,7 +1854,7 @@ function buyAll(again){var L=buyAllLists(),list=again?L.retry.map(function(x){re
     return baChain(o).then(function(r){
       if(r.bought){markPrinted(id);res.bought++;res.cents+=r.cents;if(r.svc!==(svcChoice[id]||defaultService(o))||r.tried.length)res.switched.push((c.name||id)+': '+r.tried.join(' · ')+' → bought '+svcName(r.svc)+(r.cents?' '+dollars(r.cents):''));
         return fetchOrders(true).then(function(){return sendToPrinter(id,null,{slip:true})}).catch(function(){res.failed.push({id:id,why:'Label bought ('+svcName(r.svc)+'), but it did not print: use Print label on its card'})})}
-      res.failed.push({id:id,why:r.why})})
+      res.failed.push({id:id,why:r.why});if(BILL_RE.test(r.why)){queue.forEach(function(x){res.failed.push({id:x.id,why:'Not tried: Shippo could not charge the card'})});buyAllRun.done+=queue.length;queue=[]}})
     .catch(function(e){res.failed.push({id:id,why:'Not bought: '+String((e&&e.message)||'error').slice(0,160)})})
     .then(function(){buyAllRun.done++;return new Promise(function(r){setTimeout(r,1200)})}).then(next)}
   next()}
@@ -2328,6 +2333,8 @@ function applyClean(){document.body.classList.toggle('clean',!!clean);if(clean&&
 function fetchQuestions(){return fetch('/api/admin/packing/questions',{headers:{'X-Store-Request':'1'},cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d)return;qs=d;var fresh=(d.questions||[]).filter(function(q){return !qSeen[q.id]}),loud=fresh.filter(function(q){return q.kind!=='never_scanned'});
   if(loud.length&&lastLoad){ding();try{if('Notification' in window&&Notification.permission==='granted'){var n=new Notification('❓ Packing needs you'+(fresh.length>1?' ('+fresh.length+')':''),{body:fresh.slice(0,3).map(function(q){return q.title+': '+q.body}).join('\n').slice(0,200),tag:'packing-q'});n.onclick=function(){window.focus();n.close()}}}catch(e){}}
   fresh.forEach(function(q){qSeen[q.id]=Date.now()});var keep={},cut=Date.now()-14*86400000;Object.keys(qSeen).forEach(function(k){if(qSeen[k]>cut)keep[k]=qSeen[k]});qSeen=keep;lsSet('glp_q_seen_v1',qSeen);needsBox()},function(){})}
+// Something in this box was on hold: ask right away whether it went in, while the box is still on the table.
+function scanQuestions(){return fetch('/api/admin/packing/questions',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:'{}'}).then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&d.questions){qs=d;d.questions.forEach(function(q){qSeen[q.id]=Date.now()});needsBox();if(d.questions.some(function(q){return q.kind==='held_item'}))toast('❓ Something in that box was on hold. Did it go in? Answer at the top.')}},function(){})}
 function answerQ(id,key,b){if(qBusy[id])return;qBusy[id]=1;if(b)b.disabled=true;
   fetch('/api/admin/packing/answer',{method:'POST',headers:{'X-Store-Request':'1','Content-Type':'application/json'},body:JSON.stringify({id:id,key:key})}).then(function(r){return r.json().catch(function(){return{}}).then(function(d){return{ok:r.ok,d:d}})})
   .then(function(x){delete qBusy[id];if(x.ok){if(x.d.questions)qs=x.d;toast('✅ '+(x.d.said||'Done'));fetchOrders(true)}else{if(b)b.disabled=false;toast(x.d.error||x.d.message||'Not done');fetchQuestions()}needsBox()},function(){delete qBusy[id];if(b)b.disabled=false;toast('Could not reach the store')})}

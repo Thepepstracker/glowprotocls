@@ -185,6 +185,8 @@
  "Phone number (for order questions)": "Teléfono (para consultas sobre tu pedido)",
  "Phone number": "Número de teléfono",
  "Street address, including apartment or unit": "Dirección, incluido apartamento o unidad",
+ "Street address": "Dirección",
+ "Apartment, suite or unit (if you have one)": "Apartamento, suite o unidad (si tienes)",
  "City": "Ciudad",
  "State / territory · two-letter code": "Estado o territorio · Código de dos letras",
  "ZIP code": "Código postal",
