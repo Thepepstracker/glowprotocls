@@ -60,22 +60,50 @@ async function add(s,{product_id,reason,expected},by){const p=await s.get('produ
  const id='W'+now().toString(36).toUpperCase()+crypto.randomBytes(2).toString('hex').toUpperCase();
  const w={id,product_id:p.id,name:p.name,reason:r,expected:day,status:'waiting',created:now(),created_by:by};await s.put('waiting_on',id,w);await log(s,'waiting_on_added',p.name);
  const held=await sweepIn(s);return{ok:true,id,held}}
-// It's here: release every hold for this item.
+// The box for an item that ships by itself (stock is not taken: the order already took it). owed_ok = somebody confirmed the
+// item was not in the main box, so a label may be bought (see wentIn below).
+async function leftoverBox(s,o,w,lines,by){const sid='SHIP-'+crypto.createHash('sha256').update('hold:'+o.id+':'+w.id).digest('hex').slice(0,10).toUpperCase();if(await s.get('manual_shipments',sid))return{sid,made:false};
+ const c=o.customer||{},items=[];
+ for(const l of lines){const p=await s.get('products',l.id),same=items.find(x=>x.id===l.id);if(same){same.quantity+=l.quantity;continue}
+  items.push({id:l.id,name:p?.name||l.name,quantity:l.quantity,units:Number.isInteger(p?.units)?p.units:1,...(p&&Array.isArray(p.components)&&p.components.length?{draws:p.components.map(x=>({id:x.id,qty:x.qty}))}:{})})}
+ await s.put('manual_shipments',sid,{id:sid,brand:o.brand||'glow',status:'open',reason:'waiting',owed_ok:true,note:'Was waiting on '+familyName(w.name)+(w.reason?' ('+w.reason+')':''),order_id:o.id,
+  to:{name:clean(c.name,100),address:clean(c.address,100),address2:clean(c.address2,100),city:clean(c.city,60),state:clean(c.state,2).toUpperCase(),zip:clean(c.zip,10),phone:clean(c.phone,32),email:clean(c.email,150).toLowerCase()},
+  items,stock_taken:false,created:now(),created_by:by});return{sid,made:true}}
+// It's here: release every hold for this item. A box that already left is never sent the item again on our word alone: unless
+// somebody already answered "No, still owed", it becomes a question on Packing (how:'ask') and no extra box is made yet.
 async function arrived(s,id,by){const w=await s.get('waiting_on',id);if(!w)bad('Not found.',404);if(w.status!=='waiting')bad('This one is already '+(w.status==='arrived'?'marked as here':'removed')+'.',409);
- const orders=s.listLite?await s.listLite('orders'):await s.list('orders');let released=0,shipments=0;
+ const orders=s.listLite?await s.listLite('orders'):await s.list('orders');let released=0,shipments=0,asking=0;
  for(const lite of orders){if(!heldLines(lite).some(l=>l.waiting_id===id))continue;const o=await s.get('orders',lite.id);const h=shape(o.hold),lines=h.lines.filter(l=>l.waiting_id===id);if(!lines.length)continue;
-  h.lines=h.lines.filter(l=>l.waiting_id!==id);if(o.ship_together&&h.lines.some(l=>!l.together)){/* one box: another pre-order is still on the way, so this one waits with the rest */h.lines.push(...lines.map(l=>({...l,waiting_id:TOGETHER,together:true,arrived_from:id})));if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};o.hold=h;await s.put('orders',o.id,o);released++;continue}const extra=lonelyTogether(h);if(extra.length){h.lines=h.lines.filter(l=>!l.together);lines.push(...extra)}const live=['paid','shipped'].includes(o.status),gone=boxGone(o);let sid=null;
-  if(live&&gone){sid='SHIP-'+crypto.createHash('sha256').update('hold:'+o.id+':'+id).digest('hex').slice(0,10).toUpperCase();
-   if(!await s.get('manual_shipments',sid)){const c=o.customer||{},items=[];
-    for(const l of lines){const p=await s.get('products',l.id),same=items.find(x=>x.id===l.id);if(same){same.quantity+=l.quantity;continue}
-     items.push({id:l.id,name:p?.name||l.name,quantity:l.quantity,units:Number.isInteger(p?.units)?p.units:1,...(p&&Array.isArray(p.components)&&p.components.length?{draws:p.components.map(x=>({id:x.id,qty:x.qty}))}:{})})}
-    await s.put('manual_shipments',sid,{id:sid,brand:o.brand||'glow',status:'open',reason:'waiting',note:'Was waiting on '+familyName(w.name)+(w.reason?' ('+w.reason+')':''),order_id:o.id,
-     to:{name:clean(c.name,100),address:clean(c.address,100),address2:clean(c.address2,100),city:clean(c.city,60),state:clean(c.state,2).toUpperCase(),zip:clean(c.zip,10),phone:clean(c.phone,32),email:clean(c.email,150).toLowerCase()},
-     items,stock_taken:false,created:now(),created_by:by});shipments++}}
-  h.released.push(...lines.map(l=>({...l,released_at:now(),how:sid?'shipment':'with_box',...(sid?{shipment_id:sid}:{})})));
-  if(live)h.arrivals[id]={status:'pending'};if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};
+  h.lines=h.lines.filter(l=>l.waiting_id!==id);if(o.ship_together&&h.lines.some(l=>!l.together)){/* one box: another pre-order is still on the way, so this one waits with the rest */h.lines.push(...lines.map(l=>({...l,waiting_id:TOGETHER,together:true,arrived_from:id})));if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};o.hold=h;await s.put('orders',o.id,o);released++;continue}const extra=lonelyTogether(h);if(extra.length){h.lines=h.lines.filter(l=>!l.together);lines.push(...extra)}const live=['paid','shipped'].includes(o.status),gone=boxGone(o);
+  let how='with_box',sid=null;if(live&&gone){if(lines.filter(l=>!l.together).every(l=>l.asked==='no')){const b=await leftoverBox(s,o,w,lines,by);sid=b.sid;how='shipment';if(b.made)shipments++}else{how='ask';asking++}}
+  h.released.push(...lines.map(l=>({...l,...(how==='ask'?{waiting_id:id}:{}),released_at:now(),how,...(sid?{shipment_id:sid}:{})})));
+  if(live&&how!=='ask')h.arrivals[id]={status:'pending'};if(h.notices[id]?.status==='pending')h.notices[id]={status:'skipped',why:'arrived first'};
   o.hold=h;await s.put('orders',o.id,o);released++}
- w.status='arrived';w.arrived_at=now();w.arrived_by=by;await s.put('waiting_on',id,w);await log(s,'waiting_on_arrived',w.name);return{ok:true,released,shipments}}
+ w.status='arrived';w.arrived_at=now();w.arrived_by=by;await s.put('waiting_on',id,w);await log(s,'waiting_on_arrived',w.name);return{ok:true,released,shipments,asking}}
+// "Did it go in the box?" (Jonah, 28 Dec 2026: "this needs to be a system in place by the new year that stops that from
+// happening. its just miscomuncation"). Four extra labels were bought for items the team had already put in the main box,
+// because a hold only ever said "still owed". Now, once a box with held items has left (packed, or UPS has it), Packing asks.
+// askList: every order that needs an answer. An item that is off the shop (sold out on purpose or switched off) can't have
+// gone in, so it isn't asked about while it is still on the list.
+const ASK_DAYS=45;
+function askList(orders,offIds=new Set(),t=now()){const out=[];
+ for(const o of orders){if(o.is_test!==false||!['paid','shipped'].includes(o.status)||!boxGone(o)||(o.paid||o.created||0)<t-ASK_DAYS*86400)continue;const h=shape(o.hold),by=new Map();
+  for(const l of h.lines)if(!l.together&&!l.asked&&!offIds.has(Number(l.id)))by.set(l.waiting_id,[...(by.get(l.waiting_id)||[]),l]);
+  for(const l of h.released)if(l.how==='ask')by.set(l.waiting_id,[...(by.get(l.waiting_id)||[]),l]);
+  for(const [wid,lines] of by)out.push({order:o,waiting_id:wid,lines,here:lines.every(l=>l.how==='ask')})}
+ return out}
+// The answer. yes: nothing more is owed. no: it is owed; if it is already here its own box is made now, otherwise when it lands.
+async function wentIn(s,orderId,wid,yes,by){const o=await s.get('orders',orderId),w=await s.get('waiting_on',wid);if(!o||!w)bad('That order or item is gone.',404);const h=shape(o.hold),t=now();
+ const held=h.lines.filter(l=>l.waiting_id===wid&&!l.together),asked=h.released.filter(l=>l.waiting_id===wid&&l.how==='ask');if(!held.length&&!asked.length)return{already:true};let box=null;
+ if(yes){h.lines=h.lines.filter(l=>l.waiting_id!==wid);h.released.push(...held.map(l=>({...l,released_at:t,how:'with_box',answered_by:by})));for(const l of asked)Object.assign(l,{how:'with_box',answered_by:by});
+  if(h.notices[wid]?.status==='pending')h.notices[wid]={status:'skipped',why:'already in the box'};delete h.arrivals[wid];const lone=lonelyTogether(h);if(lone.length)h.lines=h.lines.filter(l=>!l.together)}
+ else{for(const l of held)Object.assign(l,{asked:'no',asked_at:t,asked_by:by});if(asked.length){const b=await leftoverBox(s,o,w,asked,by);box=b.sid;for(const l of asked)Object.assign(l,{how:'shipment',shipment_id:b.sid,answered_by:by});h.arrivals[wid]={status:'pending'}}}
+ o.hold=h;await s.put('orders',o.id,o);await log(s,yes?'held_item_was_in_box':'held_item_still_owed',o.id);return{ok:true,box}}
+// Extra boxes made before this rule (or without an answer): same question, on the box itself.
+const unsure=m=>m&&m.reason==='waiting'&&m.status==='open'&&!m.owed_ok&&!m.tracking&&!m.label_url;
+async function boxAnswer(s,id,yes,by){const m=await s.get('manual_shipments',id);if(!unsure(m))return{already:true};if(yes){m.status='canceled';m.canceled_at=now();m.canceled_why='Already went in the main box'}else m.owed_ok=true;m.answered_by=by;await s.put('manual_shipments',id,m);
+ if(yes&&m.order_id){const o=await s.get('orders',m.order_id);if(o?.hold){const h=shape(o.hold);for(const l of h.released)if(l.shipment_id===id){l.how='with_box';l.answered_by=by}o.hold=h;await s.put('orders',o.id,o)}}
+ await log(s,yes?'held_item_was_in_box':'held_item_still_owed',m.order_id||id);return{ok:true}}
 // Remove from the list without "it's here" (added by mistake): holds come off, no emails.
 async function cancel(s,id,by){const w=await s.get('waiting_on',id);if(!w)bad('Not found.',404);if(w.status!=='waiting')bad('This one is already closed.',409);
  const orders=s.listLite?await s.listLite('orders'):await s.list('orders');
@@ -139,4 +167,4 @@ async function route(path,body,h,method,{session}){const ok=b=>({status:200,head
   if(path==='/admin/waiting/order')return orderAction(s,body);
   bad('Not found.',404)}))}
 
-module.exports={route,sweep,sweepIn,together,lonelyTogether,emailsRun,overview,holdable,heldLines,fullyHeld,boxGone,holdEmail,hereEmail,preview,firstName};
+module.exports={route,sweep,sweepIn,together,lonelyTogether,emailsRun,overview,holdable,heldLines,fullyHeld,boxGone,askList,wentIn,unsure,boxAnswer,holdEmail,hereEmail,preview,firstName};

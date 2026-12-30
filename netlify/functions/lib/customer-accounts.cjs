@@ -96,7 +96,7 @@ async function issueSetup(s,id){const a=await s.get('customers',id);if(!a)fail('
 async function setupAccount(s,id,token){const a=await s.get('customers',id);if(!a?.setup||a.setup.expires<=now()||typeof token!=='string'||!crypto.timingSafeEqual(Buffer.from(a.setup.token_hash,'hex'),Buffer.from(hash(token),'hex')))fail('This account setup link is unavailable or expired.',403);return a}
 const HEARD=['live','tiktok','facebook','instagram','skool','google','friend','other'];
 function signupProfile(b){const t=(v,n)=>String(v??'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n),heard=HEARD.includes(b.heard_from)?b.heard_from:'',other=heard==='other'?t(b.heard_other,80):'';
- const phone=t(b.phone,32),digits=phone.replace(/\D/g,''),addr={address:t(b.address,500),city:t(b.city,150),state:t(b.state,2).toUpperCase(),zip:t(b.zip,10)};
+ const phone=t(b.phone,32),digits=phone.replace(/\D/g,''),unit=t(b.address2,60),street=t(b.address,500),addr={address:unit&&street&&!street.toLowerCase().includes(unit.toLowerCase())?street+', '+(/^#?\s*[0-9]+[a-z]?$/i.test(unit)?'Apt '+unit.replace(/^#\s*/,''):unit):street,city:t(b.city,150),state:t(b.state,2).toUpperCase(),zip:t(b.zip,10)};
  const ship=addr.address&&addr.city&&/^[A-Z]{2}$/.test(addr.state)&&/^\d{5}(-\d{4})?$/.test(addr.zip)?addr:null;
  if(!heard&&!ship&&digits.length<10)return null;return{heard_from:heard,heard_other:other,...(digits.length>=10?{phone}:{}),...(ship?{ship_to:ship}:{}),at:now()}}
 async function authRoute(path,body,h,method){

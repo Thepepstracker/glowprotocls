@@ -134,9 +134,12 @@ const BEAUTY_GUIDE={
 function beautyOf(p){const c=beautyCopy(),key=c[p.slug]?p.slug:Object.keys(c).sort((a,b)=>b.length-a.length).find(k=>String(p.sku||'').toLowerCase().startsWith(k+'-'));return key?{key,...c[key],kind:BEAUTY_KIND[key]||'Beauty serum',...(BEAUTY_GUIDE[key]||{})}:null}
 // What is inside a set or gift box: every component by name, minis included (they are never sold on their own).
 const contentsOf=(p,byId)=>Array.isArray(p.components)&&p.components.length?p.components.map(c=>{const x=byId.get(c.id);return (c.qty||1)+' × '+(x?x.name:'item #'+c.id)}):null;
-async function shopProducts(s){const all=await s.list('products'),byId=new Map(all.map(p=>[p.id,p]));
+// Sell when out (29 Dec 2026): the shop sells a product at zero unless it is marked sold out on purpose, so the chat and the email
+// replies must say the same. They read the raw count and told buyers items were sold out.
+async function shopProducts(s){const sellsOut=(await s.get('settings','main')||{}).sell_when_out===true;const all=await s.list('products'),byId=new Map(all.map(p=>[p.id,p]));
  return all.filter(p=>p.active&&brands.productBrand(p)==='glow'&&!p.members_only).map(p=>{let stock=Math.floor(Math.max(0,p.stock||0)/brands.units(p));
   if(Array.isArray(p.components)&&p.components.length){stock=Infinity;for(const c of p.components){const x=byId.get(c.id);stock=Math.min(stock,x?Math.floor(Math.max(0,x.stock||0)/(c.qty||1)):0)}if(stock===Infinity)stock=0}
+  {const parts=Array.isArray(p.components)&&p.components.length?p.components.map(c=>byId.get(c.id)):[p];if([p,...parts].some(x=>!x||x.sold_out===true))stock=0;else if(sellsOut&&stock<1)stock=1}
   return{id:p.id,name:p.name,size:p.size||'',price:p.price,regular:p.regular_price&&p.regular_price>p.price?p.regular_price:null,in_stock:stock>0,image:p.image||'',url:pageUrl(p),sku:p.sku||'',beauty:beautyOf(p),contents:contentsOf(p,byId)}})}
 function search(list,q){const words=String(q||'').toLowerCase().replace(/[^a-z0-9+. -]/g,' ').split(/\s+/).filter(w=>w.length>1&&!['the','and','for','with','what','have','you','your','do','any','a','some','got','need','want'].includes(w));
  if(!words.length)return[];const SYN={shirt:'tee',shirts:'tee','t-shirt':'tee',tshirt:'tee',spray:'nasal',sprays:'nasal',serums:'serum',kits:'kit',minis:'mini'};for(let i=0;i<words.length;i++)if(SYN[words[i]])words.push(SYN[words[i]]);const norm=x=>x.toLowerCase().replace(/[^a-z0-9]+/g,'');
@@ -286,4 +289,4 @@ async function serumFacts(){const list=await transaction(shopProducts),seen=new 
  const serums=[...seen.entries()].map(([k,{b,sizes}])=>'* '+name(k)+' ('+b.kind+(b.area?', for: '+b.area:'')+')\n  About: '+b.description+'\n  Key ingredients: '+b.ingredients+(b.compare?'\n  Compared: '+b.compare:'')+'\n  How to use: '+(b.how_to_use?b.how_to_use+' Patch test first.':'(no directions on file: say I will check)')+(b.storage?'\n  Storage: '+b.storage:'')+'\n  On sale now: '+sizes.join(' | '));
  const sets=list.filter(p=>p.contents).map(p=>'* '+p.name+': '+money(p.price)+(p.regular?' (was '+money(p.regular)+')':'')+(p.in_stock?' in stock':' SOLD OUT')+' · https://glowglps.com'+p.url+'\n  Inside: '+p.contents.join(', '));
  return 'GLOW SERUMS (cosmetics for external use only; "Patch test recommended" and "For external use only" are printed on every label)\n'+(serums.join('\n')||'(none listed right now)')+'\n\nSETS AND GIFT BOXES (what is inside each one, from the store)\n'+(sets.join('\n')||'(none listed right now)')}
-module.exports={route,chat,runTool,search,beautyOf,facts,serumFacts,RULES,TOOLS,cleanHistory,orderView,_setFetch:f=>{fetchImpl=f},_setCode:f=>{makeCode=f},_setMail:f=>{sendMail=f}};
+module.exports={route,chat,runTool,shopProducts,search,beautyOf,facts,serumFacts,RULES,TOOLS,cleanHistory,orderView,_setFetch:f=>{fetchImpl=f},_setCode:f=>{makeCode=f},_setMail:f=>{sendMail=f}};

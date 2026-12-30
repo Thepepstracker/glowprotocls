@@ -98,6 +98,7 @@ async function tick(){
   // Glow Influencers (6 Dec 2026): influencer points for new orders every 10 minutes, levels on the 1st.
   try{await require('./influencers.cjs').sync()}catch(e){console.error('Influencer sync failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Supplier sites (6 Dec 2026): catalog every 6 h, unpaid Bitcoin invoices checked, the 9 AM supplier list.
+  try{await transaction(s=>require('./nasal-links.cjs').sync(s))}catch(e){console.error('Nasal and vial counts were not linked.',{message:String(e&&e.message||e).slice(0,160)})}
   try{await require('./supply-sites.cjs').tick()}catch(e){console.error('Supplier sites failed.',{message:String(e&&e.message||e).slice(0,160)})}
   // Re-applications (6 Dec 2026): after the deadline, shop links pause for anyone who has not applied.
   try{await require('./influencer-renewal.cjs').tick()}catch(e){console.error('Influencer re-application check failed.',{message:String(e&&e.message||e).slice(0,160)})}

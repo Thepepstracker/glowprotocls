@@ -20,7 +20,10 @@ async function edit(s,o,b,actor,setStock){
  integer(subtotal);const coupon_discount=integer(b.coupon_discount),shipping=integer(b.shipping),tax=integer(b.tax),rewards_discount=o.rewards_discount||0,memberPct=o.member&&o.member_discount?Number(o.member.pct)||0:0,subscription_discount=Number.isInteger(o.subscription_discount)&&o.subscription_discount>0?await subscriptionOff(s,items):0,member_discount=memberPct?Math.floor(items.reduce((n,i)=>n+(i.promo_excluded?0:i.amount),0)*memberPct/100):0,payment_discount=o.payment_discount?require('./pay-discount.cjs').off(o.payment_discount_pct||0,subtotal-(coupon_discount+rewards_discount+member_discount+subscription_discount)):0,discount=coupon_discount+rewards_discount+member_discount+subscription_discount+payment_discount;
  // A Skool member's % off is worked out again from the new items (5 Nov 2026), so it is never lost or left too big.
  if(discount>subtotal)fail('Discounts cannot exceed the product subtotal. Reduce the promo discount or keep enough products for the reserved rewards.');
- const total=integer(subtotal-discount+shipping+tax);for(const {p,delta} of changes.values())if(p.stock+delta<0)fail('Not enough available stock for '+p.name+'.',409);
+ const total=integer(subtotal-discount+shipping+tax);// Only what this change takes from the shelf is checked. A count that was already below zero must not block a swap of
+ // something else (Nataliya Inman, 28 Dec 2026: BAC water 3 mL blocked an Ellie swap).
+ const sellsOut=(await s.get('settings','main')||{}).sell_when_out===true;
+ for(const {p,delta} of changes.values())if(delta<0&&p.stock+delta<0&&!(sellsOut&&p.sold_out!==true))fail('Not enough available stock for '+p.name+'.',409);
  // Do not change an order while an external transfer has an active or uncertain attempt.
  for(const provider of ['shipstation','goaffpro']){const job=await s.get('outbox',provider+'-'+o.id);if(job&&(job.lease_until>now()||job.post_started&&job.status!=='synced'||['sending','uncertain','needs_review'].includes(job.status)))fail('Check the '+provider+' transfer before changing this order.',409);}
  const orderEmails=(await s.list('email_outbox')).filter(j=>j.related_id===o.id&&['checkout_recovery','checkout_updated','order_submitted','order_paid','payment_reminder'].includes(j.kind));
@@ -34,7 +37,7 @@ async function edit(s,o,b,actor,setStock){
  Object.assign(o,{items,subtotal,coupon_discount,discount,shipping,tax,total,points_to_earn:Math.floor((subtotal-discount)/100),commission:Math.floor((subtotal-discount)*rate/10000),commission_bps:rate,revision:(o.revision||0)+1,updated:now()});
  if(!paid){o.reservation_version=Math.max(o.reservation_version||0,o.revision-1)+1;await accounts.reserve(s,o)}
  else {o.balance_due_cents=Math.max(0,total-o.verified_payment_cents);o.refund_due_cents=Math.max(0,o.verified_payment_cents-total);await syncRewards(s,o)}
- for(const {p,delta} of changes.values())if(delta)await setStock(s,p,p.stock+delta);
+ for(const {p,delta} of changes.values())if(delta)await setStock(s,p,p.stock+delta,{allowShort:true});
  if(o.shipstation_order_id){o.shipstation_needs_review=true;o.shipstation_status='needs_review';o.shipstation_message='Order changed. Update the existing order in ShipStation and confirm review before shipping.';}
  if(o.goaffpro_status==='synced'||o.goaffpro_remote_id){o.goaffpro_needs_review=true;o.goaffpro_status='needs_review';o.goaffpro_message='Order changed. Review the existing sale and commission in GoAffPro.';}
  o.adjustments=[...(o.adjustments||[]),{created:now(),actor,reason:b.reason.trim(),before,after:{items,total,subtotal,discount,shipping,tax},revision:o.revision}];

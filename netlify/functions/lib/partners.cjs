@@ -109,7 +109,7 @@ async function managerData(s,cache){
    sales_30:d30.length,sales_30_cents:d30.reduce((n,o)=>n+o.total,0),commission_30_cents:d30.reduce((n,o)=>n+o.commission,0),sales_month:mon.length,sales_month_cents:mon.reduce((n,o)=>n+o.total,0),sales_all:list.length,sales_all_cents:list.reduce((n,o)=>n+o.total,0),
    last_sale:last,days_quiet:last?Math.floor((t-last)/DAY):null,clicks_30:tr.d30,clicks_7:tr.d7,tier:tierOf(d30.length,last,t),top_products:[...products].sort((x,y)=>y[1]-x[1]).slice(0,3).map(([name,qty])=>({name,qty})),
    nudged:nudges.has(a.id)?{at:nudges.get(a.id).at,kind:nudges.get(a.id).kind}:null,
-   app:acct?(acct.verified?{state:'active',last_login:acct.last_login||0,face_id:(acct.passkeys||[]).length>0}:{state:'invited',invited:acct.invited||0}):{state:'none'}})}
+   app:acct?(acct.verified?{state:'active',last_login:acct.last_login||0,face_id:(acct.passkeys||[]).length>0}:{state:'invited',invited:acct.invited||0,off:!!acct.disabled,expired:!(acct.setup&&acct.setup.expires>t)}):{state:'none'}})}
  const rank={hot:0,selling:1,slowing:2,quiet:3,new:4};rows.sort((a,b)=>rank[a.tier.key]-rank[b.tier.key]||b.sales_30_cents-a.sales_30_cents||b.last_sale-a.last_sale||a.name.localeCompare(b.name));
  const pending=(cache.affiliates||[]).filter(a=>a.status==='pending').sort((a,b)=>b.created_at-a.created_at).map(a=>({goaffpro_id:a.id,name:a.name,email:a.email,phone:a.phone,instagram:a.instagram,facebook:a.facebook,website:a.website,note:a.note,signed_up:a.created_at}));
  const messages=(await s.list('partner_messages')).filter(m=>(m.program||'glow')==='glow').sort((a,b)=>b.created-a.created).slice(0,50);
@@ -157,8 +157,36 @@ async function invite(s,body,actor){const id=str(body.goaffpro_id,40);if(!/^\d{1
  Object.assign(a,{email:g.email,name:g.name,setup:{token_hash:hash(token),expires:now()+7*DAY},invited:now(),invited_by:actor,disabled:false});await s.put('partner_accounts',id,a);await s.put('partner_emails',hash(g.email),{gid:id});
  const link=setupUrl(a,token);let job=null;if(body.send_email===true&&emails.configuration().ready)job=await emails.enqueue(s,{id:'partner-setup-'+hash(token),kind:'partner_setup',to:g.email,related_id:id,setup_hash:hash(token),expires:a.setup.expires,subject:a.verified?'Reset your Glow Influencers password':'Your Glow Influencers app is ready',
   content:emails.template('Your Glow Influencers app.',['Hi '+(g.first_name||g.name)+',','Your own Glow Influencers app is ready. It starts with who we are and why we do what we do, then shows your sales, your level, your influencer points, your codes and your shop link, all in one place.','Tap the button below to choose your password. After that you can turn on Face ID or Touch ID so signing in is one tap. This link works for 7 days.'],link,a.verified?'Choose a new password':'Set up my app')});
+ if(job){a.link_emailed=now();await s.put('partner_accounts',id,a)}
  await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'app invite',who:g.name,goaffpro_id:id});return{link,job,expires:a.setup.expires,name:g.name,email:g.email,emailed:!!job}}
-async function setupCheck(s,body,h){const m=String(body.setup||'').match(/^(\d{1,20}|z-[a-z0-9]+(?:-[a-z0-9]+)*)\.([A-Za-z0-9_-]{32})$/);const a=m&&await s.get('partner_accounts',m[1]);if(!a||a.disabled||!a.setup||a.setup.expires<=now()||!eq(hash(m[2]),a.setup.token_hash))fail('This setup link has expired or was already used. Ask your '+TXT[progOf(a)].team+' affiliate manager for a new one.',403);if(h&&progOf(a)!==programOf(h))fail('Open this link on '+(progOf(a)==='zader'?'zaderhealth.com':'glowglps.com')+'.',403);return a}
+// Everyone who can't get in yet, in one tap (Jonah, 28 Dec 2026: "get all the affiliates in whether they sold anything or not
+// and email them the necessary information to get in"). Skips people already in the app, logins the team turned off, anyone
+// with no email, and anyone emailed a link in the last 24 hours, so a second tap never sends twice. Queued: the store's email
+// worker sends a few at a time.
+async function inviteAll(body,actor){if(body.confirm!=='SEND')fail('Confirm before sending.');if(!emails.configuration().ready)fail('Connect automatic email first.',503);const cache=await refresh(false);
+ return transaction(async s=>{const who=await require('./glow-ledger.cjs').contacts(s),accts=new Map((await s.list('partner_accounts')).map(a=>[a.id,a])),sent=[],skipped=[];
+  for(const g of (cache.affiliates||[]).filter(a=>a.status==='approved')){const a=accts.get(g.id);if(a&&a.verified&&!a.disabled)continue;
+   if(a&&a.disabled){skipped.push({name:g.name,why:'login turned off'});continue}if(!(g.email||who.get(g.id))){skipped.push({name:g.name,why:'no email'});continue}
+   if(a&&a.link_emailed>now()-DAY){skipped.push({name:g.name,why:'emailed today'});continue}
+   try{const r=await invite(s,{goaffpro_id:g.id,send_email:true},actor);if(r.emailed)sent.push(g.name);else skipped.push({name:g.name,why:'not queued'})}catch(e){skipped.push({name:g.name,why:String(e.message||e).slice(0,120)})}}
+  return{ok:true,sent:sent.length,names:sent,skipped}})}
+// An affiliate GoAffPro gave us no email for: save it here, then their link can go out.
+async function saveEmail(body,actor){const id=str(body.goaffpro_id,40),em=str(body.email,160).toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[a-z]{2,24}$/.test(em))fail('Enter a valid email address.');
+ return transaction(async s=>{const own=await s.get('partner_emails',hash(em));if(own&&own.gid!==id)fail('Another affiliate already uses '+em+'.',409);const a=(await s.list('affiliates')).find(x=>String(x.goaffpro_id||'')===id&&(x.brand||'glow')==='glow'&&x.provider!=='native');
+  if(!a)fail('Make their shop link first, then add the email.',404);a.email=em;await s.put('affiliates',a.slug,a);const c=await s.get('integrations',CACHE_KEY);if(c){c.affiliates=(c.affiliates||[]).map(x=>x.id===id?{...x,email:em}:x);await s.put('integrations',CACHE_KEY,c)}
+  await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'saved an email',who:a.name,goaffpro_id:id});return{ok:true,name:a.name,email:em}})}
+async function setupCheck(s,body,h){const m=String(body.setup||'').match(/^(\d{1,20}|z-[a-z0-9]+(?:-[a-z0-9]+)*)\.([A-Za-z0-9_-]{32})$/);const a=m&&await s.get('partner_accounts',m[1]);if(!a||a.disabled||!a.setup||a.setup.expires<=now()||!eq(hash(m[2]),a.setup.token_hash))fail('This setup link has expired or was already used. You can get a new one below.',403);if(h&&progOf(a)!==programOf(h))fail('Open this link on '+(progOf(a)==='zader'?'zaderhealth.com':'glowglps.com')+'.',403);return a}
+// First sign-in without waiting for the team (Jonah, 28 Dec 2026: "make sure the affiliates can login"). 50 of 72 affiliates were
+// stuck: their 7-day setup link had run out, and "Forgot your password?" only answered people who had already finished setting up.
+// Now an approved affiliate who types the email we have on file gets a new setup link there. A login the team turned off, an
+// affiliate who was removed or paused, and an unknown email get nothing (and the page never says which).
+async function firstLink(s,email,prog){const m=await s.get('partner_emails',emailKey(prog,email));let a=m&&await s.get('partner_accounts',m.gid);
+ if(a&&(a.disabled||a.verified||progOf(a)!==prog))return null;if(prog==='zader')return a||null;
+ const cache=await s.get('integrations',CACHE_KEY),ok=(cache&&cache.affiliates||[]).filter(g=>g.status==='approved');let g;
+ if(a)g=ok.find(x=>x.id===a.id);else{const on=await require('./glow-ledger.cjs').contacts(s);g=ok.find(x=>String(x.email||on.get(x.id)||'').trim().toLowerCase()===email)}
+ if(!g)return null;if(a)return a;
+ if(await s.get('partner_accounts',g.id))return null; // has a login under another email: the team changes that by hand
+ a={id:g.id,email,name:g.name,verified:false,auth_version:0,passkeys:[],created:now(),invited:now(),invited_by:'self',disabled:false};await s.put('partner_emails',hash(email),{gid:g.id});return a}
 async function revoke(s,id){const a=await s.get('partner_accounts',id);if(!a)fail('That affiliate has no app login.',404);for(const p of a.passkeys||[])await s.remove('partner_passkeys',hash(p.id));Object.assign(a,{disabled:true,verified:false,password:null,passkeys:[]});a.auth_version=(a.auth_version||0)+1;delete a.setup;await s.put('partner_accounts',id,a);return{ok:true}}
 
 // ---------- Face ID / Touch ID (WebAuthn passkeys, verified here with node:crypto) ----------
@@ -263,6 +291,8 @@ async function adminRoute(path,body,method,actor){if(!path.startsWith('/admin/pa
  // Applications from our own form on glowglps.com/affiliate.html (3 Dec 2026). See affiliate-apply.cjs.
  if(path==='/admin/partners/application')return require('./affiliate-apply.cjs').decide(body,actor,{noteLocal,invite});
  if(path==='/admin/partners/invite'){await refresh(false);const r=await transaction(s=>invite(s,body,actor));if(r.job)await emails.safeDispatch(r.job);delete r.job;return r}
+ if(path==='/admin/partners/invite-all')return inviteAll(body,actor);
+ if(path==='/admin/partners/email')return saveEmail(body,actor);
  if(path==='/admin/partners/end')return endPartner(body,actor);
  if(path==='/admin/partners/restore')return restorePartner(body,actor);
  if(path==='/admin/partners/revoke'){const id=str(body.goaffpro_id,40);return transaction(async s=>{const r=await revoke(s,id);await s.put('partner_log',crypto.randomUUID(),{at:now(),by:actor,action:'turned off app login',goaffpro_id:id});return r})}
@@ -283,10 +313,13 @@ async function partnerRoute(path,body,h,method){if(!path.startsWith('/partner/')
  if(path==='/partner/login'){const email=String(body.email||'').trim().toLowerCase().slice(0,160);await transaction(async s=>{await limit(s,'login-ip:'+ip,20);await limit(s,'login:'+email)});
   const prog=programOf(h),snap=await transaction(async s=>{const m=await s.get('partner_emails',emailKey(prog,email));return m?s.get('partner_accounts',m.gid):null});const good=await accounts.passwordMatches(body.password,snap&&snap.password);
   if(!good||!snap||!snap.verified||snap.disabled||progOf(snap)!==prog)fail('That email or password is not right.',401);return transaction(async s=>{const a=await s.get('partner_accounts',snap.id);if(!a||a.disabled||a.auth_version!==snap.auth_version)fail('That email or password is not right.',401);return ok({ok:true},await newSession(s,a))})}
- if(path==='/partner/reset'){const email=String(body.email||'').trim().toLowerCase().slice(0,160);const job=await transaction(async s=>{await limit(s,'reset-ip:'+ip,10);await limit(s,'reset:'+email,3);const prog=programOf(h),m=await s.get('partner_emails',emailKey(prog,email)),a=m&&await s.get('partner_accounts',m.gid);
-   if(!a||a.disabled||!a.verified||progOf(a)!==prog||!emails.configuration().ready)return null;const T=TXT[prog];const token=crypto.randomBytes(24).toString('base64url');a.setup={token_hash:hash(token),expires:now()+DAY};await s.put('partner_accounts',a.id,a);
+ if(path==='/partner/reset'){const email=String(body.email||'').trim().toLowerCase().slice(0,160);const job=await transaction(async s=>{await limit(s,'reset-ip:'+ip,10);await limit(s,'reset:'+email,3);const prog=programOf(h),m=await s.get('partner_emails',emailKey(prog,email)),have=m&&await s.get('partner_accounts',m.gid);if(!emails.configuration().ready)return null;const T=TXT[prog];
+   const first=have&&have.verified?null:await firstLink(s,email,prog);
+   if(first){const token=crypto.randomBytes(24).toString('base64url');first.setup={token_hash:hash(token),expires:now()+7*DAY};first.invited=now();await s.put('partner_accounts',first.id,first);await s.put('partner_log',crypto.randomUUID(),{at:now(),by:'self',action:'asked for a setup link',who:first.name,goaffpro_id:first.id});
+    return emails.enqueue(s,{id:'partner-setup-'+hash(token),kind:'partner_setup',brand:prog,to:first.email,related_id:first.id,setup_hash:hash(token),expires:first.setup.expires,subject:'Set up your '+T.app+' app',content:emails.template('Set up your '+T.app+' app.',['Hi '+firstName(first.name)+',','Tap the button below to choose your password. After that you can turn on Face ID or Touch ID, so signing in is one tap. This link works for 7 days.','If you did not ask for this, you can ignore this email.'],setupUrl(first,token),'Choose my password')})}
+   const a=have;if(!a||a.disabled||!a.verified||progOf(a)!==prog)return null;const token=crypto.randomBytes(24).toString('base64url');a.setup={token_hash:hash(token),expires:now()+DAY};await s.put('partner_accounts',a.id,a);
    return emails.enqueue(s,{id:'partner-reset-'+hash(token),kind:'partner_setup',brand:prog,to:a.email,related_id:a.id,setup_hash:hash(token),expires:a.setup.expires,subject:'Reset your '+T.app+' password',content:emails.template('Choose a new password.',['Hi '+firstName(a.name)+',','Tap the button below to choose a new password for your '+T.app+' app. The link works for 24 hours.','If you did not ask for this, you can ignore this email.'],setupUrl(a,token),'Choose a new password')})});
-  await emails.safeDispatch(job);return ok({ok:true,message:'If that email has a '+TXT[programOf(h)].app+' app, a reset link is on its way. If nothing arrives in a few minutes, ask your '+TXT[programOf(h)].team+' affiliate manager for a new link.'})}
+  await emails.safeDispatch(job);return ok({ok:true,message:'If that is the email we have for you, a sign-in link is on its way. Check your spam folder too. If nothing arrives in a few minutes, ask your '+TXT[programOf(h)].team+' affiliate manager for a new link.'})}
  if(path==='/partner/passkey/login-start')return ok(await transaction(async s=>{await limit(s,'pk-ip:'+ip,30);return loginStart(s,h)}));
  if(path==='/partner/passkey/login')return ok({ok:true},await transaction(s=>loginFinish(s,body,h)));
  if(path==='/partner/logout'){await transaction(async s=>{const c=await current(s,h,true);if(c)await s.remove('partner_sessions',c.sid)});return ok({ok:true},clearCookie())}

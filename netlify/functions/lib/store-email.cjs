@@ -52,8 +52,13 @@ function greetName(name){const w=String(name||'').trim().split(/\s+/)[0]||'';if(
 const firstName=o=>greetName(o.customer?.name),itemLines=o=>(o.items||[]).map(i=>i.name+' × '+i.quantity),shipToLine=o=>{const c=o.customer||{};if(o.gift)return 'Shipping to: '+(o.gift.to_first||'your friend')+' in '+[c.city,c.state].filter(Boolean).join(', ')+' (a gift from their list'+(o.gift.title?': '+o.gift.title:'')+')';return 'Shipping to: '+[c.name,c.address,c.city,(c.state||'')+' '+(c.zip||'')].filter(Boolean).join(', ')};
 const shipDay=d=>{const m=String(d||'').match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?new Date(Date.UTC(+m[1],+m[2]-1,+m[3])).toLocaleDateString('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric'}):''};
 // sender {name, email?, reply?} (6 Dec 2026, supplier sites): the email goes out in that site's own name, with no Glow rebranding.
+// Emails to the shop itself (new order, label checks, 4 PM list, "buyer emails need you", chat, reviews …) are OFF unless switched on in
+// Management → Setup → Emails (Jonah, 29 Dec 2026: "turn off those email notifications from the admin area, i see no purpose in them").
+// The same things show on Today / To do and as Glow Admin phone alerts. Customer emails and staff password links are never touched.
+const TEAM_KINDS=new Set(['staff_alert','staff_order_alert','staff_chat_handoff','staff_damage_report','staff_review_alert','staff_love_is_vial','staff_subscription_alert']);
+async function teamEmailsOn(s){return (await s.get('settings','main'))?.team_emails===true}
 async function enqueue(s,{id,kind,to,related_id,subject,content,expires=now()+86400,setup_hash,brand,sender}){
- const cfg=configuration();if(!cfg.ready)return null;if(await s.get('email_outbox',id))return id;
+ const cfg=configuration();if(!cfg.ready)return null;if(TEAM_KINDS.has(kind)&&!await teamEmailsOn(s))return null;if(await s.get('email_outbox',id))return id;
  const B=brands.get(brand);const payload=sender?{from:`${sender.name} <${sender.email||cfg.from}>`,reply_to:sender.reply||cfg.reply,to:[to],subject,text:content.text,html:content.html}:{from:`${B.name} <${brands.emailFrom(B,cfg.from)}>`,reply_to:brands.emailReply(B,cfg.reply),to:[to],subject:rebrand(subject,B),text:rebrand(content.text,B),html:rebrand(content.html,B)};
  await s.put('email_outbox',id,{id,kind,to,related_id,status:'pending',attempts:0,created:now(),expires,next_attempt:now(),setup_hash,brand:B.id,...(sender?{sender}:{}),payload:seal(payload)});return id;
 }
@@ -125,6 +130,9 @@ function reminderLines(o){return ['Hi '+greetName(o.customer.name)+',','Thank yo
 // copy (optional, Autopilot's last reminder): {subject, lines}. Without it the standard reminder is sent.
 async function queueReminder(s,o,token,id,copy){const url=brandOrigin(o)+'/store-next/'+(o.affiliate||'')+'#order='+o.id+'.'+token;return enqueue(s,{id,kind:'payment_reminder',brand:o.brand,to:o.customer.email,related_id:o.id,subject:copy?.subject||('Friendly payment reminder · Glow Lab '+o.id),content:template(copy?'A last reminder about your order.':'A friendly reminder about your order.',copy?.lines||reminderLines(o),url,'View your order and payment options')})}
 function publicJob(j){return{id:j.id,kind:j.kind,to:j.to,related_id:j.related_id,status:j.status,attempts:j.attempts,created:j.created,accepted_at:j.accepted_at,message:j.message||'',provider_id:j.provider_id||null}}
+// A supplier site can send with its own Resend key, which only works for its own address (29 Dec 2026). The job keeps the name of
+// the setting, never the key. No key of its own: the store's key.
+const keyFor=(j,cfg)=>(/^SUPPLY_RESEND_KEY_[A-Z0-9]+$/.test(j.sender&&j.sender.key_env||'')&&process.env[j.sender.key_env]||'').trim()||cfg.key;
 async function dispatch(id){
  const cfg=configuration();if(!cfg.ready)return{status:'not_configured'};
  const claimed=await transaction(async s=>{
@@ -134,14 +142,14 @@ async function dispatch(id){
   if(j.first_attempt&&j.first_attempt+23*3600<=now()){j.status='needs_review';j.message='Provider retry window ended. Check Resend before sending another email.';await s.put('email_outbox',id,j);return null}
   if(j.kind==='payment_reminder'){const o=await s.get('orders',j.related_id);if(!o||o.is_test!==false||!['order_received','awaiting_payment'].includes(o.status)||o.receipt||o.paid||(o.status==='awaiting_payment'&&o.expires<=now())){j.status='canceled';j.message='Reminder canceled because the order is no longer awaiting customer payment.';delete j.payload;await s.put('email_outbox',id,j);return null}if(o.customer.email!==j.to){j.status='needs_review';j.message='Order email changed. Send a new reminder to the updated address.';await s.put('email_outbox',id,j);return null}}
   if(j.setup_hash){const a=await s.get(j.kind==='staff_setup'?'staff':j.kind==='partner_setup'?'partner_accounts':'customers',j.related_id);if((j.kind==='staff_setup'&&!a?.active)||(j.kind==='partner_setup'&&a?.disabled)||!a?.setup||a.setup.token_hash!==j.setup_hash||a.setup.expires<=now()){j.status='canceled';delete j.payload;await s.put('email_outbox',id,j);return null}}
-  const fingerprint=hash(cfg.key);if(j.key_fingerprint&&j.key_fingerprint!==fingerprint){j.status='needs_review';j.message='Email credentials changed after a send attempt. Check the original Resend account.';await s.put('email_outbox',id,j);return null}
+  const fingerprint=hash(keyFor(j,cfg));if(j.key_fingerprint&&j.key_fingerprint!==fingerprint){j.status='needs_review';j.message='Email credentials changed after a send attempt. Check the original Resend account.';await s.put('email_outbox',id,j);return null}
   let payload;try{payload=open(j.payload)}catch{j.status='needs_review';j.message='Email content could not be decrypted. Check the store session secret.';await s.put('email_outbox',id,j);return null}
   j.status='sending';j.first_attempt||=now();j.key_fingerprint=fingerprint;j.attempts++;j.lease_until=now()+60;j.lease=crypto.randomBytes(16).toString('hex');await s.put('email_outbox',id,j);return{job:j,payload};
  });
  if(!claimed)return{status:'unchanged'};
  let state='retry',message='Email service response is uncertain. A retry will use the same idempotency key.',providerId=null;
  try{
-  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+cfg.key,'Content-Type':'application/json','Idempotency-Key':claimed.job.send_key||id},body:JSON.stringify(claimed.payload),signal:AbortSignal.timeout(8000)});
+  const r=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+keyFor(claimed.job,cfg),'Content-Type':'application/json','Idempotency-Key':claimed.job.send_key||id},body:JSON.stringify(claimed.payload),signal:AbortSignal.timeout(8000)});
   if(r.ok){const x=await r.json();if(typeof x.id==='string'&&x.id.length<200){state='accepted';providerId=x.id;message='Accepted by Resend. Check delivery in Resend or the recipient inbox.'}}
   else if([400,401,403,404,422].includes(r.status)){state='rejected';message='Resend rejected the message (HTTP '+r.status+'). Check API permissions, verified domain and sender settings.'}
   else if(r.status===409){state='needs_review';message='Resend idempotency conflict. Check provider logs before sending again.'}
@@ -155,7 +163,7 @@ async function prepareRetry(s,j){const cfg=configuration();if(!cfg.ready)throw O
 async function safeDispatch(id){if(!id)return;try{return await dispatch(id)}catch{return{status:'retry',message:'Order/account saved. Email sending needs another attempt.'}}}
 async function adminData(s,brand){const st=status(),B=brand&&brand!=='glow'?brands.get(brand):null;
  // On another store's dashboard, show the address ITS emails really go out from and where replies really land.
- return{...st,...(B?{from:brands.emailFrom(B,st.from),reply_to:brands.emailReply(B,st.reply_to),sender_name:B.name,own_address:brands.emailFrom(B,'')!==''}:{}),jobs:(await s.list('email_outbox')).filter(j=>!brand||brand==='glow'||(j.brand||'glow')===brand).sort((a,b)=>b.created-a.created).slice(0,100).map(publicJob)}}
+ return{...st,...(B?{from:brands.emailFrom(B,st.from),reply_to:brands.emailReply(B,st.reply_to),sender_name:B.name,own_address:brands.emailFrom(B,'')!==''}:{}),team_emails:await teamEmailsOn(s),team_to:alertRecipients(),jobs:(await s.list('email_outbox')).filter(j=>!brand||brand==='glow'||(j.brand||'glow')===brand).sort((a,b)=>b.created-a.created).slice(0,100).map(publicJob)}}
 module.exports={greetName,alertRecipients,manualTrackingContent,queueManualTracking,brandOrigin,viewLink,configuration,status,template,enqueue,queueSetup,queueOrder,queueSplitCardPaid,queueSubmitted,queueStaffAlert,queueUpdate,queueReminder,reminderLines,dispatch,dispatchPending,safeDispatch,prepareRetry,adminData,publicJob};
 
 

@@ -122,10 +122,10 @@ async function planAddOn(s,{email,order_id,items}){
  if(o.brand&&o.brand!=='glow')return no('Order '+id+' is not a Glow Lab order.');
  if(!unpaid&&cutoff())return no('Today\'s labels are being made right now (3:15–4 PM Eastern).');
  if(!Array.isArray(items)||!items.length||items.length>LIMIT.addon_lines)return no('Say what to add (up to '+LIMIT.addon_lines+' products).');
- const brands=require('./brands.cjs');const next=(o.items||[]).map(l=>({id:l.id,quantity:l.quantity,price:l.price}));const added=[];let extra=0;
+ const sellsOut=(await s.get('settings','main')||{}).sell_when_out===true;const brands=require('./brands.cjs');const next=(o.items||[]).map(l=>({id:l.id,quantity:l.quantity,price:l.price}));const added=[];let extra=0;
  for(const it of items){const pid=Number(it.product_id),q=Number(it.quantity)||1;if(!Number.isSafeInteger(pid)||!(q>=1&&q<=LIMIT.addon_qty))return no('The product or quantity is not clear.');
   const p=await s.get('products',pid);if(!p||!p.active||brands.productBrand(p)!=='glow'||p.members_only)return no('That product is not available to add.');
-  for(const d of draftsOf(p)){const x=d.id===p.id?p:await s.get('products',d.id);if(!x||(Number(x.stock)||0)<q*d.qty)return no(p.name+' is sold out right now.')}
+  for(const d of draftsOf(p)){const x=d.id===p.id?p:await s.get('products',d.id);if(!x||x.sold_out===true||!sellsOut&&(Number(x.stock)||0)<q*d.qty)return no(p.name+' is sold out right now.')}
   const ex=next.find(l=>l.id===pid);if(ex){ex.quantity+=q;extra+=q*(Number(ex.price)||0)}else{next.push({id:pid,quantity:q,price:Number(p.price)||0});extra+=q*(Number(p.price)||0)}
   added.push({id:pid,name:p.name,quantity:q})}
  if(extra>LIMIT.addon_cents)return no('The add-on is '+money(extra)+', over '+money(LIMIT.addon_cents)+'.');

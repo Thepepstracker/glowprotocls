@@ -12,11 +12,11 @@ const ld=o=>`<script type="application/ld+json">${JSON.stringify(o).replace(/</g
 const money=c=>'$'+(Number(c)/100).toFixed(2);
 const BRANDS={
  glow:{name:'Glow Lab Protocols',short:'Glow Lab',origin:'https://glowglps.com',logo:'/img/glp-mark-23731985.png',image:'/img/og-glow.jpg',email:'support@glowglps.com',phone:'+1-844-456-9522',
-  city:'Ball Ground',region:'GA',
-  intro:'Research peptides and peptide skincare from Glow Lab Protocols in Ball Ground, Georgia. Every lot is third-party tested, the certificates are published, and orders ship from Georgia by UPS.',
+  region:'GA',
+  intro:'Research peptides and peptide skincare from Glow Lab Protocols in Georgia. Every lot is third-party tested, the certificates are published, and orders ship from Georgia by UPS.',
   h1:'Research peptides, third-party tested and shipped from Georgia'},
  zader:{name:'Zader Health',short:'Zader Health',origin:'https://zaderhealth.com',logo:'/img/zader/logo.png',image:'/img/zader/og.jpg',email:null,phone:null,
-  city:'Ball Ground',region:'GA',
+  region:'GA',
   intro:'Zader Health supplies research peptides and compounds, third-party tested and shipped from Georgia.',
   h1:'Research peptides and compounds from Zader Health'}};
 
@@ -58,7 +58,7 @@ function storeHome(html,{products,brand='glow',path='/store-next/'}){const B=BRA
  const inner=`${SSR_GATE}${SSR_CSS}<section class="ssr" aria-label="${esc(B.name)} catalog"><h1>${esc(B.h1)}</h1><p>${esc(B.intro)} For laboratory research use only; not for human consumption.</p>`+
   groups.map(([k,l])=>`<h2>${KIND_LABEL[k]}</h2><ul class="plist">${l.map(li).join('')}</ul>`).join('')+
   (brand==='glow'?`<h2>Testing and help</h2><ul><li><a href="/coa.html">Certificates of analysis</a></li><li><a href="/faq.html">Frequently asked questions</a></li><li><a href="/peptide-storage-and-handling.html">Peptide storage and handling</a></li><li><a href="/research/">Research guides</a></li><li><a href="/about.html">About Glow Lab Protocols</a></li><li><a href="/contact.html">Contact</a></li></ul>`:'')+`</section>`;
- const org={'@context':'https://schema.org','@type':'Organization','@id':B.origin+'/#org',name:B.name,url:B.origin+'/',logo:B.origin+B.logo,...(B.email?{email:B.email}:{}),...(B.phone?{telephone:B.phone}:{}),address:{'@type':'PostalAddress',addressLocality:B.city,addressRegion:B.region,addressCountry:'US'}};
+ const org={'@context':'https://schema.org','@type':'Organization','@id':B.origin+'/#org',name:B.name,url:B.origin+'/',logo:B.origin+B.logo,...(B.email?{email:B.email}:{}),...(B.phone?{telephone:B.phone}:{}),address:{'@type':'PostalAddress',addressRegion:B.region,addressCountry:'US'}};
  const site={'@context':'https://schema.org','@type':'WebSite','@id':B.origin+'/#site',name:B.name,url:B.origin+'/',publisher:{'@id':B.origin+'/#org'}};
  const list={'@context':'https://schema.org','@type':'ItemList',name:B.name+' products',itemListElement:fams.slice(0,100).map((f,i)=>({'@type':'ListItem',position:i+1,url:B.origin+'/store-next/p/'+f.slug,name:f.name}))};
  const title=brand==='glow'?'Research Peptides & Peptide Serums · Third-Party Tested · Glow Lab Protocols':'Research Peptides & Compounds · Zader Health';

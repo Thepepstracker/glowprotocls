@@ -5,7 +5,7 @@
 //  - before buying, recent Shippo labels are searched for this order's tag (metadata "GLOW:<order>");
 //  - if a purchase may have reached Shippo but the answer was lost, the order stops for review.
 // Secrets live only in Netlify: SHIPPO_API_TOKEN and the ship-from address SHIPPO_FROM_*.
-const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs'),emails=require('./store-email.cjs'),tracker=require('./order-tracking.cjs'),guard=require('./box-protect.cjs');
+const crypto=require('node:crypto'),{transaction}=require('./store-db.cjs'),emails=require('./store-email.cjs'),tracker=require('./order-tracking.cjs'),guard=require('./box-protect.cjs'),{lines:addressLines}=require('./address-lines.cjs');
 const now=()=>Math.floor(Date.now()/1000),fail=(m,extra={})=>{throw Object.assign(new Error(m),{status:502},extra)}; // status: show the reason to staff instead of a generic error
 const API='https://api.goshippo.com';
 // soft_cap_cents: Jonah's price check (24 Oct 2026: $15; 23 Nov 2026: "anything to 15.99 can be bought", so $15.99). A label over it is never bought unless the owner signs off (override).
@@ -43,7 +43,7 @@ async function check(){
 const eligible=o=>!o?.box_into&&o?.is_test===false&&o.status==='paid'&&!!o.paid&&!o.balance_due_cents&&!o.refund_due_cents&&!o.shipstation_needs_review&&!o.shippo_needs_review&&!o.shippo_transaction_id;
 // A voided label (refund asked) can be replaced by a staff click, never by the automatic buyers (4 Dec 2026).
 const eligibleByHand=o=>eligible({...o,shippo_transaction_id:voided(o)?'':o?.shippo_transaction_id});
-function toAddress(o){const c=o.customer;return{name:String(o.gift?.to_name||c.name||'').slice(0,100),street1:String(c.address||'').slice(0,100),...(c.address2?{street2:String(c.address2).slice(0,100)}:{}),city:String(c.city||'').slice(0,60),state:String(c.state||'').slice(0,30),zip:String(c.zip||'').slice(0,20),country:'US',...(c.phone?{phone:String(c.phone).slice(0,30)}:{}),email:String(c.email||'').slice(0,120)}}
+function toAddress(o){const c=o.customer,[line1,line2,...more]=addressLines(c.address,c.address2);if(more.length>1)fail('This address is too long for a label ('+[c.address,c.address2].filter(Boolean).join(', ')+'). Shorten it first. Nothing was bought.',{definite:true});return{name:String(o.gift?.to_name||c.name||'').slice(0,100),street1:line1,...(line2?{street2:line2}:{}),...(more[0]?{street3:more[0]}:{}),city:String(c.city||'').slice(0,60),state:String(c.state||'').slice(0,30),zip:String(c.zip||'').slice(0,20),country:'US',...(c.phone?{phone:String(c.phone).slice(0,30)}:{}),email:String(c.email||'').slice(0,120)}}
 function shipmentBody(o,cfg){const p=cfg.parcel;return{address_from:fromAddress(),address_to:toAddress(o),parcels:[{length:String(p.length),width:String(p.width),height:String(p.height),distance_unit:'in',weight:String(p.weight_lb),mass_unit:'lb'}],metadata:tag(o.id),async:false,...guard.extra(o)}}
 // Labels already bought for this order (searched by tag in the most recent Shippo labels).
 async function existingLabels(id,meta=tag(id)){const found=[];for(let page=1;page<=3;page++){const r=await request('/transactions/?results=100&page='+page);if(!Array.isArray(r.results))fail('Shippo label list needs review.',{uncertain:true});for(const t of r.results)if(t.metadata===meta&&t.status==='SUCCESS')found.push(t);if(!r.next)break}return found}
@@ -165,7 +165,7 @@ function withParcel(cfg,rec){const p=rec&&rec.parcel;return p?{...cfg,parcel:{le
 // Address check (Packing page button). Shippo charges 2¢ per US validation (goshippo.com/pricing/api, checked 6 Nov 2026),
 // so it only runs when staff press the button. Returns Shippo's verdict and its cleaned-up version of the address.
 async function validateAddress(to){const a=toAddress({customer:to});const r=await request('/addresses/',{...a,validate:true});const v=r.validation_results||{};
- const sug={address:String(r.street1||''),address2:String(r.street2||''),city:String(r.city||''),state:String(r.state||''),zip:String(r.zip||'')};
+ const sug={address:String(r.street1||''),address2:[r.street2,r.street3].filter(Boolean).join(', '),city:String(r.city||''),state:String(r.state||''),zip:String(r.zip||'')};
  const norm=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,''),changed=['address','address2','city','state','zip'].some(k=>norm(sug[k])!==norm(to[k]));
  return{valid:v.is_valid===true,messages:(Array.isArray(v.messages)?v.messages:[]).map(m=>String(m.text||'').slice(0,200)).filter(Boolean).slice(0,4),suggestion:sug.address?sug:null,changed:!!sug.address&&changed}}
 async function manualRates(id){
@@ -178,6 +178,7 @@ async function manualRates(id){
 async function manualBuy(id,{servicelevel='',override=false}={}){
  const svc=MANUAL_SERVICES.includes(servicelevel)?servicelevel:'';if(!svc)fail('Choose a shipping service.',{definite:true});
  const claim=await transaction(async s=>{
+  if(require('./waiting-on.cjs').unsure(await s.get('manual_shipments',id)))fail('Answer first at the top of Packing: did this already go in the main box? No label was bought.',{definite:true});
   const st=status(await s.get('integrations','shippo'));if(!st.connected||!st.carrier_account||!st.accounts.some(a=>a.id===st.carrier_account))fail('Check the Shippo connection and choose the UPS account first.',{definite:true});
   const rec=await s.get('manual_shipments',id);if(!rec)fail('Shipment not found.',{definite:true});if(rec.status==='canceled')fail('This shipment was canceled.',{definite:true});
   if(rec.tracking)return{done:rec};

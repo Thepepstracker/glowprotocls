@@ -17,6 +17,8 @@
 //   missing_email a customer emailed about a missing, broken or wrong item and the email helper could not send the
 //                 replacement itself (or left it for Jonah)    → Sent it · Not needed (Jonah, 5 Dec 2026: "make sure the missing
 //                 item and stuff like that gets sent over to the packing area")
+//   held_item     a box left while something in it was still on hold (Waiting on) → Yes, it went in · No, still owed
+//   held_box      an extra box for a held item, not confirmed as owed            → Yes, it went in · No, still owed (Jonah, 28 Dec 2026)
 //   ups_problem   UPS says something is wrong (bad address, damaged, held, returning) → Open tracking · On it · Not a problem
 // "Hold" adds a DO NOT SHIP staff note, which the label run already respects (a later "OK TO SHIP" note clears it).
 const {transaction}=require('./store-db.cjs');
@@ -34,13 +36,13 @@ const isLive=o=>o&&o.is_test===false&&!o.legacy_import&&!o.replacement&&!o.manua
 const days=t=>Math.max(1,Math.round((now()-t)/86400));
 
 // Every question that should be open right now, from the label run and the orders themselves.
-function wanted(orders,dl,manuals=[],inbox=[]){
+function wanted(orders,dl,manuals=[],inbox=[],offIds=new Set()){
  const out=[],by=new Map(orders.map(o=>[o.id,o])),ld=require('./label-deadline.cjs');
  const {todo,stopped}=ld.sort(orders);
  const today=dl&&dl.date===ld._et().date?dl:null;
  let billing=[];
  for(const o of todo){const why=today?.failed?.[o.id]||'';if(!why)continue;const c=o.customer||{},who=first(c.name),at=where(c);
-  if(/billing issue/i.test(why)){billing.push(o);continue}
+  if(/billing issue|payment method/i.test(why)){billing.push(o);continue}
   if(/over \$20/.test(why)){const q=today.quotes?.[o.id];out.push({kind:'over20',order_id:o.id,name:c.name||'',title:who+' · '+at,body:'Cheapest label is '+(q?(ld.NAME[q.svc]||q.svc)+' '+money(q.cents):why.replace(/, over \$20: needs you/,''))+'. Buy it anyway?',options:[{key:'buy',label:'Buy it'+(q?' '+money(q.cents):''),style:'go'},{key:'hold',label:'Hold it'}],key:'over20:'+o.id+':'+(q?.cents||'')});continue}
   if(/^No carrier would take it/.test(why)){out.push({kind:'no_carrier',order_id:o.id,name:c.name||'',title:who+' · '+at,body:why+' Check the address, then try again.',options:[{key:'retry',label:'Try again',style:'go'},{key:'hold',label:'Hold — fix address'}],key:'no_carrier:'+o.id});continue}
   out.push({kind:'no_label',order_id:o.id,name:c.name||'',title:who+' · '+at,body:'No label yet: '+why.slice(0,160),options:[{key:'retry',label:'Try again',style:'go'},{key:'hold',label:'Hold it'}],key:'no_label:'+o.id})}
@@ -75,6 +77,13 @@ function wanted(orders,dl,manuals=[],inbox=[]){
   out.push({kind:'missing_email',at:r.at||0,order_id:oid,name:nm,title:first(nm)+(where(c)?' · '+where(c):'')+(oid?' · '+oid:''),
    body:'Emailed: “'+String(r.question||r.subject||'').replace(/\s+/g,' ').slice(0,150)+'” '+(tried?'Not sent by itself: '+String(tried.said||'').slice(0,110):'Left for you to decide.')+' Pack what is missing and send it.',
    options:[{key:'sent',label:'Sent it',style:'go'},{key:'notneeded',label:'Not needed'}],key:'missing_email:'+String(r.id||r.in_reply_to||'').slice(0,60)})}
+ // Did it go in the box? See waiting-on.cjs. No extra box and no label until this is answered.
+ const W=require('./waiting-on.cjs'),YN=[{key:'went',label:'Yes, it went in',style:'go'},{key:'owed',label:'No, still owed'}],itemsText=l=>l.map(i=>i.quantity+'× '+String(i.name||'').replace(' · ',' ')).join(', ');
+ const left=o=>{const d=o.delivery||{};return d.state==='delivered'||d.delivered?'box was delivered':(d.first_scan_at||(o.track||{}).first_scan_at)?'box is with '+((o.shipment||{}).carrier_name||'UPS'):'box is packed'};
+ for(const a of W.askList(orders,offIds)){const o=a.order,c=o.customer||{};
+  out.push({kind:'held_item',order_id:o.id,name:c.name||'',waiting_id:a.waiting_id,title:first(c.name)+' · '+where(c),body:itemsText(a.lines)+' was on hold and this '+left(o)+'. Did it go in the box anyway?'+(a.here?' It is in stock now, so No makes its own box.':''),options:YN,key:'held_item:'+o.id+':'+a.waiting_id+(a.here?':here':'')})}
+ for(const m of manuals){if(!W.unsure(m))continue;const o=by.get(m.order_id),c=m.to||{};
+  out.push({kind:'held_box',order_id:m.order_id||m.id,box_id:m.id,name:c.name||'',title:first(c.name)+' · '+where(c),body:'There is an extra box for '+itemsText(m.items||[])+(o?', and the main '+left(o):'')+'. Did it already go in the main box?',options:[YN[0],{key:'owed',label:'No, send it'}],key:'held_box:'+m.id})}
  // UPS problems (Jonah, 6 Dec 2026: "UPS problem alerts"): UPS (or USPS) says something is wrong with a box on its way — a bad
  // address, damaged, held, returning to us, a missed delivery. Same day, as a question with UPS's own words.
  for(const o of orders){if(!isLive(o)||o.status!=='shipped')continue;const p=upsProblem(o);if(!p)continue;const c=o.customer||{},tr=o.shipment?.tracking||o.tracking||'';
@@ -100,8 +109,8 @@ const trackUrl=n=>{const t=String(n||'').replace(/\s+/g,'').toUpperCase();return
 // Sync the stored questions with what is true now. New ones are announced once. Answered ones stay answered (snoozed)
 // until their "until"; one that is no longer true closes by itself.
 async function scan({notify=true}={}){
- const {orders,dl,manuals,inbox}=await transaction(async s=>({orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline'),manuals:await s.list('manual_shipments'),inbox:await s.list('inbox_replies').catch(()=>[])}));
- const want=wanted(orders,dl,manuals,inbox);
+ const {orders,dl,manuals,inbox,offIds}=await transaction(async s=>({offIds:new Set((await s.list('products')).filter(p=>p.sold_out===true||p.active===0||p.active===false).map(p=>Number(p.id))),orders:await (s.listLite?s.listLite('orders'):s.list('orders')),dl:await s.get('integrations','label_deadline'),manuals:await s.list('manual_shipments'),inbox:await s.list('inbox_replies').catch(()=>[])}));
+ const want=wanted(orders,dl,manuals,inbox,offIds);
  const fresh=await transaction(async s=>{const have=await s.list('packing_questions'),keys=new Set(want.map(w=>w.key)),out=[];
   for(const q of have){if(q.status==='open'&&!keys.has(q.key)){q.status='gone';q.closed_at=now();await s.put('packing_questions',q.id,q)}
    if(q.status!=='open'&&(q.closed_at||q.answered_at||0)<now()-14*86400)await s.remove('packing_questions',q.id)}
@@ -152,6 +161,8 @@ async function answer(id,key,who,h={}){
   const v=await require('./store-core.cjs').handle({path:'/admin/shippo/void-label',method:'POST',headers:h,body:{id:q.order_id,confirm:q.order_id}});if(v.status!==200)bad('Not voided: '+(v.body?.error||v.status),409);
   const o=await transaction(s=>s.get('orders',q.order_id)),r=await ld.buyOne(o,shippo,{byHand:true});if(!r.ok)await keepQuote(q.order_id,r);
   said=r.ok?'Old label voided (Shippo refunds it). New '+(ld.NAME[r.svc]||r.svc)+' label bought; it prints by itself.':'Old label voided. New label not bought yet: '+r.why;until=now()+3*86400}
+ else if(q.kind==='held_item'&&(key==='went'||key==='owed')){const r=await transaction(s=>require('./waiting-on.cjs').wentIn(s,q.order_id,q.waiting_id,key==='went',who));said=r.already?'Already answered.':key==='went'?'Got it. Nothing more is owed on it.':r.box?'OK. Its own box is on Packing, ready for a label.':'OK. It stays owed, and its own box is made when it is here.';until=now()+60}
+ else if(q.kind==='held_box'&&(key==='went'||key==='owed')){const r=await transaction(s=>require('./waiting-on.cjs').boxAnswer(s,q.box_id,key==='went',who));said=r.already?'Already answered.':key==='went'?'Got it. The extra box is canceled.':'OK. The box is ready for a label.';until=now()+60}
  else if(key==='sent'&&q.kind==='missing_email'){said='OK, marked as sent.';until=now()+30*86400}
  else if(key==='notneeded'&&q.kind==='missing_email'){said='OK, cleared.';until=now()+30*86400}
  else if(key==='onit'&&q.kind==='ups_problem'){said='OK. Asking again in 2 days if UPS still shows a problem.';until=now()+2*86400}
