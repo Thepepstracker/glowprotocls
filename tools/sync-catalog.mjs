@@ -167,7 +167,7 @@ const ship = { flat: Number(cat.shipping?.flat ?? 15), free: Number(cat.shipping
 
 const llms = [
   '# Glow Lab Protocols',
-  '> Research peptides and peptide-infused topicals from a family-run lab in Ball Ground, Georgia. For laboratory research use only. Not for human consumption.',
+  '> Research peptides and peptide-infused topicals from Glow Lab Protocols in Georgia. For laboratory research use only. Not for human consumption.',
   '',
   'Glow Lab Protocols (' + SITE + ') supplies research-grade peptides, blends and topical serums.',
   'Prices below are what a customer pays today; where a product is discounted the ticket price is shown in brackets.',
