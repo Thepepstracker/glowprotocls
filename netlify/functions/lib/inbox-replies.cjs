@@ -483,7 +483,12 @@ async function summary({t=now(),force=false}={}){const h=etHour(t),day=etDay(t);
   for(const j of jobs)await emails.safeDispatch(j)}catch(e){console.error('Inbox summary failed.',{message:String(e&&e.message||e).slice(0,160)})}
  return{status:'sent',lines}}
 async function seen(id,rec){await transaction(s=>s.put(SEEN,id,{id,at:now(),...rec}))}
+// "Buyer emails need you" is quiet (Jonah, 30 Dec 2026: "they kinda are completely useless"): no email and no phone alert unless "Emails to
+// you" is switched on in Management → Emails. The buyers wait in To do → "Buyers waiting on you" instead. A buyer the helper could not
+// answer at all used to exist only in that alert, so it is saved to the same list first.
 async function alertJonah(rows){if(!rows.length)return;rows=[...rows].sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0));const hot=rows.filter(r=>r.urgent).length;
+ const on=await transaction(async s=>{const at=now();for(const r of rows.filter(r=>r.left))await s.put(LOG,'left-'+r.id,{id:'left-'+r.id,at,day:etDay(at),to:r.to,name:r.name||'',subject:r.subject||'',question:'',reply:'',status:'no_reply',left:true,needs_jonah:true,reason:r.reason,orders:[]});return require('./store-email.cjs').teamEmailsOn(s)});
+ if(!on)return;
  await push((hot?'URGENT: ':'')+'Buyer emails need you ('+rows.length+')',rows.map(r=>(r.urgent?'URGENT ':'')+(r.name||r.to).split(' ')[0]+': '+(r.reason||'needs a look')).join(' · '));try{const emails=require('./store-email.cjs');if(!emails.configuration().ready)return;
  const lines=[rows.some(r=>/^NOT ANSWERED/.test(r.reason||''))?'Each of these needs you. The ones marked NOT ANSWERED got no reply:':'These buyers got a reply already, and each one needs you to do something:'];
  for(const r of rows){lines.push('• '+(r.urgent?'URGENT · ':'')+(r.name||r.to)+' ('+r.to+'): '+(r.reason||'needs a look')+' · "'+r.subject+'"');
@@ -510,7 +515,7 @@ async function run({limit=6,t=now()}={}){
   // Only mail from the day before Gmail was connected onward: older threads were already handled by hand.
   if(Number(m.internalDate||0)/1000<(conn.connected||0)-86400){await seen(id,{skip:'before connecting',from});continue}
   if(isAutomatic(m)){await seen(id,{skip:'automatic',from});continue}
-  const site=supplySite(m);if(site){await seen(id,{skip:'supplier site',site,from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'NOT ANSWERED. This is about '+site+', so Glow Lab stayed out of it. Please answer yourself, as '+site+'.'});continue}
+  const site=supplySite(m);if(site){await seen(id,{skip:'supplier site',site,from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'NOT ANSWERED. This is about '+site+', so Glow Lab stayed out of it. Please answer yourself, as '+site+'.',left:true});continue}
   cands.push({id,m,from,at:Math.floor(Number(m.internalDate||0)/1000)})}
  // 2. ONE reply per person (Jonah, 6 Dec 2026: "only one message is sent when needed"). People often send two or three
  //    emails in a row (Elizabeth: 3 emails, 3 replies in 6 minutes on 4 Dec). Wait until they have been quiet for
@@ -526,8 +531,8 @@ async function run({limit=6,t=now()}={}){
   const th=await gmail(conn,'/threads/'+m.threadId+'?format=full');const msgs=(th.messages||[]).sort((a,b)=>Number(a.internalDate)-Number(b.internalDate));
   const last=msgs[msgs.length-1];if(last&&(last.id!==id)&&((last.labelIds||[]).includes('SENT')||addressOf(hdr(last,'From'))===me)){await seenAll({skip:'already answered',from});continue}
   if(log.filter(r=>r.day===today&&r.status!=='no_reply').length>=dailyMax())return{status:'ok',sent,note:'daily limit'};
-  if(log.filter(r=>r.day===today&&r.to===from&&r.status!=='no_reply').length>=3){await seenAll({skip:'3 today already',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Wrote again after 3 automatic replies today: please answer yourself.'});continue}
-  if(log.filter(r=>r.thread===m.threadId&&r.at>t-12*3600&&r.status!=='no_reply').length>=2){await seenAll({skip:'thread limit',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Third message in this conversation in 12 hours: please answer yourself.'});continue}
+  if(log.filter(r=>r.day===today&&r.to===from&&r.status!=='no_reply').length>=3){await seenAll({skip:'3 today already',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Wrote again after 3 automatic replies today: please answer yourself.',left:true});continue}
+  if(log.filter(r=>r.thread===m.threadId&&r.at>t-12*3600&&r.status!=='no_reply').length>=2){await seenAll({skip:'thread limit',from});flagged.push({id,to:from,name:nameOf(hdr(m,'From')),subject:hdr(m,'Subject'),reason:'Third message in this conversation in 12 hours: please answer yourself.',left:true});continue}
   const when=x=>new Date(Number(x.internalDate)).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const thread=msgs.slice(-6).map(x=>({mine:(x.labelIds||[]).includes('SENT')||addressOf(hdr(x,'From'))===me,when:when(x),text:x.mine?(freshText(bodyText(x.payload))||'(no text)'):(said(x)||'(no text and no subject)')}));
   // Their other unanswered emails (other threads) ride along in this one reply.
@@ -547,7 +552,7 @@ async function run({limit=6,t=now()}={}){
      if(c2.action!=='hold'||check.action==='hold'){check=c2;draft.body=sr.body;draft.needs_jonah=!sr.solved;draft.reason=d2.reason;if(sr.solved)draft.urgency=''}}
     catch(e){console.error('Inbox senior check failed.',{message:String(e&&e.message||e).slice(0,160)})}}}catch(e){
    const tries=await transaction(async s=>{const k='inbox_fail_'+id,r=(await s.get('integrations',k))||{id:k,n:0};r.n++;await s.put('integrations',k,r);return r.n});
-   if(tries>=3){await seenAll({skip:'could not write',from});flagged.push({id,to:from,name:customerName,subject:hdr(m,'Subject'),reason:'The automatic reply could not be written ('+String(e.message).slice(0,80)+'). Please answer yourself.'})}continue}
+   if(tries>=3){await seenAll({skip:'could not write',from});flagged.push({id,to:from,name:customerName,subject:hdr(m,'Subject'),reason:'The automatic reply could not be written ('+String(e.message).slice(0,80)+'). Please answer yourself.',left:true})}continue}
   const subject=/^re:/i.test(hdr(m,'Subject'))?hdr(m,'Subject'):'Re: '+(hdr(m,'Subject')||'Your Glow Lab order');
   const base={in_reply_to:id,thread:m.threadId,at:now(),day:today,to:from,name:customerName,subject:subject.slice(0,200),question,orders:orders.slice(0,3).map(o=>o.id),emails:allIds.length,photos:photos.filter(p=>p.data).length,...(photos.some(p=>!p.data)?{photos_unread:photos.filter(p=>!p.data).length}:{})};
   // Only "thanks" / "ok": nothing goes out. Logged so Jonah can see it was read.
@@ -610,13 +615,14 @@ async function prune(t=now()){await transaction(async s=>{for(const r of await s
 // nothing kept track of whether he had. One row per customer, oldest first, until he taps Done. 21 days.
 const WAIT_DAYS=21;
 function waitingOf(log,t=now()){const by=new Map();for(const r of log){if(!r.needs_jonah||r.done_at||!r.to||(r.at||0)<t-WAIT_DAYS*86400)continue;const k=String(r.to).toLowerCase(),w=by.get(k)||{to:r.to,name:r.name||'',n:0,at:0,first_at:r.at,reasons:[],orders:[],urgent:false,situation:''};
-  w.n++;if(r.at>w.at){w.at=r.at;w.name=r.name||w.name}w.first_at=Math.min(w.first_at,r.at);w.reasons.push({at:r.at,text:String(r.reason||'Needs your follow-up.').slice(0,300),held:r.status==='held'});if(r.urgency==='now')w.urgent=true;if(r.situation&&(r.at||0)>=(w.sit_at||0)){w.situation=String(r.situation).slice(0,220);w.sit_at=r.at||0}for(const o of r.orders||[])if(!w.orders.includes(o))w.orders.push(o);by.set(k,w)}
+  w.n++;if(r.at>w.at){w.at=r.at;w.name=r.name||w.name}w.first_at=Math.min(w.first_at,r.at);w.reasons.push({at:r.at,text:String(r.reason||'Needs your follow-up.').slice(0,300),held:r.status==='held'});if(r.left||r.status==='held')w.unanswered=true;if(r.urgency==='now')w.urgent=true;if(r.situation&&(r.at||0)>=(w.sit_at||0)){w.situation=String(r.situation).slice(0,220);w.sit_at=r.at||0}for(const o of r.orders||[])if(!w.orders.includes(o))w.orders.push(o);by.set(k,w)}
  return [...by.values()].map(({sit_at,...w})=>({...w,reasons:w.reasons.sort((a,b)=>b.at-a.at).slice(0,3),orders:w.orders.slice(0,6),urgent:w.urgent||w.n>1})).sort((a,b)=>(b.urgent?1:0)-(a.urgent?1:0)||a.first_at-b.first_at)}
+async function waitingCount(s){const w=waitingOf(await s.list(LOG));return{waiting:w.length,unanswered:w.filter(x=>x.unanswered).length}}
 async function markDone(to,by='owner'){const k=String(to||'').trim().toLowerCase();if(!k)bad('Whose follow-up is done?',400);
  return transaction(async s=>{let n=0;for(const r of await s.list(LOG)){if(!r.needs_jonah||r.done_at||String(r.to||'').toLowerCase()!==k)continue;r.done_at=now();r.done_by=by;await s.put(LOG,r.id,r);n++}return n})}
 async function view(){return transaction(async s=>{const c=await s.get('integrations',CONN);const log=(await s.list(LOG)).sort((a,b)=>b.at-a.at);const today=etDay(now());
  const n=await notes(s);return{facts:n.facts,house_facts:HOUSE_FACTS,promises:n.promises,google_ready:!!(clientId()&&clientSecret()),claude_ready:!!String(process.env.ANTHROPIC_API_KEY||'').trim(),inbox:inboxEmail(),connected:!!c,email:c?.email||'',connected_at:c?.connected||0,broken:c?.broken?c.broken_why||'Connect Gmail again.':'',today:log.filter(r=>r.day===today&&r.status!=='no_reply').length,daily_max:dailyMax(),waiting:waitingOf(log),
-  replies:log.slice(0,40).map(r=>({at:r.at,to:r.to,name:r.name,subject:r.subject,question:r.question,reply:r.reply,status:r.status||'sent',needs_jonah:!!r.needs_jonah,done:!!r.done_at,reason:r.reason||'',fixed_by_check:!!r.fixed_by_check,problems:r.problems||[],orders:r.orders||[],actions:r.actions||[],situation:r.situation||'',kind:r.kind||'',urgency:r.needs_jonah?(r.urgency||''):'',reply_type:r.reply_type||'',...(r.photos?{photos:r.photos}:{}),...(r.photos_unread?{photos_unread:r.photos_unread}:{})}))}})}
+  replies:log.slice(0,40).map(r=>({at:r.at,to:r.to,name:r.name,subject:r.subject,question:r.question,reply:r.reply,status:r.status||'sent',needs_jonah:!!r.needs_jonah,done:!!r.done_at,left:!!r.left,reason:r.reason||'',fixed_by_check:!!r.fixed_by_check,problems:r.problems||[],orders:r.orders||[],actions:r.actions||[],situation:r.situation||'',kind:r.kind||'',urgency:r.needs_jonah?(r.urgency||''):'',reply_type:r.reply_type||'',...(r.photos?{photos:r.photos}:{}),...(r.photos_unread?{photos_unread:r.photos_unread}:{})}))}})}
 
 async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/inbox'))return null;
  const sid=await transaction(s=>session(s,h));const rec=await transaction(s=>s.get('sessions',sid));if(rec?.staff_id)bad('Only the owner can see and change buyer email replies.',403);
@@ -634,4 +640,4 @@ async function route(path,body,h,method,{session}){if(!path.startsWith('/admin/i
  if(path==='/admin/inbox/preview')return ok(await preview({skip:Math.max(0,Math.min(40,Number(body.skip)||0)),count:Number(body.count)||2}));
  bad('Not found.',404)}
 
-module.exports={supplySite,important,senior,SENIOR,tryQuestion,_said:said,REVIEW,waitingOf,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}},preorderFacts};
+module.exports={supplySite,important,senior,SENIOR,tryQuestion,_said:said,REVIEW,waitingOf,waitingCount,markDone,readOf,HOUSE_FACTS,_photoParts:photoParts,run,route,view,preview,review,notes,summary,ACTION_TOOLS,runAction,_setTrack:f=>{trackImpl=f;trackSet=!!f},_readCheck:readCheck,_resetSig:()=>{sigCache={at:0,ver:'',html:'',text:''}},connectStart,connectFinish,freshText,isAutomatic,addressOf,mime,cleanBody,VOICE,_setFetch:f=>{fetchImpl=f;tokenCache={token:'',until:0,ver:''}},preorderFacts};

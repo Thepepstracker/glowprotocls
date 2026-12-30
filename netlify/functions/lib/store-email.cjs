@@ -164,6 +164,6 @@ async function safeDispatch(id){if(!id)return;try{return await dispatch(id)}catc
 async function adminData(s,brand){const st=status(),B=brand&&brand!=='glow'?brands.get(brand):null;
  // On another store's dashboard, show the address ITS emails really go out from and where replies really land.
  return{...st,...(B?{from:brands.emailFrom(B,st.from),reply_to:brands.emailReply(B,st.reply_to),sender_name:B.name,own_address:brands.emailFrom(B,'')!==''}:{}),team_emails:await teamEmailsOn(s),team_to:alertRecipients(),jobs:(await s.list('email_outbox')).filter(j=>!brand||brand==='glow'||(j.brand||'glow')===brand).sort((a,b)=>b.created-a.created).slice(0,100).map(publicJob)}}
-module.exports={greetName,alertRecipients,manualTrackingContent,queueManualTracking,brandOrigin,viewLink,configuration,status,template,enqueue,queueSetup,queueOrder,queueSplitCardPaid,queueSubmitted,queueStaffAlert,queueUpdate,queueReminder,reminderLines,dispatch,dispatchPending,safeDispatch,prepareRetry,adminData,publicJob};
+module.exports={greetName,teamEmailsOn,alertRecipients,manualTrackingContent,queueManualTracking,brandOrigin,viewLink,configuration,status,template,enqueue,queueSetup,queueOrder,queueSplitCardPaid,queueSubmitted,queueStaffAlert,queueUpdate,queueReminder,reminderLines,dispatch,dispatchPending,safeDispatch,prepareRetry,adminData,publicJob};
 
 
