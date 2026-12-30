@@ -75,6 +75,8 @@ test('It’s here: an unpacked order packs it in its own box; a box that already
  const w=(await transaction(s=>s.list('waiting_on')))[0];
  await transaction(async s=>{const o=await s.get('orders','GLP-0000000WO01');o.packed={at:N(),by:'Owner',fp:'x'};await s.put('orders',o.id,o)}); // the rest of WO01 already shipped
  const stock=async()=>(await transaction(s=>s.get('products',A.id))).stock,before=await stock();
+ // Its box already left, so somebody has to say the item was not in it (28 Dec 2026). Without that no extra box is made.
+ const pq=require('../../netlify/functions/lib/packing-questions.cjs');await pq.scan({notify:false});const q=(await pq.view()).questions.find(x=>x.kind==='held_item'&&x.order_id==='GLP-0000000WO01');assert.match(q.body,/Did it go in the box anyway/);await pq.answer(q.id,'owed','Jonah');
  const r=await admin('/admin/waiting/arrived',{id:w.id});assert.equal(r.shipments,1);assert(r.released>=4);assert.equal(await stock(),before,'no stock moved');
  const o1=await get('GLP-0000000WO01'),o2=await get('GLP-0000000WO02');assert.equal(o1.hold.lines.length,0);assert.equal(o1.hold.released[0].how,'shipment');assert.equal(o2.hold.released[0].how,'with_box');assert.equal(wo.fullyHeld(o2),false,'labels can be bought again');
  const m=await transaction(s=>s.get('manual_shipments',o1.hold.released[0].shipment_id));assert.equal(m.reason,'waiting');assert.equal(m.order_id,'GLP-0000000WO01');assert.equal(m.stock_taken,false);assert.deepEqual(m.items.map(i=>[i.id,i.quantity]),[[A.id,1]]);assert.equal(m.to.zip,'30114');assert.match(m.note,/held up in customs/);

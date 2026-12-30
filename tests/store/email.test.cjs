@@ -33,6 +33,13 @@ test('a Zader customer gets a Zader account email that opens zaderhealth.com, an
  await call('/account/register',{name:'Gail Glow',email:'gail-glow@example.com'},{host:'glowglps.com','x-forwarded-for':'glow-register-fixture'});
  assert.equal(messages.length,2);assert.match(messages[1].subject,/Glow Lab/);assert.match(messages[1].text,/http:\/\/127\.0\.0\.1:8787\/store-next\/account-setup#/);
 });
+test('emails to the shop are off until switched on; customer emails still go',async()=>{ready();global.fetch=async()=>({ok:true,status:200,json:async()=>({id:'x'})});
+ const put=k=>transaction(s=>emails.enqueue(s,{id:'team-'+k,kind:k,to:'jonah@glowglps.com',subject:'x',content:{text:'x',html:'x'}}));
+ for(const k of ['staff_alert','staff_order_alert','staff_chat_handoff','staff_damage_report','staff_review_alert','staff_love_is_vial','staff_subscription_alert'])assert.equal(await put(k),null,k);
+ for(const k of ['order_paid','staff_setup','password_reset'])assert.equal(await put(k),'team-'+k,k+' still goes');
+ await assert.rejects(call('/admin/team-emails',{on:true}),/sign in|log in|Unauthorized/i);
+ await transaction(async s=>{const x=await s.get('settings','main');x.team_emails=true;await s.put('settings','main',x)});assert.equal(await put('staff_alert'),'team-staff_alert');
+});
 test('every new live order sends one staff alert to the shop inbox, never to the customer, and never twice',async()=>{ready();delete process.env.STORE_ORDER_ALERT_TO;global.fetch=async()=>({ok:true,status:200,json:async()=>({id:'alert'})});
  const r=await call('/orders',orderBody({idempotency_key:crypto.randomUUID()}));const id=r.body.order.id;
  let jobs=await transaction(async s=>(await s.list('email_outbox')).filter(j=>j.kind==='staff_order_alert'&&j.related_id===id));

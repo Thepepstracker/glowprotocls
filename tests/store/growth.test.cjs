@@ -13,7 +13,7 @@ let P,Q;
 async function order(id,extra){const o={id,status:'paid',is_test:false,brand:'glow',created:nowS(),paid:nowS(),total:4999,token_hash:'x',items:[{id:P.id,name:P.name,quantity:2,price:P.price,amount:P.price*2}],customer:{name:'Rae Reorder',email:'rae@example.test',phone:'+14045550111',address:'1 Main',city:'Canton',state:'GA',zip:'30114'},...extra};await transaction(s=>s.put('orders',id,o));return o}
 async function account(email,name){const id=accounts.hash(email),token=crypto.randomBytes(32).toString('base64url');await transaction(async s=>{await s.put('customers',id,{id,email,name,verified:true,auth_version:1,created:nowS()});await s.put('customer_sessions',accounts.hash(token),{customer_id:id,auth_version:1,expires:nowS()+86400})});return{id,cookie:'glow_next_customer='+token}}
 
-test('setup',async()=>{await transaction(seed);[P,Q]=await transaction(async s=>{const st=await s.get('settings','main');Object.assign(st,{demo:false,checkout_enabled:true,tax_mode:'none'});await s.put('settings','main',st);
+test('setup',async()=>{await transaction(seed);[P,Q]=await transaction(async s=>{const st=await s.get('settings','main');Object.assign(st,{team_emails:true,demo:false,checkout_enabled:true,tax_mode:'none'});await s.put('settings','main',st);
  const ps=(await s.list('products')).filter(x=>x.active&&x.price>=2000&&!(x.components||[]).length&&!x.stock_pool&&!x.max_order_quantity).slice(0,2);for(const p of ps){p.stock=20;await s.put('products',p.id,p)}return ps})});
 
 test('reorder reminder: one email ~30 days after the last order, a one-tap link that refills the bag, never twice, never to subscribers or the unsubscribed',async()=>{

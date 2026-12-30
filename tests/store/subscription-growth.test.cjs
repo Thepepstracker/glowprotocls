@@ -25,7 +25,7 @@ async function makeSub(p,extra={}){const id='SUB-'+Math.random().toString(16).sl
 const stockOf=id=>transaction(async s=>(await s.get('products',id)).stock);
 
 let P,Q;
-test('setup',async()=>{await transaction(seed);[P,Q]=await transaction(async s=>{const st=await s.get('settings','main');Object.assign(st,{demo:false,checkout_enabled:true,tax_mode:'none'});await s.put('settings','main',st);
+test('setup',async()=>{await transaction(seed);[P,Q]=await transaction(async s=>{const st=await s.get('settings','main');Object.assign(st,{team_emails:true,demo:false,checkout_enabled:true,tax_mode:'none'});await s.put('settings','main',st);
  const ps=(await s.list('products')).filter(x=>x.active&&x.price>=2000&&x.price<=6500&&!(x.components||[]).length&&!x.stock_pool&&!x.max_order_quantity).slice(0,2);for(const p of ps){p.stock=20;delete p.regular_price;await s.put('products',p.id,p)}return ps})});
 
 test('add to next package: charged with it at subscriber price, no tier/shipping change, cleared after; a sold-out add-on is left off and the package still goes',async()=>{

@@ -5,7 +5,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'supply-'));
 Object.assign(process.env,{STORE_LOCAL:'1',STORE_SQLITE_PATH:path.join(tmp,'db.sqlite'),STORE_ADMIN_PASSWORD:'fixture-owner-password',STORE_SESSION_SECRET:'fixture-supply-session-secret-long-enough',STORE_ORIGIN:'http://127.0.0.1:8787',STORE_EMAIL_ENABLED:'1',STORE_EMAIL_FROM:'team@example.com',RESEND_API_KEY:'fixture-only',SUPPLY_EMAIL_FROM_SHANGHAI:'orders@shanghaipeptides.store'});
 const {transaction}=require('../../netlify/functions/lib/store-db.cjs'),{handle}=require('../../netlify/functions/lib/store-core.cjs');
 const C=require('../../netlify/functions/lib/supply-catalog.cjs'),S=require('../../netlify/functions/lib/supply-sites.cjs');
-const mails=[];const oldFetch=global.fetch;global.fetch=async(url,opts)=>{if(String(url).includes('resend.com')){mails.push(JSON.parse(opts.body));return{ok:true,status:200,json:async()=>({id:'m'+mails.length})}}throw new Error('unexpected fetch '+url)};
+const mails=[],mailKeys=[];const oldFetch=global.fetch;global.fetch=async(url,opts)=>{if(String(url).includes('resend.com')){mailKeys.push(opts.headers.Authorization);mails.push(JSON.parse(opts.body));return{ok:true,status:200,json:async()=>({id:'m'+mails.length})}}throw new Error('unexpected fetch '+url)};
 after(()=>{global.fetch=oldFetch;fs.rmSync(tmp,{recursive:true,force:true})});
 const H={'x-store-request':'1',host:'127.0.0.1:8787'},SH={'x-store-request':'1',host:'shanghai.localhost'};
 const call=(p,b,cookie,h=H)=>handle({path:p,method:b?'POST':'GET',headers:{...h,...(cookie?{cookie}:{})},body:b||{}}),cookieOf=r=>r.headers['Set-Cookie'].split(';')[0];
@@ -127,6 +127,23 @@ test('each site sends from its own address, and replies go to the reply inbox wh
 // area, that copies the inventory of JKL and ERP … almost fully autonomous and nearly exactly like dropshipping") ----
 const setJklWest=on=>{PAGES['https://mia.jklchemtech.com/products/112']=jklProduct([{id:5001,sku:'JK-US-TR5',price:48,has_stock:on,is_sold_out:!on,variants:['0']}],['5mg*10vials'])};
 const buyer={name:'Wes Buyer',email:'wes@example.test',phone:'555',address:{line1:'9 Oak St',city:'Reno',state:'NV',zip:'89501',country:'US'},adult:true,research:true};
+test('a site with no address of its own never sends from Glow Lab: the email is held, then goes out once the address is set',async()=>{
+ const id='BJP-AAAAAA0001',keep=process.env.SUPPLY_EMAIL_FROM_BEIJING;delete process.env.SUPPLY_EMAIL_FROM_BEIJING;delete process.env.SUPPLY_EMAIL_FROM;
+ const o={id,site:'beijing',status:'paid',created:1,paid:2,name:'Fixture Buyer',email:'buyer@example.com',region:'CN',lines:[{name:'Tirz',spec:'5 mg',count:10,qty:1,supplier:'ERP'}],total_cents:1000,shipping_cents:100};
+ const read=()=>transaction(s=>s.get('supply_orders',id)),sent=()=>mails.filter(x=>x.subject.includes(id));
+ try{await transaction(s=>s.put('supply_orders',id,o));await S._tell(o,'paid');await S._tell(o,'paid');await S.sendHeld();
+  assert.equal(sent().length,0,'nothing leaves without the site’s own address');assert.equal((await read()).mail_held.length,1,'held once');
+  process.env.SUPPLY_EMAIL_FROM_BEIJING='orders@beijingpeptides.com';await S.sendHeld();await S.sendHeld();
+  assert.equal(sent().length,1);assert.equal(sent()[0].from,'Beijing Peptides <orders@beijingpeptides.com>');assert.equal(String(sent()[0].reply_to),'orders@beijingpeptides.com');assert.equal((await read()).mail_held,undefined);
+  assert.ok(!mails.some(x=>/Beijing|Shanghai|B2B/.test(x.from)&&/team@example/.test(x.from+x.reply_to)),'no supplier-site email ever used the store’s own address');
+ }finally{if(keep===undefined)delete process.env.SUPPLY_EMAIL_FROM_BEIJING;else process.env.SUPPLY_EMAIL_FROM_BEIJING=keep;await transaction(s=>s.delete?s.delete('supply_orders',id):s.put('supply_orders',id,{...o,status:'canceled',paid:0}))}});
+test('a site with its own email key uses it for its own mail only; the key itself is never saved',async()=>{
+ const id='BJP-AAAAAA0002',o={id,site:'beijing',status:'paid',created:1,paid:2,name:'Fixture Buyer',email:'buyer@example.com',region:'CN',lines:[{name:'Tirz',spec:'5 mg',count:10,qty:1,supplier:'ERP'}],total_cents:1000,shipping_cents:100};
+ process.env.SUPPLY_EMAIL_FROM_BEIJING='orders@beijingpeptides.com';process.env.SUPPLY_RESEND_KEY_BEIJING='fixture-beijing-key';
+ try{await transaction(s=>s.put('supply_orders',id,o));await S._tell(o,'paid');assert.equal(mailKeys.at(-1),'Bearer fixture-beijing-key');
+  const job=await transaction(s=>s.get('email_outbox','supply-paid-'+id));assert.equal(job.status,'accepted');assert.ok(!JSON.stringify(job).includes('fixture-beijing-key'));
+  await S._tell({...o,id:'SHP-AAAAAA0002',site:'shanghai'},'paid');assert.equal(mailKeys.at(-1),'Bearer fixture-only','a site without a key uses the store’s');
+ }finally{delete process.env.SUPPLY_EMAIL_FROM_BEIJING;delete process.env.SUPPLY_RESEND_KEY_BEIJING;await transaction(s=>s.put('supply_orders',id,{...o,status:'canceled',paid:0}))}});
 test('three areas on every site: China, USA West and USA East, each a copy of what both suppliers hold in that warehouse',async()=>{
  PAGES['https://emmy.erppeptide.shop/warehouses/4']=erp(4,[['411','Reta',[['10mg*10vials','4001','EMMY-DE-RT10',12,70]]]]);
  PAGES['https://mia.jklchemtech.com/warehouses/4']=jklList([['https://mia.jklchemtech.com/products/e-7','Reta']]);PAGES['https://mia.jklchemtech.com/products/e-7']=jklProduct([{id:7001,sku:'JK-E-RT10',price:66,has_stock:true,is_sold_out:false,variants:['0']}],['10mg*10vials']);

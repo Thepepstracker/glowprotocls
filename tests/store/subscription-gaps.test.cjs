@@ -23,7 +23,7 @@ async function makeSub(p,extra={}){const id='SUB-'+Math.random().toString(16).sl
  await transaction(async s=>s.put('subscriptions',id,{id,brand:'glow',status:'active',pay:'autopay',source:'customer',every:'1m',customer:{name:'Gina Gap',email:'gina@example.test',phone:'+14045550199',address:'1 Main St',address2:'',city:'Atlanta',state:'GA',zip:'30301'},items:[{id:p.id,quantity:1,name:p.name}],orders:[],deliveries:1,created:1,stripe_customer:'cus_9',payment_method:'pm_old',card:{brand:'visa',last4:'4242'},next_ship_date:subs.addDays(subs.todayET(),2),next_date:subs.addDays(subs.todayET(),2),...extra}));return id}
 const stockOf=id=>transaction(async s=>(await s.get('products',id)).stock);
 let P;
-test('setup',async()=>{await transaction(seed);P=await transaction(async s=>{const st=await s.get('settings','main');Object.assign(st,{demo:false,checkout_enabled:true,tax_mode:'none'});await s.put('settings','main',st);
+test('setup',async()=>{await transaction(seed);P=await transaction(async s=>{const st=await s.get('settings','main');Object.assign(st,{team_emails:true,demo:false,checkout_enabled:true,tax_mode:'none'});await s.put('settings','main',st);
  const p=(await s.list('products')).find(x=>x.active&&x.price>=2000&&x.price<=6500&&!(x.components||[]).length&&!x.stock_pool);p.stock=20;await s.put('products',p.id,p);return p})});
 
 test('declined card: customer emailed once with an update-card link, shop alerted, box held, no second box, no reminder',async()=>{

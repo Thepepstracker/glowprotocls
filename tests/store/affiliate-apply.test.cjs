@@ -13,7 +13,7 @@ const GA={affiliates:[{id:111,name:'Carla Peace',email:'carla@example.test',stat
 partners._setFetch(async(p,body,method)=>{assert.ok(!method||method==='GET','nothing is ever written to GoAffPro');if(gaDown)throw Object.assign(new Error('GoAffPro rejected this request.'),{kind:'authorization'});const q=new URLSearchParams(p.split('?')[1]||'');if(p.startsWith('/admin/affiliates')){const off=Number(q.get('offset')||0);return{affiliates:GA.affiliates.filter(a=>a.status===q.get('status')).slice(off,off+100)}}if(p.startsWith('/admin/orders'))return{orders:[]};if(p.startsWith('/admin/traffic'))return{traffic:[]};throw new Error('unexpected '+p)});
 const good={name:'Jamie Rivers',email:'Jamie@Example.test',phone:'555-123-4567',instagram:'@jamierivers',audience:'Instagram',about:'I coach 40 women and they always ask where I buy.',agree:true};
 let owner;
-before(async()=>{await transaction(seed);owner=cookieOf(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD}))});
+before(async()=>{await transaction(seed);owner=cookieOf(await call('/admin/login',{password:process.env.STORE_ADMIN_PASSWORD}));const r=await call('/admin/team-emails',{on:true},owner);assert.equal(r.body.on,true)});
 after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
 
 test('no page on the site sends people to GoAffPro to sign up any more',()=>{

@@ -37,6 +37,15 @@ test('add and delete items preserve stock and payment differences; stale edits a
  await assert.rejects(admin('/admin/order/items',{...body(o),items:[{id:2,quantity:100,price:1000}]}),/stock/);
  assert.equal((await transaction(s=>s.get('products',2))).stock,4);
 });
+test('a count already below zero does not block a swap that leaves that product alone',async()=>{
+ await transaction(async s=>{for(const [id,stock,price] of [[1,10,300],[2,5,5500],[3,50,12900]])await s.put('products',id,{id,name:'P'+id,sku:'P'+id,price,stock,active:1})});
+ const r=(await admin('/orders',{items:[{id:1,quantity:2},{id:2,quantity:3}],payment_method:'zelle',customer,idempotency_key:crypto.randomUUID(),order_for_customer:true})).body;await admin('/admin/status',{id:r.order.id,status:'paid',verified:true});
+ await transaction(async s=>{const p=await s.get('products',1);p.stock=-4;await s.put('products',1,p)});
+ const o=(await admin('/admin/data')).body.orders.find(o=>o.id===r.order.id),edit=items=>admin('/admin/order/items',{id:o.id,expected_revision:o.revision||0,items,coupon_discount:0,shipping:o.shipping,tax:0,reason:'Swap'});
+ await assert.rejects(edit([{id:1,quantity:3,price:300},{id:3,quantity:3,price:12900}]),/stock/,'taking more of it is still refused');
+ const n=(await edit([{id:1,quantity:2,price:300},{id:3,quantity:3,price:12900}])).body.order;assert.equal(n.balance_due_cents,22200);
+ const stock=await transaction(async s=>[1,2,3].reduce(async(a,i)=>[...await a,(await s.get('products',i)).stock],[]));assert.deepEqual(stock,[-4,5,47]);
+});
 test('editor offers explicit removal and escapes private note content',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../../store-next/app.js'),'utf8');const names=['orderItemRow','orderNotesForm'];const context=vm.createContext({esc:s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;'),orderTime:()=> 'Fixture time',crypto});for(const name of names){const start=source.indexOf('function '+name+'('),end=source.indexOf('\n',start);vm.runInContext(source.slice(start,end),context)}
  const row=vm.runInContext('orderItemRow({id:1,name:"Fixture",quantity:1,price:2000})',context);assert.match(row,/data-action="remove-order-item"/);

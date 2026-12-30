@@ -50,3 +50,13 @@ test('a Shippo billing refusal is tried again by the next run (no label was made
  const day=Math.floor(Date.UTC(2026,11,5,18,0)/1000);let r=await dl.run({at:day,shippo:sh,force:true});
  assert.deepEqual(tried.filter(x=>x.includes('BILL')),['retry:GLP-BILL000001']);let x=await transaction(s=>s.get('integrations','label_deadline'));assert.match(x.left.find(r=>r.id==='GLP-BILL000001').why,/billing issue/);
  billing=false;r=await dl.run({at:day+300,shippo:sh,force:true});assert.equal((await transaction(s=>s.get('orders','GLP-BILL000001'))).status,'shipped')});
+test('a declined card stops the run at the first order, tells Jonah once, tries one order every 30 minutes, and clears itself',async()=>{
+ await transaction(async s=>{for(const o of await s.list('orders'))if(o.status==='paid'){o.status='shipped';await s.put('orders',o.id,o)}for(const n of [1,2,3])await s.put('orders','GLP-CARD00000'+n,order('GLP-CARD00000'+n,{paid:T-5000+n}))});
+ let declined=true;const tried=[];const no={status:'needs_review',message:'Shippo could not buy the label: Your payment method was declined. Please update your payment method.'};
+ const hit=async id=>{tried.push(id);if(declined){await transaction(async s=>{const o=await s.get('orders',id);o.shippo_needs_review=true;o.shippo_status='needs_review';o.shippo_message=no.message;await s.put('orders',id,o)});return no}await transaction(async s=>{const o=await s.get('orders',id);o.status='shipped';o.tracking='1Z'+id;await s.put('orders',id,o)});return{status:'synced'}};
+ const sh={buy:hit,retry:hit},base=Math.floor(Date.UTC(2026,11,7,18,0)/1000),state=()=>transaction(s=>s.get('integrations','label_deadline'));
+ await dl.run({at:base,shippo:sh});assert.deepEqual(tried,['GLP-CARD000001'],'one try, one service, not three orders');
+ let x=await state();assert.deepEqual(x.left.map(r=>r.id),['GLP-CARD000001','GLP-CARD000002','GLP-CARD000003']);assert.ok(x.left.every(r=>/declined/.test(r.why)));assert.deepEqual(x.told,['billing']);
+ for(let m=5;m<30;m+=5)await dl.run({at:base+m*60,shippo:sh});assert.equal(tried.length,1,'it rests for 30 minutes');
+ await dl.run({at:base+1800,shippo:sh});assert.equal(tried.length,2,'one probe');assert.deepEqual((await state()).told,['billing'],'not told twice');
+ declined=false;await dl.run({at:base+1860,shippo:sh,force:true});assert.equal(tried.length,5,'Buy them now buys all three at once');x=await state();assert.equal(x.left.length,0);assert.equal(x.billing,null)});

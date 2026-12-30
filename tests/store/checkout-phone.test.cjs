@@ -7,7 +7,7 @@ const line=n=>src.split('\n').find(l=>l.startsWith(n));
 test('checkout: the phone can fill the boxes in, the state is a menu, staff ordering for a customer keeps autofill off',()=>{
  const ctx=vm.createContext({esc:String});vm.runInContext([line('const REG_STATES='),line('const CK_AUTO='),line('function ckStates'),line('function ckStateSelect')].join('\n')+';this.out={auto:CK_AUTO,states:ckStates(),ga:ckStateSelect("ga","address-level1"),odd:ckStateSelect("ZZ","off"),blank:ckStateSelect("","address-level1")}',ctx);
  const {auto,states,ga,odd,blank}=ctx.out;
- assert.deepEqual({...auto},{name:'name',email:'email',phone:'tel',address:'street-address',city:'address-level2',state:'address-level1',zip:'postal-code'});
+ assert.deepEqual({...auto},{address2:'address-line2',name:'name',email:'email',phone:'tel',address:'address-line1',city:'address-level2',state:'address-level1',zip:'postal-code'});
  const codes=states.map(s=>s[0]);assert.equal(codes.length,59);assert.equal(new Set(codes).size,59);
  // Every code the server accepts is on the menu, and nothing else.
  const core=fs.readFileSync(path.join(__dirname,'../../netlify/functions/lib/store-core.cjs'),'utf8'),ok=core.match(/\^\((AL\|AK[A-Z|]+)\)\$\/\.test\(customer\.state\)/)[1].split('|');
