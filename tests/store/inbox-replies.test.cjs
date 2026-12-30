@@ -37,7 +37,7 @@ const decoded=raw=>{const i=raw.indexOf('\r\n\r\n'),head=raw.slice(0,i),rest=raw
  const part=t=>{const p=rest.split('--'+bd).find(x=>x.includes('Content-Type: '+t));const k=p.indexOf('\r\n\r\n');return Buffer.from(p.slice(k+4).replace(/\r\n/g,''),'base64').toString('utf8')};return{head,body:part('text/plain'),html:part('text/html')}};
 
 test('setup: a real buyer and her order',async()=>{await transaction(async s=>{
- await s.put('settings','main',{demo:false,shipping_cents:1500,free_shipping_cents:25000});
+ await s.put('settings','main',{team_emails:true,demo:false,shipping_cents:1500,free_shipping_cents:25000});
  await s.put('orders','GLP-AMY0000001',{id:'GLP-AMY0000001',created:NOON-86400,status:'awaiting_payment',is_test:false,brand:'glow',total:15800,customer:{name:'Amy Clark',email:'Amy.Clark@Example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:2}],stripe_invoice:{url:'https://invoice.stripe.com/i/test_123',status:'open'}});
  await s.put('orders','GLP-TEST000001',{id:'GLP-TEST000001',created:NOON-86400,status:'paid',is_test:true,brand:'glow',total:100,customer:{name:'Tess',email:'tess@example.org'},items:[]});
  for(const [k,n] of [['BOB','Bob Stone'],['CAR','Cara Lane'],['DAN','Dan Moss']])await s.put('orders','GLP-'+k+'0000001',{id:'GLP-'+k+'0000001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:5000,customer:{name:n,email:n.split(' ')[0].toLowerCase()+'@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:1}],tracking:'1Z999AA10123456784'});
@@ -376,3 +376,12 @@ test('Beijing, Shanghai and B2B mail is never answered as Glow Lab, even from a 
  for(const [k,site] of [['sup1','Beijing Peptides'],['sup2','Shanghai Peptides'],['sup3','Beijing Peptides']])assert.equal(inbox.supplySite(mail[k]),site);
  assert.equal(inbox.supplySite(msg('g','tg',{from,subject:'Re: Glow Lab GLP-DAN0000001',text:'Is this a peptide from Beijing? Where is my order'})),'');
  await inbox.run({t:T+120});assert.equal(sent.length,0)});
+test('buyer alerts are quiet by default: no phone alert, and a buyer who got no answer still lands on the waiting list until Done',async()=>{
+ const T=NOON+7*3600;await transaction(async s=>{const st=await s.get('settings','main');st.team_emails=false;await s.put('settings','main',st);
+  await s.put('orders','GLP-QUIET00001',{id:'GLP-QUIET00001',created:NOON-86400,status:'shipped',is_test:false,brand:'glow',total:5000,customer:{name:'Quinn Quiet',email:'quinn@example.org'},items:[{id:1,name:'KPV · 10 mg',quantity:1}]});
+  for(const n of [1,2,3])await s.put('inbox_replies','q'+n,{id:'q'+n,at:NOON,day:new Date(T*1000).toLocaleDateString('en-CA',{timeZone:'America/New_York'}),to:'quinn@example.org',name:'Quinn Quiet',status:'sent',needs_jonah:false,reply:'x'})});
+ mail.q9=msg('q9','tq9',{from:'Quinn Quiet <quinn@example.org>',subject:'hello?',text:'Still here',date:T*1000});threads.tq9=['q9'];
+ const before=await transaction(s=>inbox.waitingCount(s)),pushes=[],wp=require('../../netlify/functions/lib/web-push.cjs'),keep=wp.sendAll,n=sent.length;wp.sendAll=async m=>{pushes.push(m);return 1};
+ try{await inbox.run({t:T+60})}finally{wp.sendAll=keep}
+ assert.deepEqual(pushes,[]);assert.equal(sent.length,n);const after=await transaction(s=>inbox.waitingCount(s));assert.equal(after.waiting,before.waiting+1);assert.equal(after.unanswered,before.unanswered+1);
+ await inbox.markDone('quinn@example.org');assert.deepEqual(await transaction(s=>inbox.waitingCount(s)),before)});
