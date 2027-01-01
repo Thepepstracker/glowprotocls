@@ -2240,7 +2240,8 @@ html.ag{--ink:#231f1a;--cream:#faf7f2;--paper:#fffdf9;--linen:#f5efe5;--brass:#9
 /* buttons: ink or outlined, square corners */
 .ag button,.ag .button{font-family:var(--agsans);touch-action:manipulation;transition:transform .13s,opacity .15s}
 .ag button:active,.ag .button:active{transform:scale(.977);opacity:.8}
-.ag main button:not(.ag-flat,.ag-link,.ag-line,.secondary,.linklike,.gc-act,.hs-tab,.lv-sharebtn,[data-ag=tab],[class*="chip"],[class*="thumb"]),.ag main .button:not(.ag-line,.secondary),#ag-sheet button:not(.ag-flat,.ag-link,.ag-line){background:var(--ink);color:#fff;border:1.2px solid var(--ink);border-radius:4px;box-shadow:none}
+/* Plain buttons are ink. :where keeps this as light as the website's own button rule, so a button with its own design (the subscribe price, Notify me, close, text links) keeps it. */
+button:where(.ag main button:not(.ag-flat,.ag-link,.ag-line,.secondary,.linklike,.gc-act,.hs-tab,.lv-sharebtn,[data-ag=tab],[class*="chip"],[class*="thumb"])),.button:where(.ag main .button:not(.ag-line,.secondary)),#ag-sheet button:not(.ag-flat,.ag-link,.ag-line){background:var(--ink);color:#fff;border:1.2px solid var(--ink);border-radius:4px;box-shadow:none}
 .ag main button.secondary,.ag main .button.secondary,.ag .ag-line{background:transparent;color:var(--ink);border:1.2px solid var(--ink);border-radius:4px;box-shadow:none}
 .ag main button:disabled{opacity:.5}
 .ag button:focus-visible,.ag a:focus-visible{outline:3px solid #346595;outline-offset:2px}
