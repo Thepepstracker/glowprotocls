@@ -17,7 +17,7 @@ test('every research guide renders with one H1, a canonical on the live domain, 
   assert.ok(h.includes(`<link rel="canonical" href="https://glowglps.com/research/${slug}">`),slug);
   const types=lds(h).map(o=>o['@type']);assert.deepEqual(types,['Article','BreadcrumbList'],slug);
   assert.ok(lds(h)[0].citation.length>=1,slug);
-  assert.match(h,/pepguide\.me\/reconstitution/,slug);
+  assert.doesNotMatch(h,/pepguide/,slug);assert.match(h,/don’t give mixing or use instructions/,slug);
   assert.match(h,/research use only/i,slug);
  }
  assert.equal(rg.render('not-a-guide',{}),null);
