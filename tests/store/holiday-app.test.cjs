@@ -4,7 +4,8 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const root=path.join(__dirname,'../..'),app=fs.readFileSync(path.join(root,'store-next/app.js'),'utf8'),css=fs.readFileSync(path.join(root,'store-next/styles.css'),'utf8');
 const fn=name=>{const i=app.indexOf('function '+name+'(');assert.ok(i>=0,name);let d=0,j=app.indexOf('{',i);for(;j<app.length;j++){if(app[j]==='{')d++;else if(app[j]==='}'&&--d===0)break}return app.slice(i,j+1)};
 test('only in the Glow app during the holiday window: lights on the header and tab bar, a Santa hat on Shop',()=>{
- assert.ok(app.includes('function xmApp(){try{return STORE_APP&&xmOn()}catch{return false}}'));
+ // 25 Dec 2026: the Glow Lab app has its own cream, ink and gold look, so the lights, hat and snow no longer go over it.
+ assert.ok(app.includes('function xmApp(){try{return STORE_APP&&!AG&&xmOn()}catch{return false}}'));assert.match(fn('xmSnowStart'),/^function xmSnowStart\(\)\{if\(AG\|\|/);
  const dress=fn('xmAppDress');assert.match(dress,/^function xmAppDress\(\)\{if\(!xmApp\(\)/);
  for(const s of ["querySelector('body>header')","querySelector('.sa-tabbar')",'[data-sa-k="shop"]','xm-hat'])assert.ok(dress.includes(s),s);
  for(const s of ['.xm-lights{','@keyframes xm-twinkle','.sa-tabbar .xm-hat{','prefers-reduced-motion:reduce){.xm-lights i{animation:none'])assert.ok(css.includes(s),s);
@@ -18,7 +19,7 @@ test('holiday greeting: "Happy holidays" until Christmas, then "Happy New Year";
 test('opener gets falling trees, lights and the hat; account says the holiday greeting; Glow card gets holly and snow (not Zader)',()=>{
  const op=fn('opShow');for(const s of ["el.classList.add('op-xm')",'xm-snow-op xm-flakes','xmGreet().toUpperCase()','xmDrop(box,true)','op-hat'])assert.ok(op.includes(s),s);
  assert.ok(app.includes("<h1>${xmOn()?xmGreet():'Hi'}, "));
- const card=fn('glowCardHtml');assert.ok(card.includes('const xm=!Z&&xmOn()'));assert.ok(card.includes('gc-holly'));
+ const card=fn('glowCardHtml');assert.ok(card.includes('const xm=!Z&&!AG&&xmOn()'));assert.ok(card.includes('gc-holly'));
 });
 test('welcome screen: gold background with falling blue snowflakes; the lines say "order", not "box"',()=>{
  assert.ok(fn('xmDrop').includes("const flake=!box.classList.contains('xm-trees')"));assert.ok(app.includes('<symbol id="xm-flake"'));

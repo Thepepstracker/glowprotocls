@@ -27,9 +27,9 @@ async function customer(email) {
 test('a signed-in customer gets one alert per order step; nothing old, nothing for other customers', async () => {
   const pat = await customer('pat@example.com'), other = await customer('other@example.com'), p = phone(), q = phone(), got = [], gotOther = [];
   await assert.rejects(wp.customerRoute('/account/push/subscribe', {subscription: p.sub}, {}), e => e.status === 401, 'needs a signed-in customer');
-  assert.deepEqual(await wp.customerRoute('/account/push/subscribe', {subscription: p.sub, orders: true, deals: false}, pat.h), {ok: true, orders: true, deals: false});
+  assert.deepEqual(await wp.customerRoute('/account/push/subscribe', {subscription: p.sub, orders: true, deals: false}, pat.h), {ok: true, orders: true, deals: false, reminders: false});
   await wp.customerRoute('/account/push/subscribe', {subscription: q.sub, orders: true, deals: true}, other.h);
-  assert.deepEqual(await wp.customerRoute('/account/push/status', {endpoint: p.sub.endpoint}, {}), {on: true, orders: true, deals: false});
+  assert.deepEqual(await wp.customerRoute('/account/push/status', {endpoint: p.sub.endpoint}, {}), {on: true, orders: true, deals: false, reminders: false});
   const fetchImpl = async (url, o) => { if (url === p.sub.endpoint) got.push(decrypt(o.body, p.ua, p.auth)); else gotOther.push(decrypt(o.body, q.ua, q.auth)); return {status: 201}; };
   const t = Math.floor(Date.now() / 1000), order = extra => ({id: 'GLP-PAT1', created: t - 60, status: 'order_received', is_test: false, customer_id: pat.id, total: 5000, items: [], ...extra});
   await transaction(s => s.put('orders', 'GLP-OLDPAID', order({id: 'GLP-OLDPAID', status: 'shipped', created: t - 3 * 86400})));
