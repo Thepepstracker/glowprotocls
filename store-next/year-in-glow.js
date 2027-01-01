@@ -15,6 +15,16 @@
   const note=(key,value)=>{try{if(value===undefined)return localStorage.getItem(key)||'';localStorage.setItem(key,value)}catch{}return ''};
   const once=(key,value)=>{try{if(value===undefined)return sessionStorage.getItem(key)||'';if(value===null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,value)}catch{}return ''};
   const HI=(new URLSearchParams(location.search).get('hi')||'').match(/^[A-Za-z0-9_-]{43}$/)?.[0]||'',KEPT='glow_hi',DONE='glow_hi_done';
+  // It closed at midnight Eastern going into 2027 (Jonah). No card, no invitation and no story after that. The personal link in
+  // the email still signs its owner in to the app, without a word about the story.
+  if(Date.now()>=Date.parse('2027-01-01T00:00:00-05:00')){
+    const url=new URL(location.href),had=['hi','year'].filter(k=>url.searchParams.has(k));
+    if(had.length){had.forEach(k=>url.searchParams.delete(k));history.replaceState(history.state,'',url)}
+    once(GO,null);
+    if(HI&&inApp()&&note(DONE)!==HI.slice(0,12))api('/api/account/app-link',{token:HI,where:'app'})
+      .then(out=>{note(DONE,HI.slice(0,12));if(!out?.kept)location.reload()}).catch(e=>{if(/used or has expired/.test(e.message))note(DONE,HI.slice(0,12))});
+    return;
+  }
   let launch=new URLSearchParams(location.search).get('year')==='2026';
   if(launch){
     const url=new URL(location.href);url.searchParams.delete('year');history.replaceState(history.state,'',url);
