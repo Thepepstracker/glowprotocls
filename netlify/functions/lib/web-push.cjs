@@ -182,12 +182,16 @@ async function customerRoute(path, body, h) {
     if (!okEndpoint(e) || typeof sub.keys?.p256dh !== 'string' || typeof sub.keys?.auth !== 'string' || sub.keys.p256dh.length > 200 || sub.keys.auth.length > 100) throw Object.assign(new Error('This phone could not be set up for alerts.'), {status: 400});
     const id = hash(e).slice(0, 40);
     return transaction(async s => {
-      const a = await accounts.session(s, h, true);
-      await s.put('cust_push_subs', id, {id, endpoint: e, keys: {p256dh: sub.keys.p256dh, auth: sub.keys.auth}, customer_id: a.id, orders: body.orders !== false, deals: body.deals === true, created: now()});
-      return {ok: true, orders: body.orders !== false, deals: body.deals === true};
+      const a = await accounts.session(s, h, true), old = await s.get('cust_push_subs', id);
+      // Reminders are their own choice (24 Dec 2026). An app that has not refreshed yet does not send it: keep what was chosen.
+      const reminders = typeof body.reminders === 'boolean' ? body.reminders : old?.reminders === true && old.customer_id === a.id;
+      await s.put('cust_push_subs', id, {id, endpoint: e, keys: {p256dh: sub.keys.p256dh, auth: sub.keys.auth}, customer_id: a.id, orders: body.orders !== false, deals: body.deals === true, ...(reminders ? {reminders: true} : {}), created: now()});
+      return {ok: true, orders: body.orders !== false, deals: body.deals === true, reminders};
     });
   }
-  if (path === '/account/push/status') return transaction(async s => { const x = okEndpoint(e) && await s.get('cust_push_subs', hash(e).slice(0, 40)); return x ? {on: true, orders: x.orders !== false, deals: !!x.deals} : {on: false}; });
+  if (path === '/account/push/status') return transaction(async s => { const x = okEndpoint(e) && await s.get('cust_push_subs', hash(e).slice(0, 40)); return x ? {on: true, orders: x.orders !== false, deals: !!x.deals, reminders: x.reminders === true} : {on: false}; });
+  // The app's home screen: is a live on right now?
+  if (path === '/account/push/home') return transaction(async s => ({live: !!(await require('./app-nudges.cjs').liveOn(s))}));
   if (path === '/account/push/unsubscribe') { await transaction(async s => s.remove('cust_push_subs', hash(e).slice(0, 40))); return {ok: true}; }
   return null;
 }
@@ -199,10 +203,12 @@ async function broadcast(body) {
   return sendTo('cust_push_subs', x => x.deals === true, {title, body: text, url, tag: 'deal-' + now()});
 }
 
+const nudgeTick = (fetchImpl = fetch, t) => require('./app-nudges.cjs').tick((who, m) => sendTo('cust_push_subs', who, m, fetchImpl), t);
+
 let timer = null, busy = false, lastCustomer = 0;
 function start(ms = 20000) {
   if (timer) return timer;
-  timer = setInterval(async () => { if (busy) return; busy = true; try { await tick(); } catch (e) { console.error('web-push tick', e.message); } if (Date.now() - lastCustomer >= 55000) { lastCustomer = Date.now(); try { await customerTick(); } catch (e) { console.error('web-push customers', e.message); } } busy = false; }, ms);
+  timer = setInterval(async () => { if (busy) return; busy = true; try { await tick(); } catch (e) { console.error('web-push tick', e.message); } if (Date.now() - lastCustomer >= 55000) { lastCustomer = Date.now(); try { await customerTick(); } catch (e) { console.error('web-push customers', e.message); } try { await nudgeTick(); } catch (e) { console.error('web-push reminders', e.message); } } busy = false; }, ms);
   if (timer.unref) timer.unref();
   return timer;
 }
@@ -230,8 +236,9 @@ async function route(path, body, who) {
   if (path === '/admin/push/test') return sendAll({title: 'Order alerts are on', body: 'You will get one of these for every new order.', url: '/store-next/admin', tag: 'test'});
   if (path === '/admin/push/status') return transaction(async s => ({phones: (await s.list('push_subs')).map(x => ({by: x.by, device: x.device, created: x.created}))}));
   if (path === '/admin/push/customers') return transaction(async s => { const c = await s.list('cust_push_subs'); return {phones: c.length, orders: c.filter(x => x.orders !== false).length, deals: c.filter(x => x.deals).length}; });
+  if (path === '/admin/push/nudges') return require('./app-nudges.cjs').admin(body);
   if (path === '/admin/push/broadcast') return broadcast(body);
   return null;
 }
 
-module.exports = {wants, prefsOf, cleanPrefs, kindOf, PREF_DEFAULT, keys, encrypt, vapid, send, sendAll, sendTo, tick, customerTick, customerRoute, broadcast, start, stop, route, alertFor, counts, STAGES};
+module.exports = {wants, prefsOf, cleanPrefs, kindOf, PREF_DEFAULT, keys, encrypt, vapid, send, sendAll, sendTo, tick, customerTick, nudgeTick, customerRoute, broadcast, start, stop, route, alertFor, counts, STAGES};
