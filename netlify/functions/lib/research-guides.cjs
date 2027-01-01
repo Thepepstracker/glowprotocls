@@ -1,7 +1,7 @@
 'use strict';
 // Research guides (12 Dec 2026). Server-rendered pages at /research/ and /research/<slug>.
 // Facts only, each with its published source. No dosing, no use instructions, no health claims.
-// Reconstitution questions go to pepguide.me/reconstitution and the Skool community.
+// Mixing questions are not answered or sent anywhere (Jonah, 31 Dec 2026).
 const seo = require('./seo.cjs');
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ld = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
@@ -184,7 +184,7 @@ ${body}
 </body></html>`;
 }
 
-const RECON = '<div class="note"><strong>Questions about mixing or reconstitution?</strong> We don’t give mixing or use instructions. The step-by-step guide at <a href="https://pepguide.me/reconstitution">pepguide.me/reconstitution</a> and our Skool community are the best places to ask.</div>';
+const RECON = '<div class="note"><strong>Questions about mixing or use?</strong> Everything we sell is for laboratory research only, so we don’t give mixing or use instructions.</div>';
 const DISC = '<p class="disc">For laboratory research use only. Not for human or animal use. Not intended to diagnose, treat, cure or prevent any disease. This page summarizes published research and is not medical advice.</p>';
 
 function crumbs(items, origin) {
