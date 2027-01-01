@@ -24,3 +24,8 @@ test('Year in Glow closed at midnight Eastern going into 2027: the card, the inv
 test('The app paints plain buttons ink without touching buttons that have their own design',()=>{
  const c=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../store-next/styles.css'),'utf8');
  require('node:assert/strict').ok(c.includes('button:where(.ag main button:not('));require('node:assert/strict').ok(!/(^|,)\.ag main button:not\(/m.test(c))});
+
+test('The app opens in the same room as the website: the boutique and the gold bee, on the home and the welcome screen',()=>{
+ const fs=require('node:fs'),path=require('node:path'),A=require('node:assert/strict'),rd=f=>fs.readFileSync(path.join(__dirname,'../../',f),'utf8'),c=rd('store-next/styles.css'),j=rd('store-next/app.js');
+ A.match(c,/\.ag-hero\{[^}]*glow-boutique\.webp/);A.match(c,/\.ag \.op\{[^}]*glow-boutique\.webp/);A.equal(j.split('ag-hero">${agBee}').length,3);
+ for(const f of ['img/glow-boutique.webp','img/glow-bee.webp'])A.ok(fs.existsSync(path.join(__dirname,'../../',f)),f)});
