@@ -20,3 +20,7 @@ test('the app keeps the store’s own doors: bag math, reorder, order page, gift
 test('Year in Glow closed at midnight Eastern going into 2027: the card, the invitation and the story are behind the date',()=>{
  const y=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../store-next/year-in-glow.js'),'utf8'),gate=y.indexOf("if(Date.now()>=Date.parse('2027-01-01T00:00:00-05:00')){");
  require('node:assert/strict').ok(gate>0);for(const f of ['async function start(','function door(','function premiere(','function refresh('])require('node:assert/strict').ok(y.indexOf(f)>gate,f)});
+
+test('The app paints plain buttons ink without touching buttons that have their own design',()=>{
+ const c=require('node:fs').readFileSync(require('node:path').join(__dirname,'../../store-next/styles.css'),'utf8');
+ require('node:assert/strict').ok(c.includes('button:where(.ag main button:not('));require('node:assert/strict').ok(!/(^|,)\.ag main button:not\(/m.test(c))});
