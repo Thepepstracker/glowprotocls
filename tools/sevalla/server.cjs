@@ -19,6 +19,8 @@ function publicFile(p){
 const ZADER_HOSTS=new Set(['zaderhealth.com','www.zaderhealth.com']);
 const ZADER_PAGES={'/terms':'zader-terms','/privacy':'zader-privacy','/shipping':'zader-shipping','/contact':'zader-contact'};
 const GLOW_ONLY=/^\/(?:about|affiliate|bpc-157-research-guide|checkout|coa|faq|glow-loyalty|peptide-storage-and-handling|price-desk|tonight|peptides|privacy|terms)\.html$|^\/store-next\/(?:index\.html|merch(?:\.html)?\/?|live\.html|giveaway(?:\.html)?\/?|affiliate(?:\.html)?\/?|live\/?)$/;
+let COA=null;
+async function coaRow(id){try{const file=path.join(ROOT,'coa.html'),at=(await fs.stat(file)).mtimeMs;if(!COA||COA.at!==at){const rows=new Map();for(const m of (await fs.readFile(file,'utf8')).matchAll(/ id="([a-z0-9-]{2,60})" data-pid="(\d{1,6})"/g))rows.set(Number(m[2]),m[1]);COA={at,rows}}return COA.rows.get(id)||''}catch{return ''}}
 function requestHost(req){const h=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim().toLowerCase();return h.replace(/:\d+$/,'')}
 function zaderRoute(p){
  if(p==='/robots.txt')return{file:'store-next/zader-robots.txt'};if(p==='/sitemap.xml')return{file:'store-next/zader-sitemap.xml'};
@@ -138,7 +140,9 @@ function createServer({apiHandler,webhook,ready=async()=>true,transform=async ht
   // Vial QR (Jonah, 1 Dec 2026: "we use the peptide vials with the qr code and use that to scan them in"). Every vial label's QR is
   // glowglps.com/v/<store product id>: Packing Check reads the id to check the vial into the box, and a customer who scans it lands
   // on that product's page (or the shop, for a product that is not for sale right now).
-  {const vq=url.pathname.match(/^\/v\/(\d{1,6})\/?$/);if(vq){const products=await catalog(),p=products&&products.find(x=>x.id===Number(vq[1]));
+  // A size with its own lab certificate opens that certificate instead (Jonah, 2 Jan 2027). coa.html is the one list: data-pid on a row.
+  {const vq=url.pathname.match(/^\/v\/(\d{1,6})\/?$/);if(vq){const row=await coaRow(Number(vq[1]));if(row)return send(302,'',undefined,{Location:'/coa.html#'+row,'Cache-Control':'no-store'});
+   const products=await catalog(),p=products&&products.find(x=>x.id===Number(vq[1]));
    return send(302,'',undefined,{Location:p?'/store-next/p/'+require('../../netlify/functions/lib/shop-extras.cjs').familySlug(p):'/store-next/','Cache-Control':'no-store'})}}
   const siteOrigin=['glowglps.com','www.glowglps.com','glowlabprotocols.com','www.glowlabprotocols.com'].includes(host)?'https://'+host.replace(/^www\./,''):String(process.env.STORE_ORIGIN||'https://glowglps.com').replace(/\/$/,'');
   // robots.txt names this site's own sitemap (9 Dec 2026: on glowglps.com it pointed search engines at glowlabprotocols.com).
